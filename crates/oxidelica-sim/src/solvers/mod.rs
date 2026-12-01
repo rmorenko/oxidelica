@@ -859,7 +859,7 @@ impl CompiledModel {
     /// to interpolate the step it just took. What comes back is the
     /// first instant at which the sign has changed, so the relation has
     /// definitely turned by then and the `when` watching it will see it.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn first_crossing(
         &self,
         from: f64,

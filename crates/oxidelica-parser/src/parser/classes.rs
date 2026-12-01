@@ -287,7 +287,6 @@ impl Parser {
     /// `inherited` carries the `extends` a class written as
     /// `redeclare record extends X` already has - its own body may add
     /// more.
-    #[allow(clippy::too_many_arguments)]
     fn class_body(
         &mut self,
         kind: ClassKind,

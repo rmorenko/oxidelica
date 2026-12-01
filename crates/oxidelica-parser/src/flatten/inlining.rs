@@ -264,7 +264,6 @@ fn check_inverse(class: &ClassDef, registry: &HashMap<&str, &ClassDef>) -> Resul
 /// The derivative function takes what the original takes and then one
 /// more for each of those, in the same order - so the second half of
 /// its inputs is what the rule is a rule about.
-#[allow(clippy::too_many_arguments)]
 fn derivative_rule(
     class: &ClassDef,
     named: &str,
@@ -716,7 +715,6 @@ fn class_called(class: &ClassDef) -> &str {
 /// two places. A scalar output is one place, and a call asked for one
 /// place is written `f(...)[k]` - the same shape a walked body's
 /// answer takes, so nothing downstream needs a second rule.
-#[allow(clippy::too_many_arguments)]
 fn numbered_outputs(
     class: &ClassDef,
     registry: &HashMap<&str, &ClassDef>,
@@ -2635,7 +2633,6 @@ fn external_arguments_bound(
 /// as long as whatever was handed to it.
 ///
 /// Moved out of `worked_body` unchanged.
-#[allow(clippy::too_many_arguments)]
 fn bind_the_arguments(
     class: &ClassDef,
     args: &[Expr],

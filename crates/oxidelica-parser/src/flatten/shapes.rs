@@ -174,7 +174,7 @@ fn record_shapes_as_declared() -> bool {
 }
 
 /// The same, for the members of a record below a name.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn collect_shapes_under(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,

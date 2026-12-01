@@ -243,7 +243,7 @@ pub(super) fn has_flow_control(statements: &[Statement]) -> bool {
 /// the rest: a length, a call, an element of a list written out. The
 /// layer is only asked where arithmetic could not, since asking it is
 /// the expensive half.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn settled_in_body(
     expr: &Expr,
     bindings: &HashMap<String, Expr>,

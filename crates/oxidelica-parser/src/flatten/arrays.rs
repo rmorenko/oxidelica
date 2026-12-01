@@ -14,7 +14,6 @@ thread_local! {
 
 /// Expand an expression into scalars, keeping the array structure while
 /// it is needed and dropping to the scalar path for everything else.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn expand(
     expr: &Expr,
     shapes: &Shapes,
@@ -39,7 +38,6 @@ pub(super) fn expand(
     expand_at(expr, shapes, registry, scope, imports, depth)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn expand_at(
     expr: &Expr,
     shapes: &Shapes,
@@ -857,7 +855,6 @@ pub(super) fn as_block(value: Value) -> Result<Vec<Vec<Expr>>, String> {
 /// `a[:, 3]` is the third of every row, and reading the two in turn
 /// would take the third row instead. `end` stands for the length of
 /// the dimension it is written in.
-#[allow(clippy::too_many_arguments)]
 fn index_into(
     value: Value,
     subscripts: &[Expr],
@@ -1173,7 +1170,6 @@ fn length_handed_in(call: &Expr, of: &[Expr], components: &[Component]) -> Optio
 }
 
 /// The array built-ins, and the ordinary ones applied to every element.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn expand_call(
     name: &str,
     args: &[Expr],
@@ -3647,7 +3643,6 @@ thread_local! {
     /// asking about, by body and medium, innermost last.
     static ASKING: std::cell::RefCell<Vec<(String, String, bool)>> =
         const { std::cell::RefCell::new(Vec::new()) };
-    #[allow(clippy::type_complexity)]
     pub(super) static MISREAD: std::cell::RefCell<HashMap<(String, String, bool), Option<String>>> =
         std::cell::RefCell::new(HashMap::new());
 }

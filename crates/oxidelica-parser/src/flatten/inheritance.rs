@@ -655,7 +655,7 @@ thread_local! {
     /// What [`start_given_to_type`] answered, by the type as written
     /// the scope it was written in and the imports in view there, while
     /// the registry stands.
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity)]
     pub(super) static PACKAGE_STARTS: std::cell::RefCell<
         HashMap<(String, String, Vec<(String, String)>), Option<Expr>>,
     > =

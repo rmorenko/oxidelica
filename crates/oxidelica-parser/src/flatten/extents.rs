@@ -151,7 +151,7 @@ pub(super) fn flexible_size(
 /// entry per element - `items[3](w = {1, 2, 3})` gives each its own -
 /// while anything else, a scalar most of all, reaches every element
 /// whole.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn array_element(
     value: &Expr,
     position: usize,
@@ -312,7 +312,7 @@ pub(super) fn subscript_extent(
 /// Unroll a `for` equation, recursing into nested loops. The loop
 /// variable is a compile-time constant, so the body is emitted once per
 /// value with every subscript already resolved.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn unroll(
     loop_eq: &ForEquation,
     outer_vars: &HashMap<String, f64>,

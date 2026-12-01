@@ -550,7 +550,7 @@ pub(super) fn stands_for_the_run_here(name: &str, scope: &str) -> bool {
 
 /// Resolve subscripts and inline function calls, turning `T[i+1]` into
 /// the scalar reference `T[3]`.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn resolve(
     expr: &Expr,
     loop_vars: &HashMap<String, f64>,

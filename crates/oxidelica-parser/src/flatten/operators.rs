@@ -27,7 +27,7 @@ pub(super) fn relation_symbol(op: RelOp) -> &'static str {
 }
 
 /// Work an overloaded operator, or say why the record cannot.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn apply_operator(
     record: &str,
     symbol: &str,

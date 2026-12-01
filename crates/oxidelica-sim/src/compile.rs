@@ -1705,7 +1705,7 @@ fn pair_written_coarse_enabled() -> bool {
 /// only where it leaves a choice. A walk that still loses an anchor
 /// after [`MAX_RETREATS`] retreats is given up, and the first walk is
 /// taken whole, as it was before there was a retreat.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn reduce_index(
     states: Vec<String>,
     unknowns: Vec<String>,
@@ -2004,7 +2004,7 @@ fn row_follows_from_aliases(row: &Expr, system: &[(Expr, Expr)]) -> bool {
     find(&mut parent, &a) == find(&mut parent, &b)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
     mut unknowns: Vec<String>,
@@ -3694,12 +3694,24 @@ fn drop_the_undetermined(
     if heaviest == 0.0 {
         return candidates;
     }
-    candidates
+    let kept: Vec<String> = candidates
         .into_iter()
         .zip(weights)
         .filter(|(_, w)| *w > 1e-6 * heaviest)
         .map(|(name, _)| name)
-        .collect()
+        .collect();
+    // The doc above promises the tie is never emptied. It holds by
+    // construction: `heaviest` is above zero by the test before this, so
+    // the candidate weighing it clears `1e-6 * heaviest` and survives.
+    // Asserted because nothing downstream would report the breach - the
+    // walk reads an empty tie as "no candidate determined", which is a
+    // legitimate state, so a changed factor or a `>` turned `>=` would
+    // quietly demote the wrong name instead of failing.
+    debug_assert!(
+        !kept.is_empty(),
+        "drop_the_undetermined emptied a tie, which the weights cannot do"
+    );
+    kept
 }
 
 /// Whether a tie the joint weights could not read is narrowed to the
@@ -3728,12 +3740,23 @@ fn drop_the_unbordered(
     if !verdicts.iter().any(|v| *v) {
         return candidates;
     }
-    candidates
+    let kept: Vec<String> = candidates
         .into_iter()
         .zip(verdicts)
         .filter(|(_, v)| *v)
         .map(|(name, _)| name)
-        .collect()
+        .collect();
+    // The doc above promises a test that would leave nothing leaves the
+    // tie as it was. It holds by construction: the check before this
+    // returned early unless some verdict reads true, and a true verdict
+    // keeps its candidate. Asserted for the same reason as
+    // `drop_the_undetermined`: an empty tie is a legitimate state
+    // downstream, so the breach would never be reported on its own.
+    debug_assert!(
+        !kept.is_empty(),
+        "drop_the_unbordered emptied a tie, which a true verdict cannot do"
+    );
+    kept
 }
 
 /// Whether a bordered tie still open prefers the candidates no earlier
@@ -3771,7 +3794,7 @@ fn prefer_the_fresh(candidates: Vec<String>, weighed_before: impl Fn(&str) -> bo
 /// limit of this implementation.
 ///
 /// Moved out of `reduce_index` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn choose_the_victim(
     residual: &Expr,
     lhs: &Expr,
@@ -11641,6 +11664,46 @@ mod tie_tests {
         assert_eq!(
             drop_the_undetermined(names(&["a", "b"]), nothing),
             names(&["a", "b"])
+        );
+    }
+
+    // The two tests below pin the cutoff itself, which nothing pinned
+    // before: `cargo mutants` turned the `>` into `>=` and the `*` into
+    // `/` in this filter and the whole suite stayed green, so the factor
+    // and the comparison were free to drift. Each test holds one half of
+    // what the doc above promises - "a millionth of the heaviest or
+    // less" - and each is chosen so that only its own half can fail it.
+
+    #[test]
+    fn a_weight_at_exactly_a_millionth_of_the_heaviest_is_zero_and_goes() {
+        // The doc says "or less", so the candidate sitting exactly on the
+        // cutoff is dropped, not kept. The heaviest is one, which makes
+        // the cutoff `1e-6 * 1.0` - exact in binary, the same value as the
+        // literal - so the boundary is a real boundary and not a rounding.
+        let on_the_cutoff = |name: &str| match name {
+            "one" => Some(1.0),
+            _ => Some(1e-6),
+        };
+        assert_eq!(
+            drop_the_undetermined(names(&["one", "edge"]), on_the_cutoff),
+            names(&["one"])
+        );
+    }
+
+    #[test]
+    fn the_millionth_is_of_the_heaviest_so_the_cutoff_scales_with_it() {
+        // A thousand-fold heaviest puts the cutoff at a thousandth, so a
+        // weight of a millionth is rounding beside it and goes. Said the
+        // other way: the millionth is a share of the heaviest, not a floor
+        // that the heaviest divides - with the heaviest at one the two
+        // readings agree, which is why the case above cannot catch this.
+        let far_from_one = |name: &str| match name {
+            "heavy" => Some(1000.0),
+            _ => Some(1e-6),
+        };
+        assert_eq!(
+            drop_the_undetermined(names(&["heavy", "small"]), far_from_one),
+            names(&["heavy"])
         );
     }
 }

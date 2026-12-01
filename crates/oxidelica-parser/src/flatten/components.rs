@@ -11,7 +11,7 @@ use super::*;
 /// equations and instances it stands for.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn instantiate_components(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
@@ -774,7 +774,7 @@ pub(super) fn instantiate_components(
 /// reads its length from the value the component was given.
 ///
 /// Moved out of `instantiate_components` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn measure_dimensions(
     class: &ClassDef,
     inherited: &[(Component, Option<Expr>)],
@@ -1013,7 +1013,7 @@ impl Drop for SizingFallbackGuard {
 /// its own of it.
 ///
 /// Moved out of `instantiate_components` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn spread_over_elements(
     expr: &Expr,
     what: &str,
@@ -1207,7 +1207,7 @@ fn subscript_handed(
 /// having one left the machines' loss parameters unset.
 ///
 /// Moved out of `instantiate_components` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn record_value_per_field(
     value: &Expr,
     of: &ClassDef,

@@ -93,7 +93,7 @@ pub(super) fn spatial_transport(
 /// which is what the rest of the pipeline understands.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn run_algorithm_sections(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
@@ -386,7 +386,7 @@ fn run_algorithm_sections(
 /// caller reads it the ordinary way.
 ///
 /// Moved out of `flatten_equations` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn one_tuple_equation(
     equation: &EquationItem,
     acc: &mut Flat,
@@ -528,7 +528,7 @@ pub(super) struct Graph<'a> {
 /// much as the ones it wrote outright.
 ///
 /// Moved out of `flatten_equations` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn flatten_if_equations<'a>(
     class: &'a ClassDef,
     acc: &mut Flat,
@@ -768,7 +768,7 @@ fn flatten_if_equations<'a>(
 /// arrays expanded and the names of this class put on.
 ///
 /// Moved out of `flatten_equations` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn flatten_when_clauses(
     class: &ClassDef,
     acc: &mut Flat,
@@ -1225,7 +1225,7 @@ fn flatten_when_clauses(
 /// sections.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn flatten_equations(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,

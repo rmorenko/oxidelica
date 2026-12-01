@@ -267,7 +267,7 @@ pub fn tab_ui(ui: &mut egui::Ui, scene: &mut Scene3d, has_bodies: bool, no_bodie
 }
 
 /// Per-frame scene sync: body transforms, trails, rod, grid, camera.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn sync_scene(
     ide: Res<Ide>,
     mut scene: ResMut<Scene3d>,
@@ -460,7 +460,7 @@ pub fn sync_scene(
 
 /// Draw the declared shapes: spawn one entity per shape when the set
 /// changes, then follow the animation clock with position and rotation.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn sync_shapes(
     ide: &Ide,
     data: &SimData,

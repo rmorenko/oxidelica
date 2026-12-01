@@ -29,7 +29,7 @@ use std::cell::RefCell;
 /// A `while` runs for real: its condition must be decidable each round,
 /// and `fold` collapses the loop's assignments to numbers so the
 /// expressions do not grow with the iteration count.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn execute(
     statements: &[Statement],
     bindings: &mut HashMap<String, Expr>,
@@ -453,7 +453,7 @@ pub(super) fn execute(
 ///
 /// `Flow::Return` where the body left the function, `Flow::Normal`
 /// otherwise: the loop consumes its own `break`.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn unrolled(
     variable: &str,
     values: &[f64],
@@ -505,7 +505,7 @@ fn unrolled(
 /// The flag is carried as `standing or raised this round`, not as the
 /// `if` the merge writes: that `if` names the standing flag twice, and
 /// a flag named twice a round is a value that doubles with every round.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn unrolled_with_exit(
     variable: &str,
     values: &[f64],
@@ -643,7 +643,7 @@ fn in_function_body() -> bool {
 /// subscript has to name one place rather than a run, and the
 /// subscripts the compiler can settle stay the numbers they come to.
 /// `OXIDELICA_NO_RUN_TIME_PLACE` keeps the refusal.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn written_at_run_time(
     target: &str,
     subscripts: &[Expr],
@@ -814,7 +814,7 @@ fn loop_exit_open() -> bool {
 /// array, or a member of a record.
 ///
 /// Moved out of `execute` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn one_assignment(
     target: &str,
     subscripts: &[Expr],
@@ -1331,7 +1331,7 @@ fn record_fields_named(
 ///
 /// `OXIDELICA_NO_BODY_CONDITIONS=1` stops at the cheap half, so that
 /// one binary gives both numbers.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn settled_condition(
     expr: &Expr,
     bindings: &HashMap<String, Expr>,
@@ -1662,7 +1662,7 @@ impl Drop for BodyOutputs {
 /// execution goes on with the statement after.
 ///
 /// Moved out of `execute` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn one_if_statement(
     branches: &[StatementBranch],
     rest: &[Statement],

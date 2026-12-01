@@ -1164,7 +1164,6 @@ fn substitute_class_constants_at(
 /// is a number, and nothing later would make it one. Ordinary
 /// expressions leave their calls standing: inlining them is the job of
 /// the pass that knows the shapes involved.
-#[allow(clippy::too_many_arguments)]
 fn substitute_at(
     expr: &Expr,
     registry: &HashMap<&str, &ClassDef>,

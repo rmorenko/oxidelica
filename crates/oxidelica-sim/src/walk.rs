@@ -479,7 +479,6 @@ pub(crate) fn walks_so_far() -> u64 {
 }
 
 thread_local! {
-    #[allow(clippy::type_complexity)]
     static WALK_CACHE: std::cell::RefCell<(usize, HashMap<WalkKey, Vec<f64>>)> =
         std::cell::RefCell::new((0, HashMap::new()));
 }

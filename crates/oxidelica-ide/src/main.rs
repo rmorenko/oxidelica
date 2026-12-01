@@ -304,7 +304,6 @@ impl Browser {
 /// A background simulation running on a worker thread.
 struct SimJob {
     /// Wrapped in a Mutex because Bevy resources must be `Sync`.
-    #[allow(clippy::type_complexity)]
     receiver: Mutex<
         mpsc::Receiver<(
             String,

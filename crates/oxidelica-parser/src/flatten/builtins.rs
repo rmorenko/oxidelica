@@ -13,7 +13,6 @@ use super::*;
 /// `skew`, `cat` and `linspace`.
 ///
 /// Moved out of `expand_call` unchanged.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn shaped_by_a_builtin(
     name: &str,
     args: &[Expr],
@@ -309,7 +308,6 @@ pub(super) fn unmeasured_name_under(expr: &Expr, shapes: &Shapes) -> bool {
 /// `max` and `vector` come to.
 ///
 /// Moved out of `expand_call` unchanged.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn folded_over_an_array(
     name: &str,
     arg: &Expr,

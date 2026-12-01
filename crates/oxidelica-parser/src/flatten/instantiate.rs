@@ -612,7 +612,7 @@ fn settle_the_inner_instances(
 /// built, for the bases that are given values written down here.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn settle_parameters_early(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
@@ -686,7 +686,7 @@ fn settle_parameters_early(
 /// before anything it declares itself.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn instantiate_bases(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
@@ -947,7 +947,6 @@ fn instantiate_bases(
 /// settled so far.
 ///
 /// Moved out of `instantiate` unchanged.
-#[allow(clippy::too_many_arguments)]
 /// Every `String` name of an expression put back as the text it
 /// stands for.
 ///
@@ -981,7 +980,7 @@ pub(super) fn substitute_texts(expr: &Expr, texts: &HashMap<String, String>) -> 
 /// left alone - each element would need its own name - and a field
 /// that is itself a record is settled the same way, one level at a
 /// time as the rounds come.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn fields_of_a_record(
     component: &Component,
     from_extends: Option<&Expr>,
@@ -1115,7 +1114,7 @@ fn whole_field(whole: Option<&Expr>, field: &str) -> Option<Expr> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn settle_parameters(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,

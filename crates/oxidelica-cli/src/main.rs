@@ -1015,6 +1015,17 @@ fn library_check(args: &[String]) -> Result<(), String> {
         }
     });
     answers.sort_by_key(|(at, _)| *at);
+    // The promise made above - the report reads the same however many
+    // threads did the reading - rests on this one sort and on the stride
+    // each hand walks. Strictly increasing says both hold: the order is
+    // the listed one, and no model was answered twice, which is what the
+    // stride is for. Asserted because neither breach announces itself.
+    // A report whose rank moved with the thread count would still look
+    // like a report, and the floors would still read 2671.
+    debug_assert!(
+        answers.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "the answers are not back in the order the models were listed"
+    );
     // The two halves apart, and how many models reached each: what
     // says whether the check grew because more of it passes or because
     // the same work grew slower.

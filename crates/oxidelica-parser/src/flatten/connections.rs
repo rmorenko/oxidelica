@@ -9,7 +9,7 @@ use super::*;
 /// connectors pairs element by element with the other side, which must
 /// then have the same length. Connections to components a condition
 /// left out are dropped, like everywhere else.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn push_connects(
     a: &Expr,
     b: &Expr,
