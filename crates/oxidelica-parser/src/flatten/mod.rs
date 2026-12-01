@@ -888,81 +888,8 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // here - which connector a set is named after, which equation is
     // written first, and so which one the index reduction finds left
     // over - would come out differently with it.
-    // A connector that holds connectors - the thermal port of a
-    // machine holds a heat port per winding - is joined by them: a
-    // `connect` of two such ports joins the heat ports in pairs, and
-    // each pair carries the temperature and the heat flow. Written
-    // against the ports themselves the equations would name something
-    // no component of the flat model is called.
-    let mut inside: HashMap<&str, Vec<&str>> = HashMap::new();
-    for path in acc.connectors.keys() {
-        if let Some(cut) = path.rfind('.') {
-            let (outer, member) = (&path[..cut], &path[cut + 1..]);
-            if acc.connectors.contains_key(outer) {
-                inside.entry(outer).or_default().push(member);
-            }
-        }
-    }
-    for members in inside.values_mut() {
-        members.sort_unstable();
-    }
-    let mut joined = Vec::new();
-    for (a, out_a, b, out_b) in &acc.connects {
-        // A side that names no connector at all is somebody else's
-        // complaint to make, a few lines below.
-        let of = |path: &String| inside.get(path.as_str()).cloned().unwrap_or_default();
-        let (inside_a, inside_b) = (of(a), of(b));
-        match inside_a.is_empty() || inside_a != inside_b {
-            true => joined.push(((a.clone(), *out_a), (b.clone(), *out_b))),
-            // A port of ports is joined by its members, and each
-            // member stands on the side its own port stands on: the
-            // members of a boundary port are boundary ports too, one
-            // per phase, and cutting the join open must not lose
-            // which side of the class each end was written from.
-            // And a port of ports may hold more than ports: a
-            // quasi-static plug carries a pin per phase *and* a
-            // reference angle, so cutting the join into the pins
-            // alone drops the angle on the floor. The outer pair is
-            // joined as well, and the equality loop below passes over
-            // the members their own pairs already speak for.
-            false => {
-                joined.extend(inside_a.iter().map(|member| {
-                    (
-                        (format!("{a}.{member}"), *out_a),
-                        (format!("{b}.{member}"), *out_b),
-                    )
-                }));
-                // Only where the port carries something that is not
-                // a port itself. An expandable bus holds nothing but
-                // signals, and every one of those is a connector
-                // joined in a set of its own: joining the pair of
-                // buses as well would state each of them twice - and
-                // whether a bus member is a connector is known only
-                // after the bus has been filled, so the expandable
-                // ones are read off the class rather than guessed at.
-                // A quasi-static plug holds a reference angle beside
-                // its pins, and that angle is what the outer pair is
-                // joined for.
-                let a_bus = registry
-                    .get(acc.connectors[a.as_str()].as_str())
-                    .is_some_and(|class| class.expandable);
-                let carries_more = !a_bus
-                    && registry
-                        .get(acc.connectors[a.as_str()].as_str())
-                        .is_some_and(|class| {
-                            connections::connector_members(registry, class)
-                                .iter()
-                                .any(|held| {
-                                    let named = held.name.split('.').next().unwrap_or(&held.name);
-                                    !inside_b.contains(&named)
-                                })
-                        });
-                if carries_more {
-                    joined.push(((a.clone(), *out_a), (b.clone(), *out_b)));
-                }
-            }
-        }
-    }
+    let inside = the_ports_inside_ports(&acc.connectors);
+    let joined = the_connects_cut_open(registry, acc, &inside);
     // A member of a connection set is a connector together with the
     // side of the class boundary it is joined from, not a path. The
     // port of a submodel is one thing in the `connect` its parent
@@ -1898,6 +1825,107 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // what an ideal switch is and not a mistake.
 
     Ok(())
+}
+
+/// Which connectors stand inside another connector, by the path of the
+/// outer one, the members of each in order.
+///
+/// A connector that holds connectors - the thermal port of a machine
+/// holds a heat port per winding - is joined by them: a `connect` of
+/// two such ports joins the heat ports in pairs, and each pair carries
+/// the temperature and the heat flow. Written against the ports
+/// themselves the equations would name something no component of the
+/// flat model is called.
+///
+/// Moved out of `join_the_connections` unchanged, except that the table
+/// of connectors is named as the argument it always was. It is asked
+/// for `acc.connectors` alone and not for the whole of `acc`, which is
+/// what lets the answer outlive the call: the joining writes equations
+/// into the same `acc` with this table still in its hand.
+fn the_ports_inside_ports(connectors: &HashMap<String, String>) -> HashMap<&str, Vec<&str>> {
+    let mut inside: HashMap<&str, Vec<&str>> = HashMap::new();
+    for path in connectors.keys() {
+        if let Some(cut) = path.rfind('.') {
+            let (outer, member) = (&path[..cut], &path[cut + 1..]);
+            if connectors.contains_key(outer) {
+                inside.entry(outer).or_default().push(member);
+            }
+        }
+    }
+    for members in inside.values_mut() {
+        members.sort_unstable();
+    }
+    inside
+}
+
+/// The `connect` clauses with every port of ports cut open into the
+/// pairs its members make, each end still carrying the side of the
+/// class boundary it was written from.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_connects_cut_open(
+    registry: &HashMap<&str, &ClassDef>,
+    acc: &Flat,
+    inside: &HashMap<&str, Vec<&str>>,
+) -> Vec<((String, bool), (String, bool))> {
+    let mut joined = Vec::new();
+    for (a, out_a, b, out_b) in &acc.connects {
+        // A side that names no connector at all is somebody else's
+        // complaint to make, a few lines below.
+        let of = |path: &String| inside.get(path.as_str()).cloned().unwrap_or_default();
+        let (inside_a, inside_b) = (of(a), of(b));
+        match inside_a.is_empty() || inside_a != inside_b {
+            true => joined.push(((a.clone(), *out_a), (b.clone(), *out_b))),
+            // A port of ports is joined by its members, and each
+            // member stands on the side its own port stands on: the
+            // members of a boundary port are boundary ports too, one
+            // per phase, and cutting the join open must not lose
+            // which side of the class each end was written from.
+            // And a port of ports may hold more than ports: a
+            // quasi-static plug carries a pin per phase *and* a
+            // reference angle, so cutting the join into the pins
+            // alone drops the angle on the floor. The outer pair is
+            // joined as well, and the equality loop below passes over
+            // the members their own pairs already speak for.
+            false => {
+                joined.extend(inside_a.iter().map(|member| {
+                    (
+                        (format!("{a}.{member}"), *out_a),
+                        (format!("{b}.{member}"), *out_b),
+                    )
+                }));
+                // Only where the port carries something that is not
+                // a port itself. An expandable bus holds nothing but
+                // signals, and every one of those is a connector
+                // joined in a set of its own: joining the pair of
+                // buses as well would state each of them twice - and
+                // whether a bus member is a connector is known only
+                // after the bus has been filled, so the expandable
+                // ones are read off the class rather than guessed at.
+                // A quasi-static plug holds a reference angle beside
+                // its pins, and that angle is what the outer pair is
+                // joined for.
+                let a_bus = registry
+                    .get(acc.connectors[a.as_str()].as_str())
+                    .is_some_and(|class| class.expandable);
+                let carries_more = !a_bus
+                    && registry
+                        .get(acc.connectors[a.as_str()].as_str())
+                        .is_some_and(|class| {
+                            connections::connector_members(registry, class)
+                                .iter()
+                                .any(|held| {
+                                    let named = held.name.split('.').next().unwrap_or(&held.name);
+                                    !inside_b.contains(&named)
+                                })
+                        });
+                if carries_more {
+                    joined.push(((a.clone(), *out_a), (b.clone(), *out_b)));
+                }
+            }
+        }
+    }
+    joined
 }
 
 /// Every `inStream` and `actualStream` of the flat model answered from
