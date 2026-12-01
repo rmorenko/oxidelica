@@ -1887,6 +1887,32 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // `inStream` and `actualStream` are functions of the connection
     // set, so only now, with the sets known, do they have a value.
     //
+    // The streams come last, and they are a phase of their own below:
+    // what a port hears is what stands in the node with it, so every
+    // set has to be whole before a single `inStream` can be answered.
+    resolve_the_streams(registry, &sets, acc)?;
+
+    // The branches of a run-time `if` are checked one equation at a
+    // time, the way they were written: merged into residuals they
+    // would look like a volt equated to an ampere, which is exactly
+    // what an ideal switch is and not a mistake.
+
+    Ok(())
+}
+
+/// Every `inStream` and `actualStream` of the flat model answered from
+/// the connection sets: what a port hears is what stands in the node
+/// with it, and a port on a boundary stands in two.
+///
+/// Moved out of `join_the_connections` unchanged. It was the tail of
+/// that function and the one phase there that only reads the sets,
+/// which is why it is the first to come out: everything above it both
+/// reads and writes them.
+fn resolve_the_streams(
+    registry: &HashMap<&str, &ClassDef>,
+    sets: &[Vec<(&str, bool)>],
+    acc: &mut Flat,
+) -> Result<(), String> {
     // The connector classes are asked in the order of their names and
     // each once. Asked in the order of the table they stopped wherever
     // the table's random order put the first class with a stream, and
@@ -1977,11 +2003,6 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
             }
         }
     }
-
-    // The branches of a run-time `if` are checked one equation at a
-    // time, the way they were written: merged into residuals they
-    // would look like a volt equated to an ampere, which is exactly
-    // what an ideal switch is and not a mistake.
 
     Ok(())
 }
