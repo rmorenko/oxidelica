@@ -1333,6 +1333,92 @@ fn the_member_of(path: &str, member: &str) -> String {
     format!("{path}.{member}")
 }
 
+/// What every member of a set beyond the first is equated to the first
+/// by - and, where the set belongs to the overconstrained graph of 9.4,
+/// which of those equalities the spanning tree leaves unwritten.
+///
+/// The two readings are one phase and not two. Outside the graph every
+/// pair is an equality and the tree never refuses one; inside it a
+/// connection is an edge, the branches the components wrote are already
+/// drawn, and a pair whose two sides a branch ties together closes a
+/// loop. A loop-closing connection owes the record's
+/// `equalityConstraint`, which for the reference angle is a residue of
+/// no elements - no equation at all. Written as two phases, the walk
+/// would have to be made twice, and the tree only means anything
+/// against the order the equalities are written in.
+fn the_potential_equalities(
+    known: &SetContext,
+    forest: &mut SpanningForest,
+    members: &[(&str, bool)],
+    class: &ClassDef,
+    member: &str,
+) -> Vec<EquationItem> {
+    let mut added = Vec::new();
+    let var = |path: &str| the_member_of(path, member);
+    // A node of the graph that no branch names - a ground
+    // declaring the reference and tying nothing to it - is
+    // a part on its own rather than absent: left out, the
+    // set it stands in draws no tree at all and writes
+    // every equality it has.
+    let node_of = |path: &str, forest: &mut SpanningForest| {
+        let node = the_node_a_member_stands_in(known, path, member)?;
+        Some(forest.part_of(node))
+    };
+    // Every member of a set is joined to every other,
+    // so the set is walked in order and each in-graph
+    // member is tied to the tree the ones before it built.
+    // A member whose part is tied there already is the one
+    // that closes the loop, and its equality is what the
+    // record's `equalityConstraint` replaces - a residue of
+    // no elements, for the reference angle.
+    // And only where the record's constraint is empty:
+    // three residues of a multibody orientation are three
+    // equations this compiler does not write yet, and
+    // dropping the equalities there takes equations away
+    // and puts none back.
+    let empty_constraint = connections::constraint_is_empty(known.registry, class, member);
+    let carries = |path: &str, forest: &mut SpanningForest, tree: &mut Option<usize>| {
+        if !empty_constraint {
+            return true;
+        }
+        let Some(part) = node_of(path, forest) else {
+            return true;
+        };
+        match *tree {
+            None => {
+                *tree = Some(part);
+                true
+            }
+            Some(so_far) => {
+                let (ra, rb) = (forest.root_of(so_far), forest.root_of(part));
+                if ra == rb {
+                    return false;
+                }
+                if forest.is_rooted(ra) && forest.is_rooted(rb) {
+                    return false;
+                }
+                forest.tie(ra, rb);
+                true
+            }
+        }
+    };
+    let mut tree = None;
+    carries(members[0].0, forest, &mut tree);
+    for (other, _) in &members[1..] {
+        if !carries(other, forest, &mut tree) {
+            say_what_the_tree_decided(known, member, other, members[0].0, false);
+            continue;
+        }
+        added.push(EquationItem {
+            lhs: Expr::Ref(var(other)),
+            rhs: Expr::Ref(var(members[0].0)),
+            origin: String::new(),
+        });
+        say_what_the_tree_decided(known, member, other, members[0].0, true);
+    }
+    added
+}
+
 /// What `OXIDELICA_RING_PROBE=1` says the spanning tree of 9.4 decided
 /// about one potential equality of a connection set: which pair of
 /// connectors, which member, and - where the equality was dropped -
@@ -1543,81 +1629,13 @@ fn the_equations_of_a_member(
             origin: String::new(),
         });
     } else if members.len() > 1 {
-        // Potential equalities against the first member -
-        // except where the member belongs to the
-        // overconstrained graph of 9.4, where a connection is
-        // an edge rather than an equality. There the set is
-        // joined as a spanning tree: the branches the
-        // components wrote are already drawn, and each of
-        // those carries the equation its own component
-        // states, so a pair whose two sides a branch already
-        // ties together closes a loop. A loop-closing
-        // connection owes the record's `equalityConstraint`,
-        // which for the reference angle is a residue of no
-        // elements - no equation at all.
-        // A node of the graph that no branch names - a ground
-        // declaring the reference and tying nothing to it - is
-        // a part on its own rather than absent: left out, the
-        // set it stands in draws no tree at all and writes
-        // every equality it has.
-        let node_of = |path: &str, forest: &mut SpanningForest| {
-            let node = the_node_a_member_stands_in(known, path, &member_component.name)?;
-            Some(forest.part_of(node))
-        };
-        // Every member of a set is joined to every other,
-        // so the set is walked in order and each in-graph
-        // member is tied to the tree the ones before it built.
-        // A member whose part is tied there already is the one
-        // that closes the loop, and its equality is what the
-        // record's `equalityConstraint` replaces - a residue of
-        // no elements, for the reference angle.
-        // And only where the record's constraint is empty:
-        // three residues of a multibody orientation are three
-        // equations this compiler does not write yet, and
-        // dropping the equalities there takes equations away
-        // and puts none back.
-        let empty_constraint =
-            connections::constraint_is_empty(known.registry, class, &member_component.name);
-        let carries = |path: &str, forest: &mut SpanningForest, tree: &mut Option<usize>| {
-            if !empty_constraint {
-                return true;
-            }
-            let Some(part) = node_of(path, forest) else {
-                return true;
-            };
-            match *tree {
-                None => {
-                    *tree = Some(part);
-                    true
-                }
-                Some(so_far) => {
-                    let (ra, rb) = (forest.root_of(so_far), forest.root_of(part));
-                    if ra == rb {
-                        return false;
-                    }
-                    if forest.is_rooted(ra) && forest.is_rooted(rb) {
-                        return false;
-                    }
-                    forest.tie(ra, rb);
-                    true
-                }
-            }
-        };
-        let mut tree = None;
-        carries(members[0].0, forest, &mut tree);
-        for (other, _) in &members[1..] {
-            if !carries(other, forest, &mut tree) {
-                let member = &member_component.name;
-                say_what_the_tree_decided(known, member, other, members[0].0, false);
-                continue;
-            }
-            added.push(EquationItem {
-                lhs: Expr::Ref(var(other)),
-                rhs: Expr::Ref(var(members[0].0)),
-                origin: String::new(),
-            });
-            say_what_the_tree_decided(known, &member_component.name, other, members[0].0, true);
-        }
+        added.extend(the_potential_equalities(
+            known,
+            forest,
+            members,
+            class,
+            &member_component.name,
+        ));
     }
     added
 }
