@@ -1622,6 +1622,54 @@ fn a_flag_settled_inside_a_loop_stays_a_flag() {
     );
 }
 
+/// A model's own `output` is not the source of the set it stands in.
+///
+/// An input of the model joined straight to an output of it is the
+/// smallest alias set that reads two ways, both members being causal.
+/// Seen from inside, a value handed down from above is a source and the
+/// model's own output is where a value leaves, so `u` states the set and
+/// stands at its own declared start: both names come out at 3. Taken the
+/// other way round, the output is the source, `u` is equated to it, and
+/// nothing gives either of them a value - the refusal a generic adder
+/// wiring its `a[i]` straight on to its `s[i]` met.
+/// `OXIDELICA_TOP_OUTPUT_AS_SOURCE` brings that reading back, so the
+/// same binary shows both sides.
+///
+/// Written because the switch had no witness at all. It was born on
+/// 2026-10-21, no test named it, and all forty examples answered the
+/// same with it set as without - so a road back that had stopped
+/// working would have read exactly like one that still worked, and the
+/// only instrument that could tell them apart was the corpus.
+#[test]
+fn the_models_own_output_is_not_the_source_of_its_set() {
+    let file = TempFile::new(
+        "input_to_own_output.mo",
+        "package P connector In = input Real; connector Out = output Real; \
+         model Test In u(start = 3); Out y; equation connect(u, y); end Test; end P;",
+    );
+    let run = |back: bool| {
+        let mut command = bin();
+        if back {
+            command.env("OXIDELICA_TOP_OUTPUT_AS_SOURCE", "1");
+        }
+        command
+            .args(["simulate", file.path(), "--stop", "1", "--dt", "0.5"])
+            .output()
+            .unwrap()
+    };
+    let out = run(false);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(first_row(&stdout(&out), "u"), 3.0);
+    assert_eq!(first_row(&stdout(&out), "y"), 3.0);
+    let refused = run(true);
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("1 algebraic equation(s) for 2 unknown(s)"),
+        "{}",
+        stderr(&refused)
+    );
+}
+
 /// A mode is not chosen on a zero nobody wrote.
 ///
 /// `h = h2` is an alias written with the unwritten name on the right.
