@@ -1489,29 +1489,7 @@ fn the_equations_of_a_member(
         // set it stands in draws no tree at all and writes
         // every equality it has.
         let node_of = |path: &str, forest: &mut SpanningForest| {
-            let whole = var(path);
-            // The graph is drawn over the record, and the
-            // member may be a field of it: the node is
-            // `plug.reference` where the member is
-            // `reference.gamma`.
-            // A connector of a record that carries an
-            // `equalityConstraint` is a node of that graph
-            // whether a `branch` names it or not. Gathering the
-            // nodes from the clauses alone missed every
-            // connector a component merely passes through -
-            // `PlugToPins_p` joins its outer plug to an array
-            // of inner ones and writes no branch of its own -
-            // and a node the tree cannot see neither carries
-            // the tree nor closes a loop, so the ring beyond it
-            // was written out as an equality and the model came
-            // out over-determined.
-            let record = member_component.name.split('.').next().unwrap_or_default();
-            let node = match whole.rsplit_once('.') {
-                Some((node, _)) if known.in_the_graph(node) => node.to_string(),
-                _ if known.in_the_graph(&whole) => whole,
-                _ if record.is_empty() => return None,
-                _ => format!("{path}.{record}"),
-            };
+            let node = the_node_a_member_stands_in(known, path, &member_component.name)?;
             Some(forest.part_of(node))
         };
         // Every member of a set is joined to every other,
@@ -1566,14 +1544,8 @@ fn the_equations_of_a_member(
                 // thought it had already closed.
                 if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
                     let node = |path: &str| {
-                        let whole = format!("{path}.{}", member_component.name);
-                        let record = member_component.name.split('.').next().unwrap_or_default();
-                        match whole.rsplit_once('.') {
-                            Some((node, _)) if known.in_the_graph(node) => node.to_string(),
-                            _ if known.in_the_graph(&whole) => whole,
-                            _ if record.is_empty() => String::new(),
-                            _ => format!("{path}.{record}"),
-                        }
+                        the_node_a_member_stands_in(known, path, &member_component.name)
+                            .unwrap_or_default()
                     };
                     eprintln!(
                         "ring drop: {} = {} [member {}] nodes {} / {}",
@@ -1754,6 +1726,39 @@ fn the_equations_of_an_alias_set(
         });
     }
     added
+}
+
+/// Which node of the overconstrained graph of 9.4 a member of a
+/// connection set stands in, or `None` where it stands in none.
+///
+/// The graph is drawn over the record, and the member may be a field of
+/// it: the node is `plug.reference` where the member is
+/// `reference.gamma`.
+///
+/// A connector of a record that carries an `equalityConstraint` is a
+/// node of that graph whether a `branch` names it or not. Gathering the
+/// nodes from the clauses alone missed every connector a component
+/// merely passes through - `PlugToPins_p` joins its outer plug to an
+/// array of inner ones and writes no branch of its own - and a node the
+/// tree cannot see neither carries the tree nor closes a loop, so the
+/// ring beyond it was written out as an equality and the model came out
+/// over-determined.
+///
+/// This reading was written out twice in one body, once for the
+/// spanning tree and once for the probe that says which ring the tree
+/// closed, and the two spellings had already begun to part: the second
+/// answered the empty string where the first answered nothing at all.
+/// A probe that reads a node differently from the walk it reports on is
+/// a probe that lies about the walk, which is worse than no probe.
+fn the_node_a_member_stands_in(known: &SetContext, path: &str, member: &str) -> Option<String> {
+    let whole = format!("{path}.{member}");
+    let record = member.split('.').next().unwrap_or_default();
+    match whole.rsplit_once('.') {
+        Some((node, _)) if known.in_the_graph(node) => Some(node.to_string()),
+        _ if known.in_the_graph(&whole) => Some(whole),
+        _ if record.is_empty() => None,
+        _ => Some(format!("{path}.{record}")),
+    }
 }
 
 /// What a name nothing writes stands at: its own declared start, and
