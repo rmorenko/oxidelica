@@ -1066,23 +1066,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
             false => seen.0 = true,
         }
     }
-    // Which member of which port carries flow, so that a port can
-    // tell an equation about its potential from one about its flow.
-    let flow_members: HashSet<(String, String)> = acc
-        .connectors
-        .iter()
-        .filter_map(|(path, class_name)| {
-            let class = registry.get(class_name.as_str())?;
-            Some(
-                connector_members(registry, class)
-                    .into_iter()
-                    .filter(|member| member.flow)
-                    .map(|member| (path.clone(), member.name))
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .flatten()
-        .collect();
+    let flow_members = the_members_that_carry_flow(registry, acc);
     let spoken_for = the_ports_the_model_speaks_for(acc, &flow_members);
     let half_seams = the_submodel_ports_the_level_above_left(&sides, &spoken_for);
     let by_hand = the_ports_a_definition_silences(acc);
@@ -2202,6 +2186,34 @@ fn the_submodel_ports_the_level_above_left(
         .collect();
     half_seams.sort();
     half_seams
+}
+
+/// Which member of which port carries flow, so that a port can tell an
+/// equation about its potential from one about its flow.
+///
+/// A connector whose class the registry does not hold contributes
+/// nothing: this answers which members carry flow, and is not where a
+/// class nobody can find is complained about.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_members_that_carry_flow(
+    registry: &HashMap<&str, &ClassDef>,
+    acc: &Flat,
+) -> HashSet<(String, String)> {
+    acc.connectors
+        .iter()
+        .filter_map(|(path, class_name)| {
+            let class = registry.get(class_name.as_str())?;
+            Some(
+                connector_members(registry, class)
+                    .into_iter()
+                    .filter(|member| member.flow)
+                    .map(|member| (path.clone(), member.name))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .flatten()
+        .collect()
 }
 
 /// The ports a definition of the model's own silences.
