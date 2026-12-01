@@ -1333,6 +1333,44 @@ fn the_member_of(path: &str, member: &str) -> String {
     format!("{path}.{member}")
 }
 
+/// What `OXIDELICA_RING_PROBE=1` says the spanning tree of 9.4 decided
+/// about one potential equality of a connection set: which pair of
+/// connectors, which member, and - where the equality was dropped -
+/// which graph node each side was read as.
+///
+/// A count of dropped equalities says a model is short of some; the
+/// names say which ring the compiler thought it had already closed,
+/// which is the question a model refused as over-determined raises.
+///
+/// The verdict is what the probe reports rather than a switch over what
+/// it does: both halves name the same pair, and only the dropped one
+/// has nodes to show for itself.
+fn say_what_the_tree_decided(
+    known: &SetContext,
+    member: &str,
+    other: &str,
+    first: &str,
+    kept: bool,
+) {
+    if std::env::var_os("OXIDELICA_RING_PROBE").is_none() {
+        return;
+    }
+    let whole = |path: &str| the_member_of(path, member);
+    if kept {
+        eprintln!("ring keep: {} = {}", whole(other), whole(first));
+        return;
+    }
+    let node = |path: &str| the_node_a_member_stands_in(known, path, member).unwrap_or_default();
+    eprintln!(
+        "ring drop: {} = {} [member {}] nodes {} / {}",
+        whole(other),
+        whole(first),
+        member,
+        node(other),
+        node(first),
+    );
+}
+
 /// Whether a member of a connector is owed no equation at all, whatever
 /// the set it stands in holds.
 ///
@@ -1569,27 +1607,8 @@ fn the_equations_of_a_member(
         carries(members[0].0, forest, &mut tree);
         for (other, _) in &members[1..] {
             if !carries(other, forest, &mut tree) {
-                // `OXIDELICA_RING_PROBE=1` names what the
-                // spanning tree decided not to write: which
-                // pair of connectors, which member, and which
-                // graph node each side was read as. A count of
-                // dropped equalities says a model is short of
-                // some; the names say which ring the compiler
-                // thought it had already closed.
-                if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
-                    let node = |path: &str| {
-                        the_node_a_member_stands_in(known, path, &member_component.name)
-                            .unwrap_or_default()
-                    };
-                    eprintln!(
-                        "ring drop: {} = {} [member {}] nodes {} / {}",
-                        var(other),
-                        var(members[0].0),
-                        member_component.name,
-                        node(other),
-                        node(members[0].0),
-                    );
-                }
+                let member = &member_component.name;
+                say_what_the_tree_decided(known, member, other, members[0].0, false);
                 continue;
             }
             added.push(EquationItem {
@@ -1597,9 +1616,7 @@ fn the_equations_of_a_member(
                 rhs: Expr::Ref(var(members[0].0)),
                 origin: String::new(),
             });
-            if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
-                eprintln!("ring keep: {} = {}", var(other), var(members[0].0));
-            }
+            say_what_the_tree_decided(known, &member_component.name, other, members[0].0, true);
         }
     }
     added
