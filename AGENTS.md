@@ -839,15 +839,18 @@ phase that is a blob, never for the list of phases.
 
 The rule has a precondition, and it is worth checking rather than
 assuming - the first report that leaned on it got the function it was
-about wrong. The joining of connections came down from eleven hundred
-and three lines to two hundred and ninety-five over eight steps, and
-every piece it became has a name, but a hundred and forty-two of
-those lines, eighty-four of them code, are still one stretch of
-gathering with nothing naming it: the paths, the names nothing is
-joined to, and the two kinds of half seam. So the measure says to cut
-that stretch and leave the function, which is the opposite of what
-the line count alone said, and it was visible only because the
-precondition was read off the body instead of recalled.
+about wrong. The joining of connections had come down from eleven
+hundred and three lines to two hundred and ninety-five over eight
+steps, and every piece it had become carried a name, but a hundred and
+forty-two of those lines, eighty-four of them code, were still one
+stretch of gathering with nothing naming it: the paths, the names
+nothing is joined to, and the two kinds of half seam. So the measure
+said to cut that stretch and leave the function, which is the opposite
+of what the line count alone said, and it was visible only because the
+precondition was read off the body instead of recalled. Cutting the
+stretch into seven named phases took the function to a hundred and
+seventy-seven lines and the gathering itself to thirty-nine, sixteen of
+them code, which is the shape the rule is about.
 
 ## Walking an expression
 
