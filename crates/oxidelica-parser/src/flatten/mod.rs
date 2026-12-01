@@ -1109,54 +1109,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     paths.sort();
     paths.dedup();
     paths.sort();
-    let index: HashMap<(&str, bool), usize> = paths
-        .iter()
-        .map(|(p, side)| (p.as_str(), *side))
-        .zip(0..)
-        .collect();
-    let mut parent: Vec<usize> = (0..paths.len()).collect();
-    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
-        if parent[i] != i {
-            let root = find(parent, parent[i]);
-            parent[i] = root;
-        }
-        parent[i]
-    }
-    for ((a, out_a), (b, out_b)) in &joined {
-        let (&ia, &ib) = match (
-            index.get(&(a.as_str(), *out_a)),
-            index.get(&(b.as_str(), *out_b)),
-        ) {
-            (Some(ia), Some(ib)) => (ia, ib),
-            _ => {
-                return Err(format!(
-                    "connect({a}, {b}): both sides must be connector instances"
-                ))
-            }
-        };
-        let (ra, rb) = (find(&mut parent, ia), find(&mut parent, ib));
-        if ra != rb {
-            parent[ra] = rb;
-        }
-    }
-    let mut sets: HashMap<usize, Vec<(&str, bool)>> = HashMap::new();
-    for (i, (path, side)) in paths.iter().enumerate() {
-        sets.entry(find(&mut parent, i))
-            .or_default()
-            .push((path.as_str(), *side));
-    }
-
-    // And the sets themselves in order, by the first connector each
-    // holds. Sorting inside a set is not enough: the sequence of sets
-    // is what decides the order the equations are written in.
-    let mut sets: Vec<Vec<(&str, bool)>> = sets
-        .into_values()
-        .map(|mut members| {
-            members.sort();
-            members
-        })
-        .collect();
-    sets.sort();
+    let mut sets = the_connection_sets(&paths, &joined)?;
     // The parts the written branches tie together, which is what tells
     // a loop-closing connection of the overconstrained graph from an
     // ordinary one. Drawn once: it is the same graph for every set.
@@ -1827,6 +1780,72 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     Ok(())
 }
 
+/// The connection sets themselves: union-find over the ordered paths,
+/// each set's members in order and the sets in order of their first
+/// member.
+///
+/// The order is the whole point of taking the paths in order above.
+/// Sorting inside a set is not enough - the sequence of sets is what
+/// decides the order the equations are written in, and so which
+/// equation the index reduction finds left over.
+///
+/// Moved out of `join_the_connections` unchanged, but for the loop over
+/// the joins now reading a slice where it read a vector of its own.
+fn the_connection_sets<'p>(
+    paths: &'p [(String, bool)],
+    joined: &[JoinedEnds],
+) -> Result<Vec<Vec<(&'p str, bool)>>, String> {
+    let index: HashMap<(&str, bool), usize> = paths
+        .iter()
+        .map(|(p, side)| (p.as_str(), *side))
+        .zip(0..)
+        .collect();
+    let mut parent: Vec<usize> = (0..paths.len()).collect();
+    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
+        if parent[i] != i {
+            let root = find(parent, parent[i]);
+            parent[i] = root;
+        }
+        parent[i]
+    }
+    for ((a, out_a), (b, out_b)) in joined {
+        let (&ia, &ib) = match (
+            index.get(&(a.as_str(), *out_a)),
+            index.get(&(b.as_str(), *out_b)),
+        ) {
+            (Some(ia), Some(ib)) => (ia, ib),
+            _ => {
+                return Err(format!(
+                    "connect({a}, {b}): both sides must be connector instances"
+                ))
+            }
+        };
+        let (ra, rb) = (find(&mut parent, ia), find(&mut parent, ib));
+        if ra != rb {
+            parent[ra] = rb;
+        }
+    }
+    let mut sets: HashMap<usize, Vec<(&str, bool)>> = HashMap::new();
+    for (i, (path, side)) in paths.iter().enumerate() {
+        sets.entry(find(&mut parent, i))
+            .or_default()
+            .push((path.as_str(), *side));
+    }
+
+    // And the sets themselves in order, by the first connector each
+    // holds. Sorting inside a set is not enough: the sequence of sets
+    // is what decides the order the equations are written in.
+    let mut sets: Vec<Vec<(&str, bool)>> = sets
+        .into_values()
+        .map(|mut members| {
+            members.sort();
+            members
+        })
+        .collect();
+    sets.sort();
+    Ok(sets)
+}
+
 /// Which connectors stand inside another connector, by the path of the
 /// outer one, the members of each in order.
 ///
@@ -1858,6 +1877,13 @@ fn the_ports_inside_ports(connectors: &HashMap<String, String>) -> HashMap<&str,
     inside
 }
 
+/// The two ends of one join: the path of each connector and the side of
+/// the class boundary it was joined from. A port joined from both sides
+/// is two members of two sets, so the side travels with the path
+/// everywhere below and is never dropped to key a set by the path
+/// alone.
+type JoinedEnds = ((String, bool), (String, bool));
+
 /// The `connect` clauses with every port of ports cut open into the
 /// pairs its members make, each end still carrying the side of the
 /// class boundary it was written from.
@@ -1867,7 +1893,7 @@ fn the_connects_cut_open(
     registry: &HashMap<&str, &ClassDef>,
     acc: &Flat,
     inside: &HashMap<&str, Vec<&str>>,
-) -> Vec<((String, bool), (String, bool))> {
+) -> Vec<JoinedEnds> {
     let mut joined = Vec::new();
     for (a, out_a, b, out_b) in &acc.connects {
         // A side that names no connector at all is somebody else's
