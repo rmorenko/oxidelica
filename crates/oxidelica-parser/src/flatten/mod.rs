@@ -1291,273 +1291,16 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
             continue;
         }
         for member_component in &held {
-            let var = |path: &str| format!("{path}.{}", member_component.name);
-            // A member that is a connector in its own right is joined
-            // as a set of its own - the pins of a plug are joined pin
-            // to pin - and its equations are written there. Writing
-            // them here as well would state every one of them twice.
-            // A plug holds `pin[m]`, so the member is found as an
-            // element and never under the bare name: asking only for
-            // the name itself would write equations about a `pin` no
-            // component of the flat model is called.
-            let is_a_connector = |path: &str| {
-                let whole = var(path);
-                acc.connectors.contains_key(&whole)
-                    || acc
-                        .connectors
-                        .keys()
-                        .any(|known| known.starts_with(&format!("{whole}[")))
-            };
-            if members.iter().any(|(path, _)| is_a_connector(path)) {
-                continue;
-            }
-            // A member that is a zero-length array is no variable at
-            // all: a fluid port carries `Xi[nXi]`, the independent mass
-            // fractions, and a single-substance medium has `nXi = 0`,
-            // so the port has no `Xi` to equate. Left in, the potential
-            // equality names `port.Xi` on both sides, which no
-            // component of the flat model is called, and the whole
-            // model is refused for a connection that says nothing. So a
-            // member the flat model does not carry - as a scalar or as
-            // any element - contributes no equation, the same way an
-            // unconnected flow of one skips a name it has not got.
-            let carried = |path: &str| {
-                let whole = var(path);
-                acc.components
-                    .iter()
-                    .any(|c| c.name == whole || c.name.starts_with(&format!("{whole}[")))
-                    || acc.connectors.contains_key(&whole)
-            };
-            if !members.iter().any(|(path, _)| carried(path)) {
-                continue;
-            }
-            // A parameter of a connector is not a variable the
-            // connection solves for: the fluid ports of the heat-flow
-            // library each carry the medium they are filled with, and
-            // joining two of them says the media must agree, not that
-            // one is computed from the other. Equating them would ask
-            // the run to solve for something settled before it began.
-            if matches!(
-                member_component.variability,
-                Variability::Parameter | Variability::Constant
-            ) {
-                continue;
-            }
-            if member_component.stream {
-                // An inside connector's outflow is set by its own
-                // component, and `inStream` reads the others' below.
-                // An outside one's is written by nobody inside its
-                // class, so the connection owes it the mix of 15.2.
-                let flow_name = held.iter().find(|c| c.flow).map(|c| c.name.clone());
-                // An array member is carried element by element, so
-                // the equation is written once per element.
-                if let (true, Some(flow_name)) = (connections::outside_stream_open(), flow_name) {
-                    let elements = connections::stream_elements(
-                        members,
-                        &member_component.name,
-                        &acc.components,
-                    );
-                    for element in &elements {
-                        acc.equations.extend(connections::outside_stream_equations(
-                            members,
-                            &member_component.name,
-                            &flow_name,
-                            element,
-                            &known.parent_set,
-                        ));
-                    }
-                }
-                continue;
-            }
-            if member_component.flow {
-                if members.len() == 1 {
-                    // Unconnected connector: flow forced to zero.
-                    acc.equations.push(EquationItem {
-                        lhs: Expr::Ref(var(members[0].0)),
-                        rhs: Expr::Number(0.0),
-                        origin: String::new(),
-                    });
-                } else {
-                    // Kirchhoff sum over the set, with the two sides
-                    // of the boundary against each other. What flows
-                    // into a set from inside leaves it on the outside,
-                    // and the convention - inside positive into the
-                    // node, outside negative - is the one the stream
-                    // weights already keep.
-                    let sum = members
-                        .iter()
-                        .map(|(path, outside)| match outside {
-                            false => Expr::Ref(var(path)),
-                            true => Expr::Neg(std::sync::Arc::new(Expr::Ref(var(path)))),
-                        })
-                        .reduce(|a, b| {
-                            Expr::Bin(BinOp::Add, std::sync::Arc::new(a), std::sync::Arc::new(b))
-                        })
-                        .expect("non-empty set");
-                    acc.equations.push(EquationItem {
-                        lhs: sum,
-                        rhs: Expr::Number(0.0),
-                        origin: String::new(),
-                    });
-                }
-            } else if members.len() == 1
-                && member_component.causality == Causality::Input
-                && known.never_joined.contains(members[0].0)
-                && !known.stated_outright.contains(&var(members[0].0))
-            {
-                // An `input` nothing is joined to is supplied from
-                // outside the model, exactly as an unconnected `flow`
-                // carries nothing: the set of one says nobody inside
-                // writes it. The environment of this run writes
-                // nothing either, so what it stands at is its own
-                // declared start - the same reading a function gives
-                // an argument the caller left out.
-                //
-                // Without this the name is an unknown no equation
-                // determines, and the model is refused as unbalanced
-                // for a value that was never the model's to find.
-                let whole = var(members[0].0);
-                let declared = acc.components.iter().find(|c| c.name == whole);
-                let value = match declared.and_then(|c| c.start.clone()) {
-                    Some(start) => start,
-                    None => match declared.map(|c| c.type_name.as_str()) {
-                        Some("Boolean") => Expr::Bool(false),
-                        _ => Expr::Number(0.0),
-                    },
-                };
-                acc.equations.push(EquationItem {
-                    lhs: Expr::Ref(whole),
-                    rhs: value,
-                    origin: String::new(),
-                });
-            } else if members.len() > 1 {
-                // Potential equalities against the first member -
-                // except where the member belongs to the
-                // overconstrained graph of 9.4, where a connection is
-                // an edge rather than an equality. There the set is
-                // joined as a spanning tree: the branches the
-                // components wrote are already drawn, and each of
-                // those carries the equation its own component
-                // states, so a pair whose two sides a branch already
-                // ties together closes a loop. A loop-closing
-                // connection owes the record's `equalityConstraint`,
-                // which for the reference angle is a residue of no
-                // elements - no equation at all.
-                // A node of the graph that no branch names - a ground
-                // declaring the reference and tying nothing to it - is
-                // a part on its own rather than absent: left out, the
-                // set it stands in draws no tree at all and writes
-                // every equality it has.
-                let node_of = |path: &str, forest: &mut SpanningForest| {
-                    let whole = var(path);
-                    // The graph is drawn over the record, and the
-                    // member may be a field of it: the node is
-                    // `plug.reference` where the member is
-                    // `reference.gamma`.
-                    // A connector of a record that carries an
-                    // `equalityConstraint` is a node of that graph
-                    // whether a `branch` names it or not. Gathering the
-                    // nodes from the clauses alone missed every
-                    // connector a component merely passes through -
-                    // `PlugToPins_p` joins its outer plug to an array
-                    // of inner ones and writes no branch of its own -
-                    // and a node the tree cannot see neither carries
-                    // the tree nor closes a loop, so the ring beyond it
-                    // was written out as an equality and the model came
-                    // out over-determined.
-                    let record = member_component.name.split('.').next().unwrap_or_default();
-                    let node = match whole.rsplit_once('.') {
-                        Some((node, _)) if known.in_the_graph(node) => node.to_string(),
-                        _ if known.in_the_graph(&whole) => whole,
-                        _ if record.is_empty() => return None,
-                        _ => format!("{path}.{record}"),
-                    };
-                    Some(forest.part_of(node))
-                };
-                // Every member of a set is joined to every other,
-                // so the set is walked in order and each in-graph
-                // member is tied to the tree the ones before it built.
-                // A member whose part is tied there already is the one
-                // that closes the loop, and its equality is what the
-                // record's `equalityConstraint` replaces - a residue of
-                // no elements, for the reference angle.
-                // And only where the record's constraint is empty:
-                // three residues of a multibody orientation are three
-                // equations this compiler does not write yet, and
-                // dropping the equalities there takes equations away
-                // and puts none back.
-                let empty_constraint =
-                    connections::constraint_is_empty(known.registry, class, &member_component.name);
-                let carries =
-                    |path: &str, forest: &mut SpanningForest, tree: &mut Option<usize>| {
-                        if !empty_constraint {
-                            return true;
-                        }
-                        let Some(part) = node_of(path, forest) else {
-                            return true;
-                        };
-                        match *tree {
-                            None => {
-                                *tree = Some(part);
-                                true
-                            }
-                            Some(so_far) => {
-                                let (ra, rb) = (forest.root_of(so_far), forest.root_of(part));
-                                if ra == rb {
-                                    return false;
-                                }
-                                if forest.is_rooted(ra) && forest.is_rooted(rb) {
-                                    return false;
-                                }
-                                forest.tie(ra, rb);
-                                true
-                            }
-                        }
-                    };
-                let mut tree = None;
-                carries(members[0].0, &mut forest, &mut tree);
-                for (other, _) in &members[1..] {
-                    if !carries(other, &mut forest, &mut tree) {
-                        // `OXIDELICA_RING_PROBE=1` names what the
-                        // spanning tree decided not to write: which
-                        // pair of connectors, which member, and which
-                        // graph node each side was read as. A count of
-                        // dropped equalities says a model is short of
-                        // some; the names say which ring the compiler
-                        // thought it had already closed.
-                        if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
-                            let node = |path: &str| {
-                                let whole = format!("{path}.{}", member_component.name);
-                                let record =
-                                    member_component.name.split('.').next().unwrap_or_default();
-                                match whole.rsplit_once('.') {
-                                    Some((node, _)) if known.in_the_graph(node) => node.to_string(),
-                                    _ if known.in_the_graph(&whole) => whole,
-                                    _ if record.is_empty() => String::new(),
-                                    _ => format!("{path}.{record}"),
-                                }
-                            };
-                            eprintln!(
-                                "ring drop: {} = {} [member {}] nodes {} / {}",
-                                var(other),
-                                var(members[0].0),
-                                member_component.name,
-                                node(other),
-                                node(members[0].0),
-                            );
-                        }
-                        continue;
-                    }
-                    acc.equations.push(EquationItem {
-                        lhs: Expr::Ref(var(other)),
-                        rhs: Expr::Ref(var(members[0].0)),
-                        origin: String::new(),
-                    });
-                    if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
-                        eprintln!("ring keep: {} = {}", var(other), var(members[0].0));
-                    }
-                }
-            }
+            let added = the_equations_of_a_member(
+                &known,
+                acc,
+                &mut forest,
+                members,
+                class,
+                &held,
+                member_component,
+            );
+            acc.equations.extend(added);
         }
     }
 
@@ -1575,6 +1318,292 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // what an ideal switch is and not a mistake.
 
     Ok(())
+}
+
+/// Every equation one member of a connector is worth over one
+/// connection set: the potential equalities, the Kirchhoff sum of a
+/// flow, the mix of a stream, and the start an unconnected `input` is
+/// owed.
+///
+/// Moved out of `join_the_connections`. The lines are the lines that
+/// were there, eight spaces to the left, with two differences that the
+/// borrow checker asks for and the answers are checked against: the
+/// equations are returned rather than pushed into the accumulator - the
+/// walk holds a borrow of one of its fields - and the four `continue`s
+/// that ended this member's turn are returns.
+fn the_equations_of_a_member(
+    known: &SetContext,
+    acc: &Flat,
+    forest: &mut SpanningForest,
+    members: &[(&str, bool)],
+    class: &ClassDef,
+    held: &[Component],
+    member_component: &Component,
+) -> Vec<EquationItem> {
+    let mut added = Vec::new();
+    let var = |path: &str| format!("{path}.{}", member_component.name);
+    // A member that is a connector in its own right is joined
+    // as a set of its own - the pins of a plug are joined pin
+    // to pin - and its equations are written there. Writing
+    // them here as well would state every one of them twice.
+    // A plug holds `pin[m]`, so the member is found as an
+    // element and never under the bare name: asking only for
+    // the name itself would write equations about a `pin` no
+    // component of the flat model is called.
+    let is_a_connector = |path: &str| {
+        let whole = var(path);
+        acc.connectors.contains_key(&whole)
+            || acc
+                .connectors
+                .keys()
+                .any(|known| known.starts_with(&format!("{whole}[")))
+    };
+    if members.iter().any(|(path, _)| is_a_connector(path)) {
+        return added;
+    }
+    // A member that is a zero-length array is no variable at
+    // all: a fluid port carries `Xi[nXi]`, the independent mass
+    // fractions, and a single-substance medium has `nXi = 0`,
+    // so the port has no `Xi` to equate. Left in, the potential
+    // equality names `port.Xi` on both sides, which no
+    // component of the flat model is called, and the whole
+    // model is refused for a connection that says nothing. So a
+    // member the flat model does not carry - as a scalar or as
+    // any element - contributes no equation, the same way an
+    // unconnected flow of one skips a name it has not got.
+    let carried = |path: &str| {
+        let whole = var(path);
+        acc.components
+            .iter()
+            .any(|c| c.name == whole || c.name.starts_with(&format!("{whole}[")))
+            || acc.connectors.contains_key(&whole)
+    };
+    if !members.iter().any(|(path, _)| carried(path)) {
+        return added;
+    }
+    // A parameter of a connector is not a variable the
+    // connection solves for: the fluid ports of the heat-flow
+    // library each carry the medium they are filled with, and
+    // joining two of them says the media must agree, not that
+    // one is computed from the other. Equating them would ask
+    // the run to solve for something settled before it began.
+    if matches!(
+        member_component.variability,
+        Variability::Parameter | Variability::Constant
+    ) {
+        return added;
+    }
+    if member_component.stream {
+        // An inside connector's outflow is set by its own
+        // component, and `inStream` reads the others' below.
+        // An outside one's is written by nobody inside its
+        // class, so the connection owes it the mix of 15.2.
+        let flow_name = held.iter().find(|c| c.flow).map(|c| c.name.clone());
+        // An array member is carried element by element, so
+        // the equation is written once per element.
+        if let (true, Some(flow_name)) = (connections::outside_stream_open(), flow_name) {
+            let elements =
+                connections::stream_elements(members, &member_component.name, &acc.components);
+            for element in &elements {
+                added.extend(connections::outside_stream_equations(
+                    members,
+                    &member_component.name,
+                    &flow_name,
+                    element,
+                    &known.parent_set,
+                ));
+            }
+        }
+        return added;
+    }
+    if member_component.flow {
+        if members.len() == 1 {
+            // Unconnected connector: flow forced to zero.
+            added.push(EquationItem {
+                lhs: Expr::Ref(var(members[0].0)),
+                rhs: Expr::Number(0.0),
+                origin: String::new(),
+            });
+        } else {
+            // Kirchhoff sum over the set, with the two sides
+            // of the boundary against each other. What flows
+            // into a set from inside leaves it on the outside,
+            // and the convention - inside positive into the
+            // node, outside negative - is the one the stream
+            // weights already keep.
+            let sum = members
+                .iter()
+                .map(|(path, outside)| match outside {
+                    false => Expr::Ref(var(path)),
+                    true => Expr::Neg(std::sync::Arc::new(Expr::Ref(var(path)))),
+                })
+                .reduce(|a, b| {
+                    Expr::Bin(BinOp::Add, std::sync::Arc::new(a), std::sync::Arc::new(b))
+                })
+                .expect("non-empty set");
+            added.push(EquationItem {
+                lhs: sum,
+                rhs: Expr::Number(0.0),
+                origin: String::new(),
+            });
+        }
+    } else if members.len() == 1
+        && member_component.causality == Causality::Input
+        && known.never_joined.contains(members[0].0)
+        && !known.stated_outright.contains(&var(members[0].0))
+    {
+        // An `input` nothing is joined to is supplied from
+        // outside the model, exactly as an unconnected `flow`
+        // carries nothing: the set of one says nobody inside
+        // writes it. The environment of this run writes
+        // nothing either, so what it stands at is its own
+        // declared start - the same reading a function gives
+        // an argument the caller left out.
+        //
+        // Without this the name is an unknown no equation
+        // determines, and the model is refused as unbalanced
+        // for a value that was never the model's to find.
+        let whole = var(members[0].0);
+        let declared = acc.components.iter().find(|c| c.name == whole);
+        let value = match declared.and_then(|c| c.start.clone()) {
+            Some(start) => start,
+            None => match declared.map(|c| c.type_name.as_str()) {
+                Some("Boolean") => Expr::Bool(false),
+                _ => Expr::Number(0.0),
+            },
+        };
+        added.push(EquationItem {
+            lhs: Expr::Ref(whole),
+            rhs: value,
+            origin: String::new(),
+        });
+    } else if members.len() > 1 {
+        // Potential equalities against the first member -
+        // except where the member belongs to the
+        // overconstrained graph of 9.4, where a connection is
+        // an edge rather than an equality. There the set is
+        // joined as a spanning tree: the branches the
+        // components wrote are already drawn, and each of
+        // those carries the equation its own component
+        // states, so a pair whose two sides a branch already
+        // ties together closes a loop. A loop-closing
+        // connection owes the record's `equalityConstraint`,
+        // which for the reference angle is a residue of no
+        // elements - no equation at all.
+        // A node of the graph that no branch names - a ground
+        // declaring the reference and tying nothing to it - is
+        // a part on its own rather than absent: left out, the
+        // set it stands in draws no tree at all and writes
+        // every equality it has.
+        let node_of = |path: &str, forest: &mut SpanningForest| {
+            let whole = var(path);
+            // The graph is drawn over the record, and the
+            // member may be a field of it: the node is
+            // `plug.reference` where the member is
+            // `reference.gamma`.
+            // A connector of a record that carries an
+            // `equalityConstraint` is a node of that graph
+            // whether a `branch` names it or not. Gathering the
+            // nodes from the clauses alone missed every
+            // connector a component merely passes through -
+            // `PlugToPins_p` joins its outer plug to an array
+            // of inner ones and writes no branch of its own -
+            // and a node the tree cannot see neither carries
+            // the tree nor closes a loop, so the ring beyond it
+            // was written out as an equality and the model came
+            // out over-determined.
+            let record = member_component.name.split('.').next().unwrap_or_default();
+            let node = match whole.rsplit_once('.') {
+                Some((node, _)) if known.in_the_graph(node) => node.to_string(),
+                _ if known.in_the_graph(&whole) => whole,
+                _ if record.is_empty() => return None,
+                _ => format!("{path}.{record}"),
+            };
+            Some(forest.part_of(node))
+        };
+        // Every member of a set is joined to every other,
+        // so the set is walked in order and each in-graph
+        // member is tied to the tree the ones before it built.
+        // A member whose part is tied there already is the one
+        // that closes the loop, and its equality is what the
+        // record's `equalityConstraint` replaces - a residue of
+        // no elements, for the reference angle.
+        // And only where the record's constraint is empty:
+        // three residues of a multibody orientation are three
+        // equations this compiler does not write yet, and
+        // dropping the equalities there takes equations away
+        // and puts none back.
+        let empty_constraint =
+            connections::constraint_is_empty(known.registry, class, &member_component.name);
+        let carries = |path: &str, forest: &mut SpanningForest, tree: &mut Option<usize>| {
+            if !empty_constraint {
+                return true;
+            }
+            let Some(part) = node_of(path, forest) else {
+                return true;
+            };
+            match *tree {
+                None => {
+                    *tree = Some(part);
+                    true
+                }
+                Some(so_far) => {
+                    let (ra, rb) = (forest.root_of(so_far), forest.root_of(part));
+                    if ra == rb {
+                        return false;
+                    }
+                    if forest.is_rooted(ra) && forest.is_rooted(rb) {
+                        return false;
+                    }
+                    forest.tie(ra, rb);
+                    true
+                }
+            }
+        };
+        let mut tree = None;
+        carries(members[0].0, forest, &mut tree);
+        for (other, _) in &members[1..] {
+            if !carries(other, forest, &mut tree) {
+                // `OXIDELICA_RING_PROBE=1` names what the
+                // spanning tree decided not to write: which
+                // pair of connectors, which member, and which
+                // graph node each side was read as. A count of
+                // dropped equalities says a model is short of
+                // some; the names say which ring the compiler
+                // thought it had already closed.
+                if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
+                    let node = |path: &str| {
+                        let whole = format!("{path}.{}", member_component.name);
+                        let record = member_component.name.split('.').next().unwrap_or_default();
+                        match whole.rsplit_once('.') {
+                            Some((node, _)) if known.in_the_graph(node) => node.to_string(),
+                            _ if known.in_the_graph(&whole) => whole,
+                            _ if record.is_empty() => String::new(),
+                            _ => format!("{path}.{record}"),
+                        }
+                    };
+                    eprintln!(
+                        "ring drop: {} = {} [member {}] nodes {} / {}",
+                        var(other),
+                        var(members[0].0),
+                        member_component.name,
+                        node(other),
+                        node(members[0].0),
+                    );
+                }
+                continue;
+            }
+            added.push(EquationItem {
+                lhs: Expr::Ref(var(other)),
+                rhs: Expr::Ref(var(members[0].0)),
+                origin: String::new(),
+            });
+            if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
+                eprintln!("ring keep: {} = {}", var(other), var(members[0].0));
+            }
+        }
+    }
+    added
 }
 
 /// One set of a connector that is one value rather than a set of
