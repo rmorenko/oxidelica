@@ -1640,6 +1640,92 @@ fn the_equations_of_a_member(
     added
 }
 
+/// Whether a name states the set it stands in: its own connector is
+/// declared an `output`, so a value travels out of it.
+///
+/// Which way a name is causal is asked of the name's own connector and
+/// never of the set's. A set joins an output to an input, so one class
+/// is picked to describe the whole set and it answers for the other
+/// member as well: asked of the set, the `y` of a block whose `u` is a
+/// signal was read as an input and given a value of its own on top of
+/// the one the model computes.
+fn states_the_set(registry: &HashMap<&str, &ClassDef>, acc: &Flat, path: &str) -> bool {
+    acc.connectors
+        .get(path)
+        .and_then(|of| registry.get(of.as_str()))
+        .is_some_and(|of| of.alias_causality == Causality::Output)
+}
+
+/// Whether a name is a value handed down from above: an `input` of the
+/// model itself, which seen from inside the model is a source.
+///
+/// Everything the model wired it to takes its value from there. Read
+/// the other way round the equality points inward, the top-level name
+/// is left with nothing writing it, and the model is refused as
+/// unbalanced - which is what a block asked for on its own rather than
+/// as a component of an example did.
+///
+/// Only a name of the top level qualifies, which is a name with no dot
+/// in it. The same connector one layer down is a port of a component,
+/// and the class above owes it a value.
+fn handed_down_from_above(registry: &HashMap<&str, &ClassDef>, acc: &Flat, path: &str) -> bool {
+    !path.contains('.')
+        && acc
+            .connectors
+            .get(path)
+            .and_then(|of| registry.get(of.as_str()))
+            .is_some_and(|of| of.alias_causality == Causality::Input)
+}
+
+/// Which member of an alias set the others take their value from.
+///
+/// Not the one the set happened to begin with. An `input` takes its
+/// value from whatever it was connected to and an `output` states one,
+/// so writing the equality the other way round gives a signal that
+/// already had a definition a second one and leaves the input with
+/// none - on a clocked signal, a model refused as unbalanced.
+///
+/// Three readings in order, and the order is what two repairs are made
+/// of. An `output` of a component inside comes first: a set holding one
+/// is already told what to carry, and a top-level input joined to it is
+/// reading a source's signal through the model's own port rather than
+/// supplying it. Then a value handed down from above. The model's own
+/// `output` comes last of the three, for the reason written against the
+/// switch below.
+fn the_source_of_an_alias_set<'m, 'p>(
+    registry: &HashMap<&str, &ClassDef>,
+    acc: &Flat,
+    members: &'m [(&'p str, bool)],
+) -> &'m (&'p str, bool) {
+    // An `output` of the model itself is not a source either.
+    // Seen from inside it is where a value is handed out, and
+    // nothing writes it unless something inside the set does.
+    // Taken as the source of a set that also holds a top-level
+    // `input`, the input was equated to it and nothing gave
+    // either of them a value: a generic adder wiring its `a[i]`
+    // straight on to its `s[i]` was refused as one equation
+    // short. So the outputs of components come first, then a
+    // value handed down, and only then the model's own output.
+    let own_output_last = std::env::var_os("OXIDELICA_TOP_OUTPUT_AS_SOURCE").is_none();
+    let inner_output = |path: &str| {
+        states_the_set(registry, acc, path) && (!own_output_last || path.contains('.'))
+    };
+    members
+        .iter()
+        .find(|(path, _)| inner_output(path))
+        .or_else(|| {
+            members
+                .iter()
+                .find(|(path, _)| handed_down_from_above(registry, acc, path))
+        })
+        .or_else(|| {
+            members
+                .iter()
+                .find(|(path, _)| states_the_set(registry, acc, path))
+        })
+        .unwrap_or(&members[0])
+}
+
 /// One set of a connector that is one value rather than a set of
 /// members - `connector RealInput = input Real` - joined on itself:
 /// there is no member to name, so the paths are the variables.
@@ -1690,72 +1776,7 @@ fn the_equations_of_an_alias_set(
         });
         return added;
     }
-    // Which side the equation defines is not the order the
-    // set happened to be in: an `input` takes its value from
-    // whatever it was connected to, and an `output` states
-    // one. Written the other way round, a signal that already
-    // had a definition of its own got a second and the input
-    // got none - and on a clocked signal that is a model
-    // refused as unbalanced.
-    let states_it = |path: &str| {
-        acc.connectors
-            .get(path)
-            .and_then(|of| registry.get(of.as_str()))
-            .is_some_and(|of| of.alias_causality == Causality::Output)
-    };
-    // An `input` of the model itself states the set where
-    // nothing inside does: seen from inside, a value handed
-    // down from above is a source, and everything the block
-    // wired it to takes its value from there. Read the other
-    // way round the equality points inward, the top-level name
-    // is left with nothing writing it, and the model is refused
-    // as unbalanced - which is what a block asked for on its
-    // own rather than as a component of an example did.
-    //
-    // An `output` inside comes first all the same. A set
-    // holding one is already told what to carry, and a
-    // top-level input joined to it is being read rather than
-    // supplied - a source's signal handed out through the
-    // model's own port. Asked the other way round, the port
-    // took the value of its start and the source's equation
-    // had nothing left to determine.
-    //
-    // Which way the name is causal is asked of the name's own
-    // connector and never of the set's: a set joins an output
-    // to an input, so one class is picked to describe the set
-    // and it answers for the other member as well. Asked of
-    // the set, the `y` of a block whose `u` is a signal was
-    // read as an input and given a value of its own on top of
-    // the one the model computes.
-    //
-    // Only a name of the top level qualifies, which is a name
-    // with no dot in it. The same connector one layer down is a
-    // port of a component, and the class above owes it a value.
-    let handed_down = |path: &str| {
-        !path.contains('.')
-            && acc
-                .connectors
-                .get(path)
-                .and_then(|of| registry.get(of.as_str()))
-                .is_some_and(|of| of.alias_causality == Causality::Input)
-    };
-    // An `output` of the model itself is not a source either.
-    // Seen from inside it is where a value is handed out, and
-    // nothing writes it unless something inside the set does.
-    // Taken as the source of a set that also holds a top-level
-    // `input`, the input was equated to it and nothing gave
-    // either of them a value: a generic adder wiring its `a[i]`
-    // straight on to its `s[i]` was refused as one equation
-    // short. So the outputs of components come first, then a
-    // value handed down, and only then the model's own output.
-    let own_output_last = std::env::var_os("OXIDELICA_TOP_OUTPUT_AS_SOURCE").is_none();
-    let inner_output = |path: &str| states_it(path) && (!own_output_last || path.contains('.'));
-    let source = members
-        .iter()
-        .find(|(path, _)| inner_output(path))
-        .or_else(|| members.iter().find(|(path, _)| handed_down(path)))
-        .or_else(|| members.iter().find(|(path, _)| states_it(path)))
-        .unwrap_or(&members[0]);
+    let source = the_source_of_an_alias_set(registry, acc, members);
     for other in members.iter() {
         if other == source {
             continue;
@@ -1786,7 +1807,7 @@ fn the_equations_of_an_alias_set(
     let written_inside = members
         .iter()
         .any(|(path, _)| stated_outright.contains(*path));
-    if handed_down(source.0) && !written_inside {
+    if handed_down_from_above(registry, acc, source.0) && !written_inside {
         let value = the_value_it_stands_at(acc, source.0);
         added.push(EquationItem {
             lhs: Expr::Ref(source.0.to_string()),
