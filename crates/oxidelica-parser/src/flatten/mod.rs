@@ -1077,13 +1077,6 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // equations than unknowns.
     let never_joined: HashSet<String> = alone.iter().map(|(path, _)| path.clone()).collect();
     // A port its own class joins from the inside, and the level above
-    // leaves alone, carries nothing through: nothing outside it is
-    // there to take the flow. It stands as a set of one on the side
-    // the level above would have joined, and the flow through it is
-    // set to zero below - "not connected from the outside". Without
-    // this the port's own half of the seam is the only one there is,
-    // and the flow it carries is a variable no equation names.
-    // A port its own class joins from the inside, and the level above
     // leaves alone, carries nothing through: there is nothing outside
     // it to take the flow. Its outside half stands as a set of one,
     // and the flow through it is set to zero below - "not connected
