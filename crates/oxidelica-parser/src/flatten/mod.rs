@@ -1320,28 +1320,36 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     Ok(())
 }
 
-/// Every equation one member of a connector is worth over one
-/// connection set: the potential equalities, the Kirchhoff sum of a
-/// flow, the mix of a stream, and the start an unconnected `input` is
-/// owed.
+/// The name one member of a connector goes by in the flat model: the
+/// path of the connector the set joined, and the member under it.
 ///
-/// Moved out of `join_the_connections`. The lines are the lines that
-/// were there, eight spaces to the left, with two differences that the
-/// borrow checker asks for and the answers are checked against: the
-/// equations are returned rather than pushed into the accumulator - the
-/// walk holds a borrow of one of its fields - and the four `continue`s
-/// that ended this member's turn are returns.
-fn the_equations_of_a_member(
-    known: &SetContext,
-    acc: &Flat,
-    forest: &mut SpanningForest,
-    members: &[(&str, bool)],
-    class: &ClassDef,
-    held: &[Component],
-    member_component: &Component,
-) -> Vec<EquationItem> {
-    let mut added = Vec::new();
-    let var = |path: &str| format!("{path}.{}", member_component.name);
+/// Three readings build this name - the test that a member is owed no
+/// equation, the equations a member is worth over a set, and the node
+/// of the overconstrained graph a member stands in - and anything that
+/// survives flattening carries the flat model's names rather than the
+/// names of the class that wrote it. A name built three ways is three
+/// spellings of one fact.
+fn the_member_of(path: &str, member: &str) -> String {
+    format!("{path}.{member}")
+}
+
+/// Whether a member of a connector is owed no equation at all, whatever
+/// the set it stands in holds.
+///
+/// Three readings, each of them a case where writing the equation gives
+/// a wrong answer rather than a redundant one, and the first two of
+/// them are about a name the flat model does not carry. A member that
+/// is a connector in its own right has its equations written where that
+/// connector is joined; a member the model carries under no name at all
+/// has nothing to equate; and a parameter is settled before the run
+/// begins, so equating it asks the run to solve for a constant.
+///
+/// Asked as one question because the answer is one: this member
+/// contributes nothing here. Asked as three guards inside the walk,
+/// they read as the first three of seven cases rather than as the gate
+/// before any of them.
+fn no_equation_is_owed(acc: &Flat, members: &[(&str, bool)], member_component: &Component) -> bool {
+    let var = |path: &str| the_member_of(path, &member_component.name);
     // A member that is a connector in its own right is joined
     // as a set of its own - the pins of a plug are joined pin
     // to pin - and its equations are written there. Writing
@@ -1359,7 +1367,7 @@ fn the_equations_of_a_member(
                 .any(|known| known.starts_with(&format!("{whole}[")))
     };
     if members.iter().any(|(path, _)| is_a_connector(path)) {
-        return added;
+        return true;
     }
     // A member that is a zero-length array is no variable at
     // all: a fluid port carries `Xi[nXi]`, the independent mass
@@ -1379,7 +1387,7 @@ fn the_equations_of_a_member(
             || acc.connectors.contains_key(&whole)
     };
     if !members.iter().any(|(path, _)| carried(path)) {
-        return added;
+        return true;
     }
     // A parameter of a connector is not a variable the
     // connection solves for: the fluid ports of the heat-flow
@@ -1387,10 +1395,36 @@ fn the_equations_of_a_member(
     // joining two of them says the media must agree, not that
     // one is computed from the other. Equating them would ask
     // the run to solve for something settled before it began.
-    if matches!(
+    matches!(
         member_component.variability,
         Variability::Parameter | Variability::Constant
-    ) {
+    )
+}
+
+/// Every equation one member of a connector is worth over one
+/// connection set: the potential equalities, the Kirchhoff sum of a
+/// flow, the mix of a stream, and the start an unconnected `input` is
+/// owed.
+///
+/// Moved out of `join_the_connections`. The lines are the lines that
+/// were there, eight spaces to the left, with two differences that the
+/// borrow checker asks for and the answers are checked against: the
+/// equations are returned rather than pushed into the accumulator - the
+/// walk holds a borrow of one of its fields - and the `continue`s that
+/// ended this member's turn are returns, three of them now inside the
+/// test above that says no equation is owed at all.
+fn the_equations_of_a_member(
+    known: &SetContext,
+    acc: &Flat,
+    forest: &mut SpanningForest,
+    members: &[(&str, bool)],
+    class: &ClassDef,
+    held: &[Component],
+    member_component: &Component,
+) -> Vec<EquationItem> {
+    let mut added = Vec::new();
+    let var = |path: &str| the_member_of(path, &member_component.name);
+    if no_equation_is_owed(acc, members, member_component) {
         return added;
     }
     if member_component.stream {
@@ -1751,7 +1785,7 @@ fn the_equations_of_an_alias_set(
 /// A probe that reads a node differently from the walk it reports on is
 /// a probe that lies about the walk, which is worse than no probe.
 fn the_node_a_member_stands_in(known: &SetContext, path: &str, member: &str) -> Option<String> {
-    let whole = format!("{path}.{member}");
+    let whole = the_member_of(path, member);
     let record = member.split('.').next().unwrap_or_default();
     match whole.rsplit_once('.') {
         Some((node, _)) if known.in_the_graph(node) => Some(node.to_string()),
