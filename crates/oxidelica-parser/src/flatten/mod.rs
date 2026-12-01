@@ -1058,13 +1058,6 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // inside already states, and the model comes out with more
     // equations than unknowns.
     let never_joined: HashSet<String> = alone.iter().map(|(path, _)| path.clone()).collect();
-    // A port its own class joins from the inside, and the level above
-    // leaves alone, carries nothing through: there is nothing outside
-    // it to take the flow. Its outside half stands as a set of one,
-    // and the flow through it is set to zero below - "not connected
-    // from the outside". Without this the port has one half where it
-    // should have two, and the flow it carries is a variable no
-    // equation names.
     let mut sides: HashMap<&str, (bool, bool)> = HashMap::new();
     for (path, outside) in &paths {
         let seen = sides.entry(path.as_str()).or_insert((false, false));
@@ -1091,16 +1084,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         .flatten()
         .collect();
     let spoken_for = the_ports_the_model_speaks_for(acc, &flow_members);
-    let mut half_seams: Vec<(String, bool)> = sides
-        .iter()
-        .filter(|(path, (has_inside, has_outside))| {
-            // A port of the top model has no level above it to be
-            // joined from, and closes its own count without one.
-            *has_outside && !has_inside && path.contains('.') && !spoken_for.contains(**path)
-        })
-        .map(|(path, _)| ((*path).to_string(), false))
-        .collect();
-    half_seams.sort();
+    let half_seams = the_submodel_ports_the_level_above_left(&sides, &spoken_for);
     // And the same seam at the other end of the tree. A port of the
     // model being flattened is joined from inside by that model's own
     // `connect` and from outside by nobody - there is no level above,
@@ -2239,6 +2223,38 @@ fn the_connectors_no_join_names(acc: &Flat, named: &[(String, bool)]) -> Vec<(St
         .filter(|path| !joined_paths.contains(path.as_str()))
         .map(|path| (path.clone(), false))
         .collect()
+}
+
+/// The ports of a submodel its own class joined and the level above
+/// left alone, each taken on the half that is missing.
+///
+/// A port its own class joins from the inside, and the level above
+/// leaves alone, carries nothing through: there is nothing outside it
+/// to take the flow. Its outside half stands as a set of one, and the
+/// flow through it is set to zero below - "not connected from the
+/// outside". Without this the port has one half where it should have
+/// two, and the flow it carries is a variable no equation names.
+///
+/// The list is put in order before it goes back, because the table it
+/// is read out of is a hash map and hands its keys back differently in
+/// every process.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_submodel_ports_the_level_above_left(
+    sides: &HashMap<&str, (bool, bool)>,
+    spoken_for: &HashSet<String>,
+) -> Vec<(String, bool)> {
+    let mut half_seams: Vec<(String, bool)> = sides
+        .iter()
+        .filter(|(path, (has_inside, has_outside))| {
+            // A port of the top model has no level above it to be
+            // joined from, and closes its own count without one.
+            *has_outside && !has_inside && path.contains('.') && !spoken_for.contains(**path)
+        })
+        .map(|(path, _)| ((*path).to_string(), false))
+        .collect();
+    half_seams.sort();
+    half_seams
 }
 
 /// Every `inStream` and `actualStream` of the flat model answered from
