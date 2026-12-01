@@ -1047,16 +1047,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // well would leave a half-set of one, which is read as unconnected
     // and given a second equation for the flow the first set already
     // sums.
-    let mut paths: Vec<(String, bool)> = Vec::new();
-    for ((a, out_a), (b, out_b)) in &joined {
-        for (path, outside) in [(a, out_a), (b, out_b)] {
-            if acc.connectors.contains_key(path.as_str()) {
-                paths.push((path.clone(), *outside));
-            }
-        }
-    }
-    paths.sort();
-    paths.dedup();
+    let mut paths = the_connectors_the_joins_name(acc, &joined);
     // What no connection names at all is a connector on its own: it
     // keeps its inside standing, so that the flow through it is set to
     // zero below.
@@ -2213,6 +2204,30 @@ fn the_connects_cut_open(
         }
     }
     joined
+}
+
+/// The connectors the `connect` statements name, each with the side of
+/// the class boundary it was named from.
+///
+/// An end that names something which is not a connector at all is
+/// somebody else's complaint to make, a few phases further on; this one
+/// answers only what the sets are to be built over. The list comes back
+/// in order and without repeats, because a connector joined twice from
+/// the same side is one member of one set.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_connectors_the_joins_name(acc: &Flat, joined: &[JoinedEnds]) -> Vec<(String, bool)> {
+    let mut paths: Vec<(String, bool)> = Vec::new();
+    for ((a, out_a), (b, out_b)) in joined {
+        for (path, outside) in [(a, out_a), (b, out_b)] {
+            if acc.connectors.contains_key(path.as_str()) {
+                paths.push((path.clone(), *outside));
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
 }
 
 /// Every `inStream` and `actualStream` of the flat model answered from
