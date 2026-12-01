@@ -1048,16 +1048,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // and given a second equation for the flow the first set already
     // sums.
     let mut paths = the_connectors_the_joins_name(acc, &joined);
-    // What no connection names at all is a connector on its own: it
-    // keeps its inside standing, so that the flow through it is set to
-    // zero below.
-    let joined_paths: HashSet<&str> = paths.iter().map(|(p, _)| p.as_str()).collect();
-    let mut alone: Vec<(String, bool)> = acc
-        .connectors
-        .keys()
-        .filter(|path| !joined_paths.contains(path.as_str()))
-        .map(|path| (path.clone(), false))
-        .collect();
+    let mut alone = the_connectors_no_join_names(acc, &paths);
     // Which connectors no `connect` names anywhere. A set of one is
     // not the same thing: a port joined from inside its own class and
     // left alone by the level above stands as a set of one too, and
@@ -2228,6 +2219,26 @@ fn the_connectors_the_joins_name(acc: &Flat, joined: &[JoinedEnds]) -> Vec<(Stri
     paths.sort();
     paths.dedup();
     paths
+}
+
+/// The connectors no `connect` names anywhere, each taken on its
+/// inside.
+///
+/// One of those is a connector on its own: it keeps its inside
+/// standing, so that the flow through it is set to zero below.
+///
+/// The order is the one a hash map hands its keys back in, and that
+/// differs in every process. The caller sorts what it builds out of
+/// this, and nothing may read the order it arrives in.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_connectors_no_join_names(acc: &Flat, named: &[(String, bool)]) -> Vec<(String, bool)> {
+    let joined_paths: HashSet<&str> = named.iter().map(|(path, _)| path.as_str()).collect();
+    acc.connectors
+        .keys()
+        .filter(|path| !joined_paths.contains(path.as_str()))
+        .map(|path| (path.clone(), false))
+        .collect()
 }
 
 /// Every `inStream` and `actualStream` of the flat model answered from
