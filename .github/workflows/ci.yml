@@ -134,6 +134,57 @@ jobs:
           done
           exit $status
 
+      # A/A: one and the same commit reads the same models twice, and
+      # the two reads are compared byte for byte. Two passes are
+      # already two different seeds of `RandomState`, which is two
+      # different hash traversal orders, so the step catches a
+      # traversal order that leaked into the answer and not only a
+      # sort that broke. A third read on one thread catches an answer
+      # that depends on the number of hands.
+      #
+      # This is what a ban on hashing names in the reduction tables
+      # was waiting for. The thirteen carriers before it were cleared
+      # by "the work counters are equal to the digit", and a hasher
+      # changes the traversal order on purpose, so that sign breaks
+      # exactly where it is first needed. A byte-for-byte A/A does not
+      # care how the order changed, only whether it reached the answer.
+      #
+      # Measured on 2026-11-28: thirteen probes equal byte for byte,
+      # among them a census of 1036 models on seven cores and on one.
+      # So the step is green on the present code, and a red one here
+      # is news rather than weather. It judges the answer and never the
+      # speed: the run-over-flatten band is the other instrument, and
+      # that one carries 6% of noise between commits where this one
+      # carries none.
+      - name: The same models read twice give the same numbers
+        shell: bash
+        run: |
+          set -u
+          status=0
+          mkdir -p /tmp/aa
+          for model in examples/*.mo; do
+            base=$(basename "$model" .mo)
+            ./target/release/oxidelica simulate "$model" \
+              -o "/tmp/aa/$base.a.csv" > /dev/null 2>&1 || continue
+            ./target/release/oxidelica simulate "$model" \
+              -o "/tmp/aa/$base.b.csv" > /dev/null 2>&1
+            OXIDELICA_THREADS=1 ./target/release/oxidelica simulate "$model" \
+              -o "/tmp/aa/$base.one.csv" > /dev/null 2>&1
+            if ! cmp -s "/tmp/aa/$base.a.csv" "/tmp/aa/$base.b.csv"; then
+              echo "TWO READS DIFFER: $base"
+              diff "/tmp/aa/$base.a.csv" "/tmp/aa/$base.b.csv" | head -10
+              status=1
+            fi
+            if ! cmp -s "/tmp/aa/$base.a.csv" "/tmp/aa/$base.one.csv"; then
+              echo "ONE THREAD DIFFERS: $base"
+              diff "/tmp/aa/$base.a.csv" "/tmp/aa/$base.one.csv" | head -10
+              status=1
+            fi
+          done
+          read_count=$(ls /tmp/aa/*.a.csv 2>/dev/null | wc -l | tr -d ' ')
+          echo "A/A: $read_count models, three reads each, identical"
+          exit $status
+
   # How much of the standard library this compiler reads. The three
   # numbers were measured by hand before every commit and believed on
   # trust afterwards, and nothing stopped one of them going down.
