@@ -1058,14 +1058,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // inside already states, and the model comes out with more
     // equations than unknowns.
     let never_joined: HashSet<String> = alone.iter().map(|(path, _)| path.clone()).collect();
-    let mut sides: HashMap<&str, (bool, bool)> = HashMap::new();
-    for (path, outside) in &paths {
-        let seen = sides.entry(path.as_str()).or_insert((false, false));
-        match outside {
-            true => seen.1 = true,
-            false => seen.0 = true,
-        }
-    }
+    let sides = the_sides_each_is_joined_from(&paths);
     let flow_members = the_members_that_carry_flow(registry, acc);
     let spoken_for = the_ports_the_model_speaks_for(acc, &flow_members);
     let half_seams = the_submodel_ports_the_level_above_left(&sides, &spoken_for);
@@ -2186,6 +2179,28 @@ fn the_submodel_ports_the_level_above_left(
         .collect();
     half_seams.sort();
     half_seams
+}
+
+/// Which sides of the class boundary each connector was joined from:
+/// the inside first and the outside second, which a bare pair of
+/// Booleans is otherwise read either way round.
+///
+/// A port joined from both sides is two members of two sets, and that
+/// is what the pair is for. A port joined from one side has one member,
+/// and the two seam phases read this table to find the ports left with
+/// one half where they should have two.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_sides_each_is_joined_from(named: &[(String, bool)]) -> HashMap<&str, (bool, bool)> {
+    let mut sides: HashMap<&str, (bool, bool)> = HashMap::new();
+    for (path, outside) in named {
+        let seen = sides.entry(path.as_str()).or_insert((false, false));
+        match outside {
+            true => seen.1 = true,
+            false => seen.0 = true,
+        }
+    }
+    sides
 }
 
 /// Which member of which port carries flow, so that a port can tell an
