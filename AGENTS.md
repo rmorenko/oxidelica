@@ -828,6 +828,27 @@ eleven things its neighbours worked out, so naming it would have moved
 the names rather than explained them. Say so and move on; a stage that
 was considered and left is worth a sentence saying it was considered.
 
+And a line count is not the measure of a top phase. Where a
+function's body is a sequence of calls to named phases, read it by how
+many phases it has rather than by how many lines they take to call:
+the number worth holding down is the number of things happening one
+after another, and splitting a sequence in half gives two sequences
+and no fewer steps. A stretch of calls, with the comments saying why
+each phase is a phase, is a readable function. The criterion is for a
+phase that is a blob, never for the list of phases.
+
+The rule has a precondition, and it is worth checking rather than
+assuming - the first report that leaned on it got the function it was
+about wrong. The joining of connections came down from eleven hundred
+and three lines to two hundred and ninety-five over eight steps, and
+every piece it became has a name, but a hundred and forty-two of
+those lines, eighty-four of them code, are still one stretch of
+gathering with nothing naming it: the paths, the names nothing is
+joined to, and the two kinds of half seam. So the measure says to cut
+that stretch and leave the function, which is the opposite of what
+the line count alone said, and it was visible only because the
+precondition was read off the body instead of recalled.
+
 ## Walking an expression
 
 `Expr::map_children` applies a function to each expression one level
