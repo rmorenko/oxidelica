@@ -1464,14 +1464,7 @@ fn the_equations_of_a_member(
         // determines, and the model is refused as unbalanced
         // for a value that was never the model's to find.
         let whole = var(members[0].0);
-        let declared = acc.components.iter().find(|c| c.name == whole);
-        let value = match declared.and_then(|c| c.start.clone()) {
-            Some(start) => start,
-            None => match declared.map(|c| c.type_name.as_str()) {
-                Some("Boolean") => Expr::Bool(false),
-                _ => Expr::Number(0.0),
-            },
-        };
+        let value = the_value_it_stands_at(acc, &whole);
         added.push(EquationItem {
             lhs: Expr::Ref(whole),
             rhs: value,
@@ -1648,14 +1641,7 @@ fn the_equations_of_an_alias_set(
         && !stated_outright.contains(members[0].0)
         && !(members[0].0.contains('.') && declared_for_the_user(registry, class_name))
     {
-        let declared = acc.components.iter().find(|c| c.name == members[0].0);
-        let value = match declared.and_then(|c| c.start.clone()) {
-            Some(start) => start,
-            None => match declared.map(|c| c.type_name.as_str()) {
-                Some("Boolean") => Expr::Bool(false),
-                _ => Expr::Number(0.0),
-            },
-        };
+        let value = the_value_it_stands_at(acc, members[0].0);
         added.push(EquationItem {
             lhs: Expr::Ref(members[0].0.to_string()),
             rhs: value,
@@ -1760,14 +1746,7 @@ fn the_equations_of_an_alias_set(
         .iter()
         .any(|(path, _)| stated_outright.contains(*path));
     if handed_down(source.0) && !written_inside {
-        let declared = acc.components.iter().find(|c| c.name == *source.0);
-        let value = match declared.and_then(|c| c.start.clone()) {
-            Some(start) => start,
-            None => match declared.map(|c| c.type_name.as_str()) {
-                Some("Boolean") => Expr::Bool(false),
-                _ => Expr::Number(0.0),
-            },
-        };
+        let value = the_value_it_stands_at(acc, source.0);
         added.push(EquationItem {
             lhs: Expr::Ref(source.0.to_string()),
             rhs: value,
@@ -1775,6 +1754,34 @@ fn the_equations_of_an_alias_set(
         });
     }
     added
+}
+
+/// What a name nothing writes stands at: its own declared start, and
+/// where it has none, the value its type begins the run at.
+///
+/// Three places asked this and each wrote the answer out again: an
+/// `input` member of a connector nothing is joined to, an alias
+/// connector in the same position, and the source of an alias set that
+/// is the model's own `input`. All three are the same reading - the set
+/// of one says nobody inside the model writes this name, and the
+/// environment of this run writes nothing either, so it stands where it
+/// was declared to start.
+///
+/// The zero is the value and not the absence of one. A name that
+/// reaches here is a name the connection has just decided nothing
+/// determines, and a `Real` with no `start` of its own begins the run at
+/// zero by the specification - the same reading the compiler gives a
+/// state variable whose start nobody wrote. Where instead the value
+/// cannot be worked out, the caller refuses; it never arrives here.
+fn the_value_it_stands_at(acc: &Flat, name: &str) -> Expr {
+    let declared = acc.components.iter().find(|c| c.name == name);
+    match declared.and_then(|c| c.start.clone()) {
+        Some(start) => start,
+        None => match declared.map(|c| c.type_name.as_str()) {
+            Some("Boolean") => Expr::Bool(false),
+            _ => Expr::Number(0.0),
+        },
+    }
 }
 
 /// What the model states outright, by name on the left of an equation.
