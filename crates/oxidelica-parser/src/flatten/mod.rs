@@ -872,6 +872,148 @@ fn is_a_port_of_the_top(connectors: &HashMap<String, String>, path: &str) -> boo
     }
 }
 
+/// What every connection set is read against and never writes: the
+/// registry, the nodes of the overconstrained graph, and the three
+/// answers the phases before the walk worked out. All of it stands
+/// before the first set is walked and none of it moves while they are.
+///
+/// A bundle for the reason `StreamContext` is one: the walk of a set is
+/// a function of its own, and five lookups handed over one at a time
+/// say no more than one name for what they are together does.
+struct SetContext<'a> {
+    /// Class definitions: the members a connector holds, and the
+    /// equality constraint of a record.
+    registry: &'a HashMap<&'a str, &'a ClassDef>,
+    /// Every node of the overconstrained graph, branches and roots
+    /// alike: a ground declares its reference a root and ties nothing
+    /// to it, and a member of that record is still an edge rather than
+    /// an equality.
+    graph_nodes: HashSet<&'a str>,
+    /// Which connectors no `connect` names anywhere. A set of one is
+    /// not the same thing: a port joined from inside its own class and
+    /// left alone by the level above stands as a set of one too, and
+    /// what it is short of is the seam rather than a value.
+    never_joined: HashSet<String>,
+    /// What the model states outright, by name on the left of an
+    /// equation. A name that already has a definition must not be
+    /// given a second one.
+    stated_outright: HashSet<String>,
+    /// The set each connector stands in as an inside connector, which
+    /// is its parent's: what an outside port hears from above, for the
+    /// equation of 15.2.
+    parent_set: HashMap<String, Vec<(String, bool)>>,
+}
+
+impl SetContext<'_> {
+    /// Whether a name is a node of the overconstrained graph, where a
+    /// connection is an edge rather than an equality.
+    fn in_the_graph(&self, node: &str) -> bool {
+        self.graph_nodes.contains(node)
+    }
+}
+
+/// The forest drawn over the parts of the overconstrained graph as the
+/// sets are walked. One graph spans every set - a plug's angle travels
+/// through the connections of the whole model - so what has already
+/// been tied together carries from one set to the next, and a tree kept
+/// per set would call the second ring of a model a first.
+///
+/// A forest and not a tree: a connection joining two parts that each
+/// hold a declared root is the breakable edge, the same edge
+/// `choose_roots` breaks, and breaking it is what leaves every tree
+/// with one root.
+///
+/// The four tables were four locals of `join_the_connections` threaded
+/// by hand through two closures, which is what a type says better: they
+/// are one thing with one lifetime, the whole walk.
+struct SpanningForest {
+    /// The parts the written branches tie together, which is what tells
+    /// a loop-closing connection from an ordinary one. Drawn once: it
+    /// is the same graph for every set.
+    branch_parts: HashMap<String, usize>,
+    /// Parts minted for graph nodes no branch names, kept across the
+    /// sets: a ground's reference must be the same part wherever it is
+    /// met, or the tree loses track of what it has already tied.
+    lone: HashMap<String, usize>,
+    /// The next part to mint.
+    next_part: usize,
+    /// Which part each part hangs under, with the path to the root
+    /// compressed as it is walked.
+    tied: HashMap<usize, usize>,
+    /// The parts holding a declared root. A connection joining two of
+    /// them writes no equality: each root states its own reference.
+    rooted_parts: HashSet<usize>,
+}
+
+impl SpanningForest {
+    /// Drawn over one model's graph, with the part of every declared
+    /// root marked. `OXIDELICA_JOIN_ROOTS` leaves them unmarked, which
+    /// is the older reading that joins two roots with an equality.
+    fn drawn_over(graph: &[GraphClause]) -> Self {
+        let branch_parts = connections::branch_parts(graph);
+        let mut forest = Self {
+            next_part: branch_parts.values().copied().max().map_or(0, |n| n + 1),
+            branch_parts,
+            lone: HashMap::new(),
+            tied: HashMap::new(),
+            rooted_parts: HashSet::new(),
+        };
+        let join_roots = std::env::var_os("OXIDELICA_JOIN_ROOTS").is_some();
+        for clause in graph.iter().filter(|_| !join_roots) {
+            if let GraphClause::Root(node) = clause {
+                let part = forest.part_of(node.clone());
+                forest.rooted_parts.insert(part);
+            }
+        }
+        forest
+    }
+
+    /// The part a graph node stands in, minting one where no branch
+    /// names it. A node no branch names is a part of its own rather
+    /// than absent: left out, the set it stands in draws no tree at all
+    /// and writes every equality it has.
+    fn part_of(&mut self, node: String) -> usize {
+        match self.branch_parts.get(&node) {
+            Some(part) => *part,
+            None => {
+                let next = &mut self.next_part;
+                *self.lone.entry(node).or_insert_with(|| {
+                    let part = *next;
+                    *next += 1;
+                    part
+                })
+            }
+        }
+    }
+
+    /// The root of the tree a part hangs in, compressing the path to it
+    /// on the way.
+    fn root_of(&mut self, part: usize) -> usize {
+        match self.tied.get(&part).copied() {
+            Some(up) if up != part => {
+                let found = self.root_of(up);
+                self.tied.insert(part, found);
+                found
+            }
+            _ => part,
+        }
+    }
+
+    /// Whether a part holds a declared root.
+    fn is_rooted(&self, part: usize) -> bool {
+        self.rooted_parts.contains(&part)
+    }
+
+    /// Hang one root under another, carrying a declared root up with
+    /// it: the tree that results still holds the root it held.
+    fn tie(&mut self, under: usize, over: usize) {
+        self.tied.insert(under, over);
+        if self.rooted_parts.contains(&under) {
+            self.rooted_parts.insert(over);
+        }
+    }
+}
+
 /// What every `connect` of the model comes to.
 ///
 /// The connectors joined by connections fall into sets, and a set is
@@ -1048,10 +1190,6 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     paths.dedup();
     paths.sort();
     let mut sets = the_connection_sets(&paths, &joined)?;
-    // The parts the written branches tie together, which is what tells
-    // a loop-closing connection of the overconstrained graph from an
-    // ordinary one. Drawn once: it is the same graph for every set.
-    let branch_parts = connections::branch_parts(&acc.connection_graph);
     if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
         for clause in &acc.connection_graph {
             match clause {
@@ -1061,77 +1199,39 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
             }
         }
     }
-    // Every node of the overconstrained graph, branches and roots
-    // alike: a ground declares its reference a root and ties nothing
-    // to it, and a member of that record is still an edge rather than
-    // an equality.
-    let graph_nodes: HashSet<&str> = acc
-        .connection_graph
-        .iter()
-        .flat_map(|clause| match clause {
-            GraphClause::Root(node) | GraphClause::PotentialRoot(node, _) => {
-                vec![node.as_str()]
-            }
-            GraphClause::Branch(a, b) => vec![a.as_str(), b.as_str()],
-        })
-        .collect();
-    let in_the_graph = |node: &str| graph_nodes.contains(node);
-    let stated_outright = what_the_model_states_outright(registry, acc);
-    // And the tree drawn over those parts as the sets are walked. One
-    // graph spans every set - a plug's angle travels through the
-    // connections of the whole model - so what has already been tied
-    // together carries from one set to the next, and a tree kept per
-    // set would call the second ring of a model a first.
-    let mut tied: HashMap<usize, usize> = HashMap::new();
-    // Parts minted for graph nodes no branch names, kept across the
-    // sets: a ground's reference must be the same part wherever it is
-    // met, or the tree loses track of what it has already tied.
-    let mut lone: HashMap<String, usize> = HashMap::new();
-    let mut next_part = branch_parts.values().copied().max().map_or(0, |n| n + 1);
-    // The parts holding a declared root. A connection joining two of
-    // them is the breakable edge the forest breaks so that each tree
-    // keeps one root, the same edge `choose_roots` broke, and it
-    // writes no equality: each root states its own reference.
-    let mut rooted_parts: HashSet<usize> = HashSet::new();
-    let join_roots = std::env::var_os("OXIDELICA_JOIN_ROOTS").is_some();
-    for clause in acc.connection_graph.iter().filter(|_| !join_roots) {
-        if let GraphClause::Root(node) = clause {
-            let part = match branch_parts.get(node) {
-                Some(part) => *part,
-                None => *lone.entry(node.clone()).or_insert_with(|| {
-                    let part = next_part;
-                    next_part += 1;
-                    part
-                }),
-            };
-            rooted_parts.insert(part);
-        }
-    }
-    fn tie_root(tied: &mut HashMap<usize, usize>, part: usize) -> usize {
-        match tied.get(&part).copied() {
-            Some(up) if up != part => {
-                let found = tie_root(tied, up);
-                tied.insert(part, found);
-                found
-            }
-            _ => part,
-        }
-    }
-    // The set each connector stands in as an inside connector, which is
-    // its parent's: what an outside port hears from above, for the
-    // equation of 15.2 below.
-    let parent_set: HashMap<String, Vec<(String, bool)>> = sets
-        .iter()
-        .flat_map(|members| {
-            let owned: Vec<(String, bool)> =
-                members.iter().map(|(p, o)| (p.to_string(), *o)).collect();
-            members
-                .iter()
-                .filter(|(_, outside)| !*outside)
-                .map(move |(p, _)| (p.to_string(), owned.clone()))
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    // The forest over the parts of that graph, which is what every set
+    // after the first is tied into.
+    let mut forest = SpanningForest::drawn_over(&acc.connection_graph);
+    let known = SetContext {
+        registry,
+        graph_nodes: acc
+            .connection_graph
+            .iter()
+            .flat_map(|clause| match clause {
+                GraphClause::Root(node) | GraphClause::PotentialRoot(node, _) => {
+                    vec![node.as_str()]
+                }
+                GraphClause::Branch(a, b) => vec![a.as_str(), b.as_str()],
+            })
+            .collect(),
+        never_joined,
+        stated_outright: what_the_model_states_outright(registry, acc),
+        // The set each connector stands in as an inside connector,
+        // which is its parent's: what an outside port hears from
+        // above, for the equation of 15.2 below.
+        parent_set: sets
+            .iter()
+            .flat_map(|members| {
+                let owned: Vec<(String, bool)> =
+                    members.iter().map(|(p, o)| (p.to_string(), *o)).collect();
+                members
+                    .iter()
+                    .filter(|(_, outside)| !*outside)
+                    .map(move |(p, _)| (p.to_string(), owned.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
+    };
     for members in sets.iter_mut() {
         // Connectors in one set must match in shape, not in name: a
         // signal output and a signal input are different classes with
@@ -1184,8 +1284,8 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                 members,
                 &class_name,
                 class,
-                &never_joined,
-                &stated_outright,
+                &known.never_joined,
+                &known.stated_outright,
             );
             acc.equations.extend(added);
             continue;
@@ -1263,7 +1363,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                             &member_component.name,
                             &flow_name,
                             element,
-                            &parent_set,
+                            &known.parent_set,
                         ));
                     }
                 }
@@ -1302,8 +1402,8 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                 }
             } else if members.len() == 1
                 && member_component.causality == Causality::Input
-                && never_joined.contains(members[0].0)
-                && !stated_outright.contains(&var(members[0].0))
+                && known.never_joined.contains(members[0].0)
+                && !known.stated_outright.contains(&var(members[0].0))
             {
                 // An `input` nothing is joined to is supplied from
                 // outside the model, exactly as an unconnected `flow`
@@ -1348,7 +1448,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                 // a part on its own rather than absent: left out, the
                 // set it stands in draws no tree at all and writes
                 // every equality it has.
-                let node_of = |path: &str, lone: &mut HashMap<String, usize>, next: &mut usize| {
+                let node_of = |path: &str, forest: &mut SpanningForest| {
                     let whole = var(path);
                     // The graph is drawn over the record, and the
                     // member may be a field of it: the node is
@@ -1367,19 +1467,12 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                     // out over-determined.
                     let record = member_component.name.split('.').next().unwrap_or_default();
                     let node = match whole.rsplit_once('.') {
-                        Some((node, _)) if in_the_graph(node) => node.to_string(),
-                        _ if in_the_graph(&whole) => whole,
+                        Some((node, _)) if known.in_the_graph(node) => node.to_string(),
+                        _ if known.in_the_graph(&whole) => whole,
                         _ if record.is_empty() => return None,
                         _ => format!("{path}.{record}"),
                     };
-                    Some(match branch_parts.get(&node) {
-                        Some(part) => *part,
-                        None => *lone.entry(node).or_insert_with(|| {
-                            let part = *next;
-                            *next += 1;
-                            part
-                        }),
-                    })
+                    Some(forest.part_of(node))
                 };
                 // Every member of a set is joined to every other,
                 // so the set is walked in order and each in-graph
@@ -1394,59 +1487,37 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                 // dropping the equalities there takes equations away
                 // and puts none back.
                 let empty_constraint =
-                    connections::constraint_is_empty(registry, class, &member_component.name);
-                let carries = |path: &str,
-                               lone: &mut HashMap<String, usize>,
-                               next: &mut usize,
-                               tied: &mut HashMap<usize, usize>,
-                               rooted_parts: &mut HashSet<usize>,
-                               tree: &mut Option<usize>|
-                 -> bool {
-                    if !empty_constraint {
-                        return true;
-                    }
-                    let Some(part) = node_of(path, lone, next) else {
-                        return true;
+                    connections::constraint_is_empty(known.registry, class, &member_component.name);
+                let carries =
+                    |path: &str, forest: &mut SpanningForest, tree: &mut Option<usize>| {
+                        if !empty_constraint {
+                            return true;
+                        }
+                        let Some(part) = node_of(path, forest) else {
+                            return true;
+                        };
+                        match *tree {
+                            None => {
+                                *tree = Some(part);
+                                true
+                            }
+                            Some(so_far) => {
+                                let (ra, rb) = (forest.root_of(so_far), forest.root_of(part));
+                                if ra == rb {
+                                    return false;
+                                }
+                                if forest.is_rooted(ra) && forest.is_rooted(rb) {
+                                    return false;
+                                }
+                                forest.tie(ra, rb);
+                                true
+                            }
+                        }
                     };
-                    match *tree {
-                        None => {
-                            *tree = Some(part);
-                            true
-                        }
-                        Some(so_far) => {
-                            let (ra, rb) = (tie_root(tied, so_far), tie_root(tied, part));
-                            if ra == rb {
-                                return false;
-                            }
-                            if rooted_parts.contains(&ra) && rooted_parts.contains(&rb) {
-                                return false;
-                            }
-                            tied.insert(ra, rb);
-                            if rooted_parts.contains(&ra) {
-                                rooted_parts.insert(rb);
-                            }
-                            true
-                        }
-                    }
-                };
                 let mut tree = None;
-                carries(
-                    members[0].0,
-                    &mut lone,
-                    &mut next_part,
-                    &mut tied,
-                    &mut rooted_parts,
-                    &mut tree,
-                );
+                carries(members[0].0, &mut forest, &mut tree);
                 for (other, _) in &members[1..] {
-                    if !carries(
-                        other,
-                        &mut lone,
-                        &mut next_part,
-                        &mut tied,
-                        &mut rooted_parts,
-                        &mut tree,
-                    ) {
+                    if !carries(other, &mut forest, &mut tree) {
                         // `OXIDELICA_RING_PROBE=1` names what the
                         // spanning tree decided not to write: which
                         // pair of connectors, which member, and which
@@ -1460,8 +1531,8 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                                 let record =
                                     member_component.name.split('.').next().unwrap_or_default();
                                 match whole.rsplit_once('.') {
-                                    Some((node, _)) if in_the_graph(node) => node.to_string(),
-                                    _ if in_the_graph(&whole) => whole,
+                                    Some((node, _)) if known.in_the_graph(node) => node.to_string(),
+                                    _ if known.in_the_graph(&whole) => whole,
                                     _ if record.is_empty() => String::new(),
                                     _ => format!("{path}.{record}"),
                                 }
