@@ -1076,89 +1076,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         })
         .collect();
     let in_the_graph = |node: &str| graph_nodes.contains(node);
-    // What the model states outright, by name on the left of an
-    // equation. An `input` nothing is joined to is given its start
-    // value below, and a name the model already defines must not be
-    // given a second definition: `outflow1.open = valveControl` is
-    // the model speaking for one of the two.
-    //
-    // Not a block's equation about its own input, though. `u1 = u2`
-    // in `InverseBlockConstraints` relates two values handed in from
-    // outside; it writes neither, whichever side it happens to put
-    // first. Read as a definition, a top-level input joined to `u1`
-    // took no start because something inside was thought to write it,
-    // and the model came out one equation short. Whose equation it is
-    // comes from where it was written, and whether the name is an
-    // input from its connector, never from how the name is spelt.
-    //
-    // Only where the other side is an input of the same block too. An
-    // adaptor writes `u1 = 0` for an input its configuration leaves
-    // unconnected, and that does give the input its value: read as no
-    // definition, the input took its start as well and the model came
-    // out with two equations for it.
-    let own_input = |equation: &EquationItem, name: &str| {
-        !equation.origin.is_empty()
-            && std::env::var_os("OXIDELICA_OWN_INPUT_STATES").is_none()
-            && name
-                .strip_prefix(equation.origin.as_str())
-                .and_then(|rest| rest.strip_prefix('.'))
-                .is_some_and(|port| !port.contains('.'))
-            && acc
-                .connectors
-                .get(name)
-                .and_then(|of| registry.get(of.as_str()))
-                .is_some_and(|of| of.alias_causality == Causality::Input)
-    };
-    // Nor the model's own input equated, at the top level, to another
-    // name. `h = state.h` in a medium's `BaseProperties` relates the
-    // value handed in to a record the model computes from it, and the
-    // order the two were written in says nothing about which is given.
-    let top_input_alias = |equation: &EquationItem, name: &str| {
-        equation.origin.is_empty()
-            && std::env::var_os("OXIDELICA_TOP_INPUT_ALIAS_STATES").is_none()
-            && !name.contains('.')
-            && matches!(&equation.rhs, Expr::Ref(_))
-            && acc
-                .connectors
-                .get(name)
-                .and_then(|of| registry.get(of.as_str()))
-                .is_some_and(|of| of.alias_causality == Causality::Input)
-    };
-    // A causal connector a model declares for itself, rather than one
-    // a package hands to everybody, is how a class says which of its
-    // values the class using it must supply. A medium's
-    // `BaseProperties` declares `InputAbsolutePressure` and its two
-    // neighbours inside itself for exactly that: of `p`, `h` and `Xi`
-    // the volume around it writes two, by equations that need not name
-    // either on the left - `m = fluidVolume * medium.d` decides `p`
-    // through the density. Such an input of a component is the level
-    // above's to supply, and a start given as well is a second
-    // definition: thirty models of the fluid and media libraries came
-    // out with one equation too many that way. The connector's owner
-    // is the class the parser minted it beside, and its kind is asked
-    // of the registry. The input of a model's own top level is not
-    // reached here, and neither is a connector of a package.
-    let declared_for_the_user = |connector: &str| {
-        std::env::var_os("OXIDELICA_LOCAL_INPUT_START").is_none()
-            && connector
-                .rsplit_once('.')
-                .and_then(|(owner, _)| registry.get(owner))
-                .is_some_and(|owner| owner.kind != ClassKind::Package)
-    };
-    let stated_outright: HashSet<String> = acc
-        .equations
-        .iter()
-        .filter_map(|equation| match &equation.lhs {
-            Expr::Ref(name)
-                if !(own_input(equation, name)
-                    && matches!(&equation.rhs, Expr::Ref(other) if own_input(equation, other)))
-                    && !top_input_alias(equation, name) =>
-            {
-                Some(name.clone())
-            }
-            _ => None,
-        })
-        .collect();
+    let stated_outright = what_the_model_states_outright(registry, acc);
     // And the tree drawn over those parts as the sets are walked. One
     // graph spans every set - a plug's angle travels through the
     // connections of the whole model - so what has already been tied
@@ -1271,7 +1189,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
                 && class.alias_causality == Causality::Input
                 && never_joined.contains(members[0].0)
                 && !stated_outright.contains(members[0].0)
-                && !(members[0].0.contains('.') && declared_for_the_user(&class_name))
+                && !(members[0].0.contains('.') && declared_for_the_user(registry, &class_name))
             {
                 let declared = acc.components.iter().find(|c| c.name == members[0].0);
                 let value = match declared.and_then(|c| c.start.clone()) {
@@ -1716,6 +1634,104 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // what an ideal switch is and not a mistake.
 
     Ok(())
+}
+
+/// What the model states outright, by name on the left of an equation.
+/// An `input` nothing is joined to is given its start value by the
+/// joining, and a name the model already defines must not be given a
+/// second definition: `outflow1.open = valveControl` is the model
+/// speaking for one of the two.
+///
+/// Not a block's equation about its own input, though. `u1 = u2` in
+/// `InverseBlockConstraints` relates two values handed in from outside;
+/// it writes neither, whichever side it happens to put first. Read as a
+/// definition, a top-level input joined to `u1` took no start because
+/// something inside was thought to write it, and the model came out one
+/// equation short. Whose equation it is comes from where it was
+/// written, and whether the name is an input from its connector, never
+/// from how the name is spelt.
+///
+/// Only where the other side is an input of the same block too. An
+/// adaptor writes `u1 = 0` for an input its configuration leaves
+/// unconnected, and that does give the input its value: read as no
+/// definition, the input took its start as well and the model came out
+/// with two equations for it.
+///
+/// Moved out of `join_the_connections` unchanged, the two readings it
+/// rules out with it: they were closures of that function and nothing
+/// else in it called them.
+fn what_the_model_states_outright(
+    registry: &HashMap<&str, &ClassDef>,
+    acc: &Flat,
+) -> HashSet<String> {
+    let own_input = |equation: &EquationItem, name: &str| {
+        !equation.origin.is_empty()
+            && std::env::var_os("OXIDELICA_OWN_INPUT_STATES").is_none()
+            && name
+                .strip_prefix(equation.origin.as_str())
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|port| !port.contains('.'))
+            && acc
+                .connectors
+                .get(name)
+                .and_then(|of| registry.get(of.as_str()))
+                .is_some_and(|of| of.alias_causality == Causality::Input)
+    };
+    // Nor the model's own input equated, at the top level, to another
+    // name. `h = state.h` in a medium's `BaseProperties` relates the
+    // value handed in to a record the model computes from it, and the
+    // order the two were written in says nothing about which is given.
+    let top_input_alias = |equation: &EquationItem, name: &str| {
+        equation.origin.is_empty()
+            && std::env::var_os("OXIDELICA_TOP_INPUT_ALIAS_STATES").is_none()
+            && !name.contains('.')
+            && matches!(&equation.rhs, Expr::Ref(_))
+            && acc
+                .connectors
+                .get(name)
+                .and_then(|of| registry.get(of.as_str()))
+                .is_some_and(|of| of.alias_causality == Causality::Input)
+    };
+    acc.equations
+        .iter()
+        .filter_map(|equation| match &equation.lhs {
+            Expr::Ref(name)
+                if !(own_input(equation, name)
+                    && matches!(&equation.rhs, Expr::Ref(other) if own_input(equation, other)))
+                    && !top_input_alias(equation, name) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a causal connector is one a class declares for itself,
+/// rather than one a package hands to everybody. That is how a class
+/// says which of its values the class using it must supply. A medium's
+/// `BaseProperties` declares `InputAbsolutePressure` and its two
+/// neighbours inside itself for exactly that: of `p`, `h` and `Xi` the
+/// volume around it writes two, by equations that need not name either
+/// on the left - `m = fluidVolume * medium.d` decides `p` through the
+/// density. Such an input of a component is the level above's to
+/// supply, and a start given as well is a second definition: thirty
+/// models of the fluid and media libraries came out with one equation
+/// too many that way. The connector's owner is the class the parser
+/// minted it beside, and its kind is asked of the registry. The input
+/// of a model's own top level is not reached here, and neither is a
+/// connector of a package.
+///
+/// Moved out of `join_the_connections` unchanged, with the registry it
+/// used to capture handed to it instead. It has one caller and stands
+/// outside because what it answers is a question about a class rather
+/// than about a connection.
+fn declared_for_the_user(registry: &HashMap<&str, &ClassDef>, connector: &str) -> bool {
+    std::env::var_os("OXIDELICA_LOCAL_INPUT_START").is_none()
+        && connector
+            .rsplit_once('.')
+            .and_then(|(owner, _)| registry.get(owner))
+            .is_some_and(|owner| owner.kind != ClassKind::Package)
 }
 
 /// Which ports the model already writes about by hand. A port the
