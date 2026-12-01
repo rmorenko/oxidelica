@@ -1085,29 +1085,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         .collect();
     let spoken_for = the_ports_the_model_speaks_for(acc, &flow_members);
     let half_seams = the_submodel_ports_the_level_above_left(&sides, &spoken_for);
-    // A port the model says nothing about. What silences a
-    // port is the model writing a definition against it - a member of
-    // it standing alone on the left of an equation. A ground written
-    // as a port of the top model with `g.v = 0` is such a port: the
-    // model has taken it in charge as its reference, and the current
-    // it draws is exactly what the connection sum is there to find, so
-    // a zero would be one equation more than the model has unknowns.
-    //
-    // Merely being read is not it: the four-pin interface of the
-    // electrical library writes `i1 = p1.i` to give the port current a
-    // name, which introduces `i1` and determines that. A port silenced
-    // by a reading of itself is a port left one equation short, which
-    // is the whole opAmp family.
-    let by_hand: HashSet<&str> = acc
-        .equations
-        .iter()
-        .filter_map(|equation| match &equation.lhs {
-            Expr::Ref(name) => name.rsplit_once('.'),
-            _ => None,
-        })
-        .filter_map(|(path, _)| acc.connectors.get_key_value(path).map(|(known, _)| known))
-        .map(String::as_str)
-        .collect();
+    let by_hand = the_ports_a_definition_silences(acc);
     let top_seams = the_top_ports_with_no_level_above(registry, acc, &sides, &by_hand);
     alone.extend(top_seams);
     alone.extend(half_seams);
@@ -2224,6 +2202,34 @@ fn the_submodel_ports_the_level_above_left(
         .collect();
     half_seams.sort();
     half_seams
+}
+
+/// The ports a definition of the model's own silences.
+///
+/// What silences a port is the model writing a definition against it -
+/// a member of it standing alone on the left of an equation. A ground
+/// written as a port of the top model with `g.v = 0` is such a port:
+/// the model has taken it in charge as its reference, and the current
+/// it draws is exactly what the connection sum is there to find, so a
+/// zero would be one equation more than the model has unknowns.
+///
+/// Merely being read is not it: the four-pin interface of the
+/// electrical library writes `i1 = p1.i` to give the port current a
+/// name, which introduces `i1` and determines that. A port silenced by
+/// a reading of itself is a port left one equation short, which is the
+/// whole opAmp family.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_ports_a_definition_silences(acc: &Flat) -> HashSet<&str> {
+    acc.equations
+        .iter()
+        .filter_map(|equation| match &equation.lhs {
+            Expr::Ref(name) => name.rsplit_once('.'),
+            _ => None,
+        })
+        .filter_map(|(path, _)| acc.connectors.get_key_value(path).map(|(known, _)| known))
+        .map(String::as_str)
+        .collect()
 }
 
 /// The ports of the top model nothing can join from outside, each taken
