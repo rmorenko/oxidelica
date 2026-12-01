@@ -973,69 +973,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         })
         .flatten()
         .collect();
-    // What the model already writes about a port by hand. A port the
-    // level above says nothing about carries nothing and is set to
-    // zero; one that level writes equations against - the flow named
-    // outright, rather than joined - is spoken for, and a zero would
-    // be one equation more than the model has unknowns.
-    //
-    // Two ways of being spoken for, and reading only the first cost
-    // fourteen machines. The level *above* the port writing anything
-    // at all about it is one: an enclosing model that sets a port's
-    // pressure and enthalpy by hand has taken the port in charge
-    // instead of connecting it, and a zero there is one equation too
-    // many. The port's own class writing about it is not - a machine
-    // reads its support angle in a binding of its own,
-    // `phiMechanical = flange.phi - internalSupport.phi`, which says
-    // nothing about who takes the reaction torque, and counting it
-    // withheld the zero that torque was owed. What silences the port
-    // from inside is the flow itself being named, since that is the
-    // equation a zero would duplicate.
-    let mut spoken_for: HashSet<String> = HashSet::new();
-    for equation in &acc.equations {
-        let mut refs = Vec::new();
-        equation.lhs.collect_refs(&mut refs);
-        equation.rhs.collect_refs(&mut refs);
-        for name in refs {
-            let Some((path, member)) = name.rsplit_once('.') else {
-                continue;
-            };
-            // The instance holding the port: an equation written there
-            // is the port's own class speaking, and anywhere else is
-            // the level above.
-            // Inside means the owner's own subtree, not the owner
-            // alone: a modifier written in the owner's class on one of
-            // its parts, `Shape s(r = m.r)`, is an equation of `s` by
-            // origin and still the port's own class speaking. Read as
-            // the level above, every multibody joint that draws its
-            // frames lost the zero owed to the flow through an open
-            // frame, six equations a frame.
-            // `OXIDELICA_NO_OWN_SUBTREE_SEAM` keeps the old reading.
-            let from_above = match path.rsplit_once('.') {
-                Some((owner, _)) if own_subtree_seam() => {
-                    equation.origin != owner
-                        && !(equation.origin.len() > owner.len()
-                            && equation.origin.starts_with(owner)
-                            && equation.origin.as_bytes()[owner.len()] == b'.')
-                }
-                Some((owner, _)) => equation.origin != owner,
-                None => true,
-            };
-            // The flow is spoken for from inside only where it stands
-            // alone on one side of the equation, since that is an
-            // equation for the flow and a zero would be a second one.
-            // Read in a product - the power `axis.f*der(axis.s)` that
-            // a part reports through an open axis - it is used and
-            // not given, and the zero is still the equation it is
-            // owed.
-            let flow_named = flow_members.contains(&(path.to_string(), member.to_string()))
-                && (matches!(&equation.lhs, Expr::Ref(n) if n == name)
-                    || matches!(&equation.rhs, Expr::Ref(n) if n == name));
-            if from_above || flow_named {
-                spoken_for.insert(path.to_string());
-            }
-        }
-    }
+    let spoken_for = the_ports_the_model_speaks_for(acc, &flow_members);
     let mut half_seams: Vec<(String, bool)> = sides
         .iter()
         .filter(|(path, (has_inside, has_outside))| {
@@ -1778,6 +1716,78 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     // what an ideal switch is and not a mistake.
 
     Ok(())
+}
+
+/// Which ports the model already writes about by hand. A port the
+/// level above says nothing about carries nothing and is set to zero;
+/// one that level writes equations against - the flow named outright,
+/// rather than joined - is spoken for, and a zero would be one equation
+/// more than the model has unknowns.
+///
+/// Two ways of being spoken for, and reading only the first cost
+/// fourteen machines. The level *above* the port writing anything at
+/// all about it is one: an enclosing model that sets a port's pressure
+/// and enthalpy by hand has taken the port in charge instead of
+/// connecting it, and a zero there is one equation too many. The port's
+/// own class writing about it is not - a machine reads its support
+/// angle in a binding of its own,
+/// `phiMechanical = flange.phi - internalSupport.phi`, which says
+/// nothing about who takes the reaction torque, and counting it
+/// withheld the zero that torque was owed. What silences the port from
+/// inside is the flow itself being named, since that is the equation a
+/// zero would duplicate.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_ports_the_model_speaks_for(
+    acc: &Flat,
+    flow_members: &HashSet<(String, String)>,
+) -> HashSet<String> {
+    let mut spoken_for: HashSet<String> = HashSet::new();
+    for equation in &acc.equations {
+        let mut refs = Vec::new();
+        equation.lhs.collect_refs(&mut refs);
+        equation.rhs.collect_refs(&mut refs);
+        for name in refs {
+            let Some((path, member)) = name.rsplit_once('.') else {
+                continue;
+            };
+            // The instance holding the port: an equation written there
+            // is the port's own class speaking, and anywhere else is
+            // the level above.
+            // Inside means the owner's own subtree, not the owner
+            // alone: a modifier written in the owner's class on one of
+            // its parts, `Shape s(r = m.r)`, is an equation of `s` by
+            // origin and still the port's own class speaking. Read as
+            // the level above, every multibody joint that draws its
+            // frames lost the zero owed to the flow through an open
+            // frame, six equations a frame.
+            // `OXIDELICA_NO_OWN_SUBTREE_SEAM` keeps the old reading.
+            let from_above = match path.rsplit_once('.') {
+                Some((owner, _)) if own_subtree_seam() => {
+                    equation.origin != owner
+                        && !(equation.origin.len() > owner.len()
+                            && equation.origin.starts_with(owner)
+                            && equation.origin.as_bytes()[owner.len()] == b'.')
+                }
+                Some((owner, _)) => equation.origin != owner,
+                None => true,
+            };
+            // The flow is spoken for from inside only where it stands
+            // alone on one side of the equation, since that is an
+            // equation for the flow and a zero would be a second one.
+            // Read in a product - the power `axis.f*der(axis.s)` that
+            // a part reports through an open axis - it is used and
+            // not given, and the zero is still the equation it is
+            // owed.
+            let flow_named = flow_members.contains(&(path.to_string(), member.to_string()))
+                && (matches!(&equation.lhs, Expr::Ref(n) if n == name)
+                    || matches!(&equation.rhs, Expr::Ref(n) if n == name));
+            if from_above || flow_named {
+                spoken_for.insert(path.to_string());
+            }
+        }
+    }
+    spoken_for
 }
 
 /// The connection sets themselves: union-find over the ordered paths,
