@@ -1181,7 +1181,6 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
     paths.extend(alone);
     paths.sort();
     paths.dedup();
-    paths.sort();
     let mut sets = the_connection_sets(&paths, &joined)?;
     if std::env::var_os("OXIDELICA_RING_PROBE").is_some() {
         for clause in &acc.connection_graph {
