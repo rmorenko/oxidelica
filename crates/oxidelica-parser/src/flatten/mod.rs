@@ -1115,36 +1115,10 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
             .collect(),
     };
     for members in sets.iter_mut() {
-        // Connectors in one set must match in shape, not in name: a
-        // signal output and a signal input are different classes with
-        // the same members, and connecting them is the whole point.
         let class_name = acc.connectors[members[0].0].clone();
         let class = registry[class_name.as_str()];
-        // The multibody frames are one `Frame` with the position, the
-        // orientation and the two flows, and `Frame_a` and `Frame_b`
-        // add nothing to it but an icon; a flow nobody sums is a
-        // variable no equation ever names.
-        let members_of = |class: &ClassDef| connector_members(registry, class);
-        let held = members_of(class);
-        let shape = |class: &ClassDef| -> Vec<(String, bool, bool)> {
-            let mut members: Vec<(String, bool, bool)> = members_of(class)
-                .iter()
-                .map(|c| (c.name.clone(), c.flow, c.stream))
-                .collect();
-            members.sort();
-            members
-        };
-        let wanted = shape(class);
-        for member in members.iter() {
-            let other = registry[acc.connectors[member.0].as_str()];
-            if shape(other) != wanted {
-                return Err(format!(
-                    "connection set {members:?} joins `{class_name}` to `{}`, \
-                     which have different members",
-                    other.name
-                ));
-            }
-        }
+        let held = connector_members(registry, class);
+        the_set_members_agree_in_shape(registry, acc, members, &class_name, class)?;
         // A stream variable rides on the one flow variable of its
         // connector; without exactly one, `inStream` has no weights.
         if held.iter().any(|c| c.stream) {
@@ -2307,6 +2281,47 @@ fn the_top_ports_with_no_level_above(
         .collect();
     top_seams.sort();
     top_seams
+}
+
+/// Every connector in one set holds the same members as the first.
+///
+/// Connectors in one set must match in shape, not in name: a signal
+/// output and a signal input are different classes with the same
+/// members, and connecting them is the whole point.
+///
+/// The multibody frames are one `Frame` with the position, the
+/// orientation and the two flows, and `Frame_a` and `Frame_b` add
+/// nothing to it but an icon; a flow nobody sums is a variable no
+/// equation ever names.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_set_members_agree_in_shape(
+    registry: &HashMap<&str, &ClassDef>,
+    acc: &Flat,
+    members: &[(&str, bool)],
+    class_name: &str,
+    class: &ClassDef,
+) -> Result<(), String> {
+    let shape = |class: &ClassDef| -> Vec<(String, bool, bool)> {
+        let mut members: Vec<(String, bool, bool)> = connector_members(registry, class)
+            .iter()
+            .map(|c| (c.name.clone(), c.flow, c.stream))
+            .collect();
+        members.sort();
+        members
+    };
+    let wanted = shape(class);
+    for member in members.iter() {
+        let other = registry[acc.connectors[member.0].as_str()];
+        if shape(other) != wanted {
+            return Err(format!(
+                "connection set {members:?} joins `{class_name}` to `{}`, \
+                 which have different members",
+                other.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Every `inStream` and `actualStream` of the flat model answered from
