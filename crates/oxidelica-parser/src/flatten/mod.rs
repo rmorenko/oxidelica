@@ -1119,17 +1119,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         let class = registry[class_name.as_str()];
         let held = connector_members(registry, class);
         the_set_members_agree_in_shape(registry, acc, members, &class_name, class)?;
-        // A stream variable rides on the one flow variable of its
-        // connector; without exactly one, `inStream` has no weights.
-        if held.iter().any(|c| c.stream) {
-            let flows = held.iter().filter(|c| c.flow).count();
-            if flows != 1 {
-                return Err(format!(
-                    "connector `{class_name}` carries stream variables, so it needs \
-                     exactly one flow variable, found {flows}"
-                ));
-            }
-        }
+        the_stream_connector_has_one_flow(&held, &class_name)?;
         // A connector that is one value rather than a set of members -
         // `connector RealInput = input Real` - joins on itself: there
         // is no member to name, so the paths are the variables.
@@ -2281,6 +2271,25 @@ fn the_top_ports_with_no_level_above(
         .collect();
     top_seams.sort();
     top_seams
+}
+
+/// A connector that carries stream variables carries exactly one flow.
+///
+/// A stream variable rides on the one flow variable of its connector;
+/// without exactly one, `inStream` has no weights.
+///
+/// Moved out of `join_the_connections` unchanged.
+fn the_stream_connector_has_one_flow(held: &[Component], class_name: &str) -> Result<(), String> {
+    if held.iter().any(|c| c.stream) {
+        let flows = held.iter().filter(|c| c.flow).count();
+        if flows != 1 {
+            return Err(format!(
+                "connector `{class_name}` carries stream variables, so it needs \
+                 exactly one flow variable, found {flows}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Every connector in one set holds the same members as the first.
