@@ -345,11 +345,9 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
         experiment: top_class.experiment.clone(),
         functions: Vec::new(),
     };
-    for conditional in &acc.conditional {
-        for branch in &conditional.branches {
-            model.equations.extend(branch.iter().cloned());
-        }
-    }
+    // An undecided `if` is counted with its branches in, so they join
+    // the equations here and come off again further down.
+    append_the_branches_for_counting(&mut model, &acc.conditional);
     // What the connections can still be asked, now that they are all
     // in: which ports are roots of the overconstrained graph, and how
     // many connections named each.
@@ -456,20 +454,11 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
 
     // Clocked equations are lifted out before anything is checked:
     // what they leave behind is a `when` clause per clock, which the
-    // rest of the pipeline already understands.
-    // The branches of an undecided `if` were appended to the model so
-    // that it could be counted whole; they come off again before
-    // anything moves them about. Lifting the clocked equations out
-    // first left the tail of the list something else - a `when` per
-    // clock rather than the branches - and the truncation then took
-    // equations the model still needed.
-    for conditional in &acc.conditional {
-        for branch in &conditional.branches {
-            model
-                .equations
-                .truncate(model.equations.len() - branch.len());
-        }
-    }
+    // rest of the pipeline already understands. The branches come off
+    // first, and that order is the whole point: lifting the clocked
+    // equations before them left a `when` per clock at the tail of the
+    // list, and the truncation took equations the model still needed.
+    take_the_counted_branches_off_again(&mut model, &acc.conditional);
     // An `if` whose condition reads `previous` is decided on a tick,
     // and the modes the compiler settles while running know nothing of
     // ticks: its branches were set aside for that layer, never reached
@@ -2649,6 +2638,42 @@ fn say_what_the_graph_answered(
                     | WhenAction::Choice(_) => {}
                 }
             }
+        }
+    }
+}
+
+/// The branches of an undecided `if` appended to the equations, so
+/// that the model can be counted whole.
+///
+/// What this leaves behind is an invariant with a hundred lines
+/// between its two ends: from here until
+/// `take_the_counted_branches_off_again` the branches are the tail of
+/// `model.equations`, so nothing in between may change the length of
+/// that list. Two phases do run in between - `fold_structural_ifs` and
+/// `say_what_the_graph_answered` - and both rewrite equations in
+/// place, adding and removing none, which is what makes the pairing
+/// sound rather than lucky. Written down because it has been broken
+/// once already, from the other end: lifting the clocked equations out
+/// before the truncation left a `when` per clock at the tail, and the
+/// truncation took equations the model still needed.
+fn append_the_branches_for_counting(model: &mut Model, undecided: &[ConditionalEquations]) {
+    for conditional in undecided {
+        for branch in &conditional.branches {
+            model.equations.extend(branch.iter().cloned());
+        }
+    }
+}
+
+/// The counted branches taken off again, before anything moves the
+/// equations about. The other end of
+/// `append_the_branches_for_counting`, where what must not happen in
+/// between is written out.
+fn take_the_counted_branches_off_again(model: &mut Model, undecided: &[ConditionalEquations]) {
+    for conditional in undecided {
+        for branch in &conditional.branches {
+            model
+                .equations
+                .truncate(model.equations.len() - branch.len());
         }
     }
 }
