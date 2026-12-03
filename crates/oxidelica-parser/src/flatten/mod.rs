@@ -376,24 +376,10 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // equations before them left a `when` per clock at the tail of the
     // list, and the truncation took equations the model still needed.
     take_the_counted_branches_off_again(&mut model, &acc.conditional);
-    // An `if` whose condition reads `previous` is decided on a tick,
-    // and the modes the compiler settles while running know nothing of
-    // ticks: its branches were set aside for that layer, never reached
-    // the partitions, and what they assign was left to nobody - the
-    // tick-based `Sine` and `Pulse` count their ticks in exactly such
-    // an `if`. Where every branch assigns the same names, one each,
-    // the `if` says no more than one equation per name, `x = if c then
-    // a else b`, and that is what the partitions can lift.
-    if std::env::var_os("OXIDELICA_NO_MERGE_CLOCKED_IF").is_none() {
-        let mut kept = Vec::new();
-        for conditional in acc.conditional.drain(..) {
-            match merged_on_a_tick(&conditional) {
-                Some(equations) => model.equations.extend(equations),
-                None => kept.push(conditional),
-            }
-        }
-        acc.conditional = kept;
-    }
+    // An `if` decided on a tick never reached the partitions, and
+    // where it says no more than one equation per name it can be
+    // merged into one that they do read.
+    merge_the_ifs_decided_on_a_tick(&mut model, &mut acc.conditional);
     partitions::partition_clocks(&mut model)?;
     // A draw of the impure generator is written out as the state it
     // reads and moves, now that every `when` it can stand in is here.
@@ -2538,6 +2524,32 @@ fn say_what_the_graph_answered(
             }
         }
     }
+}
+
+/// An `if` decided on a tick merged into one equation per name, where
+/// that is all the `if` says.
+///
+/// An `if` whose condition reads `previous` is decided on a tick, and
+/// the modes the compiler settles while running know nothing of ticks:
+/// its branches were set aside for that layer, never reached the
+/// partitions, and what they assign was left to nobody - the
+/// tick-based `Sine` and `Pulse` count their ticks in exactly such an
+/// `if`. Where every branch assigns the same names, one each, the `if`
+/// says no more than one equation per name, `x = if c then a else b`,
+/// and that is what the partitions can lift. Whatever cannot be merged
+/// is handed back as it was.
+fn merge_the_ifs_decided_on_a_tick(model: &mut Model, undecided: &mut Vec<ConditionalEquations>) {
+    if std::env::var_os("OXIDELICA_NO_MERGE_CLOCKED_IF").is_some() {
+        return;
+    }
+    let mut kept = Vec::new();
+    for conditional in undecided.drain(..) {
+        match merged_on_a_tick(&conditional) {
+            Some(equations) => model.equations.extend(equations),
+            None => kept.push(conditional),
+        }
+    }
+    *undecided = kept;
 }
 
 /// Each branch of an undecided `if` checked as it was written, against
