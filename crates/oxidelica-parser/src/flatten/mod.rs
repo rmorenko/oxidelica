@@ -399,31 +399,12 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // reads and moves, now that every `when` it can stand in is here.
     impure::lower_draws(&mut model)?;
     crate::check::verify(&model)?;
-    // Each branch is still checked as it was written, against the
-    // model it belongs to: a mistake inside a branch the run may take
-    // is a mistake whether or not the run takes it.
-    if !acc.conditional.is_empty() {
-        let mut with_branches = model.clone();
-        for conditional in &acc.conditional {
-            for branch in &conditional.branches {
-                with_branches.equations.extend(branch.iter().cloned());
-            }
-        }
-        crate::check::verify(&with_branches)?;
-    }
-    // A stream of components carrying enthalpy says nothing about
-    // which enthalpy is which where the flow through it is zero. The
-    // language says what the missing equation is, and it is put in
-    // here, once the model as written has been checked as written.
-    let chained = semilinear_chains(&mut model.equations);
-    for (index, equation) in model.equations.iter_mut().enumerate() {
-        if chained.contains(&index) {
-            continue;
-        }
-        if let Some(rewritten) = semilinear_at_zero(equation) {
-            *equation = rewritten;
-        }
-    }
+    // A mistake inside a branch the run may take is a mistake whether
+    // or not the run takes it.
+    check_the_model_with_its_branches(&model, &acc.conditional)?;
+    // What the language supplies where a stream's flow is zero, put in
+    // once the model as written has been checked as written.
+    supply_the_stream_equations_at_zero_flow(&mut model.equations);
     // The branches themselves travel to the compiler, which settles
     // which one applies and compiles that mode as its own model.
     model.conditional = acc.conditional;
@@ -2555,6 +2536,49 @@ fn say_what_the_graph_answered(
                     | WhenAction::Choice(_) => {}
                 }
             }
+        }
+    }
+}
+
+/// Each branch of an undecided `if` checked as it was written, against
+/// the model it belongs to.
+///
+/// A mistake inside a branch the run may take is a mistake whether or
+/// not the run takes it, and the branches travel to the compiler apart
+/// from the equations, so the check of the flat model does not see
+/// them. The model the branches are added to is a copy: what they are
+/// checked in is not what the compiler goes on with.
+fn check_the_model_with_its_branches(
+    model: &Model,
+    undecided: &[ConditionalEquations],
+) -> Result<(), String> {
+    if undecided.is_empty() {
+        return Ok(());
+    }
+    let mut with_branches = model.clone();
+    for conditional in undecided {
+        for branch in &conditional.branches {
+            with_branches.equations.extend(branch.iter().cloned());
+        }
+    }
+    crate::check::verify(&with_branches)
+}
+
+/// The equation the language supplies where a stream's flow is zero.
+///
+/// A stream of components carrying enthalpy says nothing about which
+/// enthalpy is which where the flow through it is zero, and the
+/// language says what the missing equation is. An equation already
+/// taken into a chain is left alone, for the reason written at
+/// [`semilinear_chains`], which is what returns their indices.
+fn supply_the_stream_equations_at_zero_flow(equations: &mut [EquationItem]) {
+    let chained = semilinear_chains(equations);
+    for (index, equation) in equations.iter_mut().enumerate() {
+        if chained.contains(&index) {
+            continue;
+        }
+        if let Some(rewritten) = semilinear_at_zero(equation) {
+            *equation = rewritten;
         }
     }
 }
