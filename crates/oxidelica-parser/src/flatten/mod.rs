@@ -2738,6 +2738,112 @@ fn take_the_counted_branches_off_again(model: &mut Model, undecided: &[Condition
     }
 }
 
+/// One expression with every member slice in it written out.
+///
+/// A name standing for a slice - `rs.resistor.LossPower`, read off
+/// every element of an array of components - becomes the array of
+/// names it always meant. An operator under a reduction is written out
+/// element by element too, so the reduction above it has an array to
+/// fold rather than a product it cannot open, and `sum`, `max` and
+/// `min` over such an array are folded into arithmetic here because
+/// nothing may hold an array once flattening is over.
+///
+/// `under_reduction` says whether what is being read stands inside one
+/// of those three operators, which is the only place a written-out
+/// slice can stand at all.
+fn slices_written_out(
+    expr: &Expr,
+    known: &HashMap<&str, &Vec<i64>>,
+    under_reduction: bool,
+) -> Expr {
+    if let Expr::Ref(name) = expr {
+        // A name that is already an element - `rs.resistor[1].R` -
+        // was written out by whoever knew the shape, and saying so
+        // again would subscript it twice.
+        if !name.contains('[') && under_reduction {
+            // The name may be the array itself - `sum(gap.i_ss)`
+            // - or a member read off one - `sum(rs.resistor.P)`.
+            let spread = match known.get(name.as_str()) {
+                Some(shape) => Some(((*shape).clone(), name.clone(), None)),
+                None => member_of(name, known)
+                    .map(|(array, member)| (known[array.as_str()].clone(), array, Some(member))),
+            };
+            if let Some((shape, array, member)) = spread {
+                let items: Vec<Expr> = index_tuples(&shape)
+                    .into_iter()
+                    .map(|at| {
+                        let element = element_name(&array, &at);
+                        Expr::Ref(match &member {
+                            Some(member) => format!("{element}.{member}"),
+                            None => element,
+                        })
+                    })
+                    .collect();
+                if !items.is_empty() {
+                    return Expr::Array(items);
+                }
+            }
+        }
+    }
+    // An operator under a reduction is applied element by
+    // element, so what stands under it is as much a member slice
+    // as a name standing alone: `sum(vs .* is)` is the machine's
+    // stator power over its phases. Both sides are written out
+    // and paired, which is what lets the reduction above find an
+    // array to fold rather than a product it cannot open.
+    if under_reduction {
+        if let Expr::Elementwise(op, l, r) | Expr::Bin(op, l, r) = expr {
+            if let (Expr::Array(left), Expr::Array(right)) = (
+                slices_written_out(l, known, true),
+                slices_written_out(r, known, true),
+            ) {
+                if left.len() == right.len() {
+                    return Expr::Array(
+                        left.into_iter()
+                            .zip(right)
+                            .map(|(a, b)| {
+                                Expr::Bin(*op, std::sync::Arc::new(a), std::sync::Arc::new(b))
+                            })
+                            .collect(),
+                    );
+                }
+            }
+        }
+    }
+    let recur = |e: &Expr| slices_written_out(e, known, false);
+    // The operators that take an array and come to one number.
+    // Nothing else may hold an array by the time flattening is
+    // over, so only what a written-out slice can stand inside is
+    // followed at all.
+    if let Expr::Call(name, args) = expr {
+        if let ("sum" | "max" | "min", [inside]) = (name.as_str(), args.as_slice()) {
+            if let Expr::Array(items) = slices_written_out(inside, known, true) {
+                let mut over = items.into_iter();
+                if let Some(first) = over.next() {
+                    return over.fold(first, |so_far, item| match name.as_str() {
+                        "sum" => Expr::Bin(
+                            BinOp::Add,
+                            std::sync::Arc::new(so_far),
+                            std::sync::Arc::new(item),
+                        ),
+                        other => Expr::Call(other.to_string(), vec![so_far, item]),
+                    });
+                }
+            }
+        }
+    }
+    match expr {
+        Expr::Call(name, args) => Expr::Call(name.clone(), args.iter().map(recur).collect()),
+        Expr::Neg(inner) => Expr::Neg(std::sync::Arc::new(recur(inner))),
+        Expr::Bin(op, l, r) => Expr::Bin(
+            *op,
+            std::sync::Arc::new(recur(l)),
+            std::sync::Arc::new(recur(r)),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// Write out every `a.b.c` still standing that names a member of an
 /// array of components.
 ///
@@ -2755,94 +2861,6 @@ fn settle_member_slices(model: &mut Model, shapes: &[(String, Vec<i64>)]) {
         .collect();
     if known.is_empty() {
         return;
-    }
-    fn answer(expr: &Expr, known: &HashMap<&str, &Vec<i64>>, under_reduction: bool) -> Expr {
-        if let Expr::Ref(name) = expr {
-            // A name that is already an element - `rs.resistor[1].R` -
-            // was written out by whoever knew the shape, and saying so
-            // again would subscript it twice.
-            if !name.contains('[') && under_reduction {
-                // The name may be the array itself - `sum(gap.i_ss)`
-                // - or a member read off one - `sum(rs.resistor.P)`.
-                let spread = match known.get(name.as_str()) {
-                    Some(shape) => Some(((*shape).clone(), name.clone(), None)),
-                    None => member_of(name, known).map(|(array, member)| {
-                        (known[array.as_str()].clone(), array, Some(member))
-                    }),
-                };
-                if let Some((shape, array, member)) = spread {
-                    let items: Vec<Expr> = index_tuples(&shape)
-                        .into_iter()
-                        .map(|at| {
-                            let element = element_name(&array, &at);
-                            Expr::Ref(match &member {
-                                Some(member) => format!("{element}.{member}"),
-                                None => element,
-                            })
-                        })
-                        .collect();
-                    if !items.is_empty() {
-                        return Expr::Array(items);
-                    }
-                }
-            }
-        }
-        // An operator under a reduction is applied element by
-        // element, so what stands under it is as much a member slice
-        // as a name standing alone: `sum(vs .* is)` is the machine's
-        // stator power over its phases. Both sides are written out
-        // and paired, which is what lets the reduction above find an
-        // array to fold rather than a product it cannot open.
-        if under_reduction {
-            if let Expr::Elementwise(op, l, r) | Expr::Bin(op, l, r) = expr {
-                if let (Expr::Array(left), Expr::Array(right)) =
-                    (answer(l, known, true), answer(r, known, true))
-                {
-                    if left.len() == right.len() {
-                        return Expr::Array(
-                            left.into_iter()
-                                .zip(right)
-                                .map(|(a, b)| {
-                                    Expr::Bin(*op, std::sync::Arc::new(a), std::sync::Arc::new(b))
-                                })
-                                .collect(),
-                        );
-                    }
-                }
-            }
-        }
-        let recur = |e: &Expr| answer(e, known, false);
-        // The operators that take an array and come to one number.
-        // Nothing else may hold an array by the time flattening is
-        // over, so only what a written-out slice can stand inside is
-        // followed at all.
-        if let Expr::Call(name, args) = expr {
-            if let ("sum" | "max" | "min", [inside]) = (name.as_str(), args.as_slice()) {
-                if let Expr::Array(items) = answer(inside, known, true) {
-                    let mut over = items.into_iter();
-                    if let Some(first) = over.next() {
-                        return over.fold(first, |so_far, item| match name.as_str() {
-                            "sum" => Expr::Bin(
-                                BinOp::Add,
-                                std::sync::Arc::new(so_far),
-                                std::sync::Arc::new(item),
-                            ),
-                            other => Expr::Call(other.to_string(), vec![so_far, item]),
-                        });
-                    }
-                }
-            }
-        }
-        match expr {
-            Expr::Call(name, args) => Expr::Call(name.clone(), args.iter().map(recur).collect()),
-            Expr::Neg(inner) => Expr::Neg(std::sync::Arc::new(recur(inner))),
-            Expr::Bin(op, l, r) => Expr::Bin(
-                *op,
-                std::sync::Arc::new(recur(l)),
-                std::sync::Arc::new(recur(r)),
-            ),
-            other => other.clone(),
-        }
     }
     // An equation between two whole arrays that nothing knew the
     // shape of when it was written - a connection between two
@@ -2907,8 +2925,8 @@ fn settle_member_slices(model: &mut Model, shapes: &[(String, Vec<i64>)]) {
             equation.rhs = rhs;
             continue;
         }
-        equation.lhs = answer(&equation.lhs, &known, false);
-        equation.rhs = answer(&equation.rhs, &known, false);
+        equation.lhs = slices_written_out(&equation.lhs, &known, false);
+        equation.rhs = slices_written_out(&equation.rhs, &known, false);
     }
 }
 
