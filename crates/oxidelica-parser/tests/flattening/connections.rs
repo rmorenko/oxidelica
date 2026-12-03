@@ -27,13 +27,21 @@ fn flatten_error_paths() {
         .unwrap_err()
         .to_string()
         .contains("recursive"));
-    // Connectors whose members do not line up.
-    assert!(parse_model(
-        "connector A Real v; flow Real i; end A;             connector B Real v; flow Real q; end B;             model U A p; end U; model W B p; end W;             model M U u; W w; equation connect(u.p, w.p); end M;"
-    )
-    .unwrap_err()
-    .to_string()
-    .contains("different members"));
+    // Connectors whose members do not line up. Held to the whole
+    // message rather than to a phrase of it: what a reader of this
+    // refusal needs is which set, which two classes and that the
+    // disagreement is about members, and a substring notices none of
+    // those moving. A refactor of the joining that renamed a class in
+    // the message, or lost the member list, would pass a test asking
+    // only for `different members`.
+    assert_eq!(
+        parse_model(
+            "connector A Real v; flow Real i; end A;             connector B Real v; flow Real q; end B;             model U A p; end U; model W B p; end W;             model M U u; W w; equation connect(u.p, w.p); end M;"
+        )
+        .unwrap_err()
+        .to_string(),
+        r#"line 0: connection set [("u.p", false), ("w.p", false)] joins `A` to `B`, which have different members"#
+    );
     // Two names for the same shape connect happily: a signal
     // output and a signal input are exactly that case.
     parse_model(
@@ -342,10 +350,15 @@ fn stream_error_paths() {
          equation port.h = 1; y = inStream(port.nope); end M;"
     ))
     .contains("no member"));
-    // A stream connector must carry exactly one flow variable.
-    assert!(err("connector Port Real p; stream Real h; end Port; \
-         model M Port port; equation port.h = 1; end M;")
-    .contains("exactly one flow variable"));
+    // A stream connector must carry exactly one flow variable. Whole
+    // message again, and here the count at the end is the half worth
+    // holding: `found 0` says the connector carries none, and the
+    // same refusal with a different number means a different fault.
+    assert_eq!(
+        err("connector Port Real p; stream Real h; end Port; \
+         model M Port port; equation port.h = 1; end M;"),
+        "line 0: connector `Port` carries stream variables, so it needs exactly one flow variable, found 0"
+    );
     // `inStream` of something that is not a stream variable.
     assert!(err(
         "connector Port Real p; flow Real m; stream Real h; end Port; \
