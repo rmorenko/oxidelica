@@ -72,6 +72,70 @@ fn parse_dumps_model_structure() {
 }
 
 #[test]
+fn an_evaluate_offer_declined_is_said_in_full() {
+    // The note a declined `Evaluate` offer prints is the only thing a
+    // person sees of that decision, and it went untested: a panic put
+    // in the branch that writes it was reached by none of the suite's
+    // tests. Held to its whole text rather than to a phrase, because
+    // each of its three halves answers a different question - which
+    // parameter made the offer, which expression stopped the settling,
+    // and what became of the parameter instead.
+    let bound = TempFile::new(
+        "evaluate-declined.mo",
+        "model M parameter Real q; \
+         parameter Real p = q annotation(Evaluate = true); \
+         Real y; equation y = p; end M;",
+    );
+    let text = stderr(&bin().args(["parse", bound.path()]).output().unwrap());
+    assert_eq!(
+        text.lines().find(|line| line.starts_with("note:")),
+        Some(
+            "note: `p` asks to be evaluated before the run, and its value is not one the \
+             compiler can work out: it is bound to `Ref(\"q\")`; it is carried into the run \
+             instead"
+        ),
+        "{text}"
+    );
+    // And the refusal that follows is the run's verdict on a model with
+    // a hole in it, not the flattener's on the annotation: 18.3 calls
+    // `Evaluate` a proposal, so declining it is no broken law.
+    assert!(text.contains("error: parameter q has no value"), "{text}");
+    assert!(!text.contains("error: `p` asks"), "{text}");
+
+    // A parameter bound to nothing at all takes the other half of the
+    // sentence, and that half is the one that says the binding is
+    // absent rather than unreadable.
+    let unbound = TempFile::new(
+        "evaluate-unbound.mo",
+        "model M parameter Real p annotation(Evaluate = true); \
+         Real y; equation y = p; end M;",
+    );
+    let text = stderr(&bin().args(["parse", unbound.path()]).output().unwrap());
+    assert_eq!(
+        text.lines().find(|line| line.starts_with("note:")),
+        Some(
+            "note: `p` asks to be evaluated before the run, and its value is not one the \
+             compiler can work out: it is bound to nothing; it is carried into the run instead"
+        ),
+        "{text}"
+    );
+
+    // The same pipe on an offer the compiler accepts, so that the two
+    // assertions above are known to be about a declined offer and not
+    // about any `Evaluate` annotation whatever.
+    let settled = TempFile::new(
+        "evaluate-settled.mo",
+        "model M parameter Real q = 2; \
+         parameter Real p = q annotation(Evaluate = true); \
+         Real y; equation y = p; end M;",
+    );
+    let out = bin().args(["parse", settled.path()]).output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(!stderr(&out).contains("note:"), "{}", stderr(&out));
+    assert!(stdout(&out).contains("p = 2"), "{}", stdout(&out));
+}
+
+#[test]
 fn why_says_where_a_value_comes_from() {
     let model = TempFile::new(
         "why.mo",
