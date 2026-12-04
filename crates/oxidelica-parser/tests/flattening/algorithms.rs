@@ -1224,6 +1224,70 @@ fn the_reserved_words_are_reserved() {
 }
 
 #[test]
+fn a_wrapper_binds_its_arguments_and_says_what_will_not_bind() {
+    // What a call hands an external name is worked out from the
+    // wrapper's inputs, and the four ways that can fail each have a
+    // refusal of their own. None of the four was reached by any test:
+    // they sit behind the wall that refuses an external name this
+    // compiler does not implement, so a wrapper has to name one it
+    // does - `ModelicaStrings_compare`, the very example the binding's
+    // own documentation is written about.
+    //
+    // Held to whole texts. A refusal here has to say which function and
+    // which argument, and three of the four read almost alike: a
+    // substring would let the binding confuse "no input of that name"
+    // with "that one twice" and never be caught.
+    let wrapper = "function compare \
+         input String string1; input String string2; \
+         input Boolean caseSensitive = true; output Integer result; \
+         external \"C\" result = \
+         ModelicaStrings_compare(string1, string2, caseSensitive); \
+         end compare; ";
+    let refused = |call: &str| {
+        parse_model(&format!(
+            "{wrapper} model M Integer r; equation r = {call}; end M;"
+        ))
+        .expect_err("should be refused")
+        .to_string()
+    };
+
+    // A named argument that names no input of the wrapper.
+    assert_eq!(
+        refused("compare(\"a\", \"b\", nope = false)"),
+        "line 0: function `compare` has no input named `nope`"
+    );
+    // The same input given twice.
+    assert_eq!(
+        refused("compare(string1 = \"a\", string1 = \"b\")"),
+        "line 0: argument `string1` of function `compare` is given twice"
+    );
+    // More positional arguments than the wrapper has inputs. The count
+    // is the half worth holding: the same refusal with another number
+    // is a refusal about another wrapper.
+    assert_eq!(
+        refused("compare(\"a\", \"b\", true, \"d\", caseSensitive = false)"),
+        "line 0: function `compare` takes 3 input(s) and was handed more"
+    );
+    // An input left out that has no default to fall back on, while
+    // `caseSensitive`, which has one, is not complained about.
+    assert_eq!(
+        refused("compare(string2 = \"b\")"),
+        "line 0: argument `string1` of function `compare` is not given and has no default"
+    );
+
+    // And the same pipe on a call that gives every input in order,
+    // which the binding leaves alone: without this the four above
+    // could all be one wall refusing every call to a wrapper.
+    assert!(
+        parse_model(&format!(
+            "{wrapper} model M Integer r; equation r = compare(\"a\", \"b\"); end M;"
+        ))
+        .is_ok(),
+        "a call in order binds without complaint"
+    );
+}
+
+#[test]
 fn a_carried_profile_is_checked_before_the_run() {
     // Everything about `spatialDistribution` except the two inflows is
     // settled before a run starts, so a profile that does not describe
