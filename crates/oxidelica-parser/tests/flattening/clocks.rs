@@ -964,6 +964,76 @@ fn a_when_may_give_a_whole_array_at_once() {
 }
 
 #[test]
+fn a_when_given_the_wrong_number_of_values_says_both_counts() {
+    // The test above takes an array assignment at an event apart
+    // element by element, and that taking apart has to refuse where
+    // the two sides do not line up: an event that assigned three
+    // values to two places would otherwise drop one without a word,
+    // and a value dropped at an event is a wrong answer rather than a
+    // missing one. Neither of the two refusals that say so - the one
+    // among the equations and the one in an algorithm - was reached by
+    // any test.
+    let refused = |source: &str| {
+        parse_model(&format!(
+            "model M Real x(start = 0); Real a[2]; equation der(x) = 1; {source} end M;"
+        ))
+        .unwrap_err()
+        .to_string()
+    };
+
+    // The run of spaces between `holds` and the count is not this
+    // test's invention. The message's own literal carries forty-two of
+    // them (`flatten/equations.rs:828`), where a line wrapped in an
+    // editor was joined back up with its indentation left inside the
+    // string; `rustfmt` cannot see into a string, so it survived. Held
+    // as it is rather than quietly mended - what a person reads is not
+    // this test's to change - so this assertion is what goes red when
+    // it is mended, with the count beside it saying what to.
+    let gap = " ".repeat(42);
+    assert_eq!(
+        refused("when time > 0.5 then a = {1, 2, 3}; end when;"),
+        format!("line 0: `a` is given 3 value(s) at an event and holds{gap}2")
+    );
+    // Both counts are read off the model rather than spelled into the
+    // message: a square target says four, not two.
+    assert_eq!(
+        parse_model(
+            "model M Real x(start = 0); Real a[2, 2]; equation der(x) = 1; \
+             when time > 0.5 then a = {{1, 2}, {3, 4}, {5, 6}}; end when; end M;"
+        )
+        .unwrap_err()
+        .to_string(),
+        format!("line 0: `a` is given 6 value(s) at an event and holds{gap}4")
+    );
+
+    // The same fault inside an algorithm has a refusal of its own, and
+    // it counts elements rather than values the other way round, so
+    // both orders are worth holding.
+    assert_eq!(
+        refused("algorithm when time > 0.5 then a := {1, 2, 3}; end when;"),
+        "line 0: `a` is given 3 value(s) for 2 element(s) in a `when`"
+    );
+    assert_eq!(
+        parse_model(
+            "model M Real x(start = 0); Real a[3]; equation der(x) = 1; \
+             algorithm when time > 0.5 then a := {1, 2}; end when; end M;"
+        )
+        .unwrap_err()
+        .to_string(),
+        "line 0: `a` is given 2 value(s) for 3 element(s) in a `when`"
+    );
+
+    // And the lengths that do line up are not refused, so the four
+    // above are known to be about the counts and not about assigning
+    // an array at an event at all.
+    assert!(parse_model(
+        "model M Real x(start = 0); Real a[2]; equation der(x) = 1; \
+         when time > 0.5 then a = {1, 2}; end when; end M;"
+    )
+    .is_ok());
+}
+
+#[test]
 fn a_sample_may_leave_its_clock_to_inference() {
     // 16.3's `sample(u)` reads a continuous signal at the tick of
     // whatever clock the equation lands on, and it is what every
