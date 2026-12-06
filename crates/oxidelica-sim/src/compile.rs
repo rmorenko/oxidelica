@@ -964,12 +964,18 @@ thread_local! {
 /// Refuse, on this thread alone, a derivative of what only a `when`
 /// assigns, as before the zero was supplied. Undone by dropping the
 /// guard; the environment would reach every test compiling beside it.
+///
+/// Public because the integration tests live outside the crate and see
+/// nothing else, and hidden from the documentation because that is the
+/// only reason it is public.
+#[doc(hidden)]
 pub fn refuse_when_still_here() -> WhenStillGuard {
     NO_WHEN_STILL_HERE.with(|c| c.set(true));
     WhenStillGuard(())
 }
 
 /// Puts the supplied zero back.
+#[doc(hidden)]
 pub struct WhenStillGuard(());
 
 impl Drop for WhenStillGuard {
@@ -998,12 +1004,17 @@ thread_local! {
 
 /// Lower the constraint ceiling for this thread, for a test that means
 /// to see the guard fire. Undone by dropping the returned guard.
+///
+/// Public and hidden for the same reason as the guard above: the tests
+/// that call it are outside the crate.
+#[doc(hidden)]
 pub fn lower_the_ceiling_here(nodes: usize) -> CeilingGuard {
     CEILING_HERE.with(|c| c.set(Some(nodes)));
     CeilingGuard(())
 }
 
 /// Puts the constraint ceiling back where it was.
+#[doc(hidden)]
 pub struct CeilingGuard(());
 
 impl Drop for CeilingGuard {
