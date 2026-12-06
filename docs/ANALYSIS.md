@@ -13,38 +13,51 @@ Russian version of this file: [ANALYSIS.ru.md](ANALYSIS.ru.md).
 
 ## How this compiler is put together
 
-Four crates, about 52 500 lines, no dependencies outside the standard
-library:
+Four crates, 89 482 lines under `src/`. The compiler proper - parser,
+sim and the command line - carries one dependency outside the standard
+library, `flate2`, for the compressed matrix files a table reads. The
+editor carries Bevy, with its default feature set pruned, and that
+pruning has a security reason written beside it in the manifest.
+
+Every number below is what `wc -l` printed on 2026-12-06, tests inside
+the files included. They were wrong here for long enough to be worth
+saying how to retake them rather than trusting the page: `find crates
+-name '*.rs'` under a crate's `src/`, and `wc -l` on a file. The
+figures that stood here before were stale in both directions at once -
+one file was given four times its size and another a quarter of it -
+which is worse than uniformly old, because a reader cannot correct for
+it.
 
 ```text
-oxidelica-parser (~20 000 lines)
+oxidelica-parser (53 347 lines)
   lexer.rs                — tokens
   parser/                 — recursive descent: classes, declarations,
                             equations, expressions, statements
-  ast.rs                  — one tree for everything: Expr (24 variants),
+  ast.rs                  — one tree for everything: Expr (25 variants),
                             Component, EquationItem, ClassDef
   flatten/                — ONE pass that does all of it:
-    instantiate.rs (3648) — instantiation, extends, modifiers,
+    arrays.rs      (4073) — arrays expanded into scalars
+    mod.rs         (4017) — orchestration, settle_sizes, MAX_DEPTH=32
+    instantiate.rs (1788) — instantiation, extends, modifiers,
                             redeclare, inner/outer, conditional parts
-    clocks.rs      (2514) — clocked partitions and state machines
-    algorithms.rs  (2492) — algorithm sections executed symbolically,
+    clocks.rs      (1563) — clocked partitions and state machines
+    connections.rs (1385) — connect: potentials, flows, streams
+    names.rs       (1093) — name resolution, const_eval
+    algorithms.rs   (534) — algorithm sections executed symbolically,
                             functions inlined
-    arrays.rs      (1865) — arrays expanded into scalars
-    names.rs       (1618) — name resolution, const_eval
-    connections.rs        — connect: potentials, flows, streams
-    mod.rs         (1397) — orchestration, settle_sizes, MAX_DEPTH=32
-  check.rs         (1550) — verification of the flat model
+  check.rs         (1317) — verification of the flat model
 
-oxidelica-sim (~6 500 lines)
-  compile.rs       (2355) — matching equations to unknowns by augmenting
+oxidelica-sim (30 072 lines)
+  compile.rs      (12145) — matching equations to unknowns by augmenting
                             paths, Pantelides with dummy derivatives,
                             tearing, a plan laid out in stages
-  code.rs           (740) — bytecode for expressions
-  walk.rs           (534) — an interpreter for function bodies that
+  walk.rs          (2374) — an interpreter for function bodies that
                             would not inline
+  code.rs          (1459) — bytecode for expressions
   events.rs, solvers/ (dopri45, bdf, rk4), linear.rs, symbolic.rs
 
-oxidelica-cli, oxidelica-ide — the command line and the editor
+oxidelica-cli (1689), oxidelica-ide (4374) — the command line and the
+editor
 ```
 
 The decisions that shaped it, and what each one costs:

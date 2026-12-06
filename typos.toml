@@ -41,3 +41,8 @@ ba = "ba"
 # `nd.txt` is the name of a probe output in the analysis notes (the
 # Newton-direction row of the census), not a misspelling of `and`.
 nd = "nd"
+# `flate2` is the name of the compiler's one outside dependency, so
+# `flate` is a name wherever the notes say which dependency it is. In a
+# manifest the checker reads it as a key and lets it be; in prose it
+# does not.
+flate = "flate"
