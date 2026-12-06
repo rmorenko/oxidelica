@@ -56,11 +56,6 @@ pub(crate) fn param_exponent_enabled() -> bool {
     std::env::var_os("OXIDELICA_NO_PARAM_EXPONENT").is_none()
 }
 
-/// Bodies walked on this thread so far.
-pub fn walks_so_far() -> u64 {
-    walk::walks_so_far()
-}
-
 pub use compile::{
     compile, compile_with_state_swap, lower_the_ceiling_here, refuse_when_still_here, CeilingGuard,
     WhenStillGuard,
