@@ -1,5 +1,15 @@
 //! Small dense and banded linear algebra, and the Lagrange
 //! interpolation the multistep method is written with.
+//!
+//! Written here rather than taken from a crate, and the reason is
+//! recorded because this is the largest hand-rolled piece in the tree
+//! that is not obviously one. The compiler's three crates carry a
+//! single outside dependency between them, which is a deliberate line
+//! and not an accident; and what the solvers actually ask for is a
+//! banded factorisation and the coefficients of a non-uniform BDF
+//! formula, neither of which a general linear-algebra crate hands over
+//! directly. So the choice is four hundred bounded lines against a
+//! dependency plus the glue to get those two things out of it.
 
 /// Derivatives of the Lagrange basis polynomials at the first node.
 ///
