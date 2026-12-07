@@ -3,6 +3,7 @@
 //! stages a run can walk.
 
 use crate::*;
+use worked_once::WorkedOnce;
 
 /// Replace every `der(x)` with the right-hand side of that state, and
 /// every `der(y)` of a name that is not a state with the derivative
@@ -1477,7 +1478,7 @@ fn order_by_solve_cost(
     eq_vars: &mut [Vec<usize>],
     algebraic_eqs: &[(Expr, Expr)],
     unknowns: &[String],
-    shapes: &mut HashMap<(usize, String), SolveShape>,
+    worked: &mut WorkedOnce,
     params: &HashMap<String, f64>,
 ) {
     for (eq, vars) in eq_vars.iter_mut().enumerate() {
@@ -1488,7 +1489,8 @@ fn order_by_solve_cost(
         let names: Vec<String> = vars.iter().map(|&v| unknowns[v].clone()).collect();
         let mut ranked: Vec<(u8, usize)> = Vec::with_capacity(vars.len());
         for (&v, name) in vars.iter().zip(&names) {
-            let shape = shapes
+            let shape = worked
+                .solve_shapes
                 .entry((eq, name.clone()))
                 .or_insert_with(|| carried_shape(eq, lhs, rhs, name, params));
             let others: Vec<String> = names.iter().filter(|n| *n != name).cloned().collect();
@@ -1891,6 +1893,177 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The answers one walk of a reduction works out once and reads many
+/// times, each keyed by the index of the equation it was read off.
+///
+/// They are held together rather than as three locals because they
+/// share one rule, and the rule is about what goes wrong and not about
+/// what is saved: when the equation at an index changes, an answer
+/// still keyed by that index is not a missing answer but another
+/// equation's rearrangement wearing this one's key, and the walk goes
+/// on to build a system out of it. An equation at an index can change
+/// in two ways - one put in another's place, and a tail taken back -
+/// and those are the two methods here that forget.
+///
+/// Before this the rule was threaded through eight calls over five
+/// tables in two places eleven hundred lines apart, and every one of
+/// the eight could be deleted without a test saying so.
+///
+/// What is grouped here is the rule and not the reading. The tables are
+/// read through their own names, because two of them are read at the
+/// same moment - the names of an equation are borrowed out of one while
+/// the other is asked what the equation solves each of them for - and
+/// methods standing in front of both make that borrow a conflict where
+/// it is none. Only forgetting goes through this module, which is what
+/// the rule is about.
+mod worked_once {
+    use super::{CarriedSolve, EqRead, SolveShape, CARRIED_SHAPES, CARRIED_SOLVED};
+    use std::collections::HashMap;
+
+    #[derive(Default)]
+    pub(super) struct WorkedOnce {
+        /// What each equation solves for, by equation and name.
+        pub(super) solved_for: HashMap<(usize, String), CarriedSolve>,
+        /// The folded plain side and the named list of each equation.
+        pub(super) eq_reads: HashMap<usize, EqRead>,
+        /// The matching's rank, by equation and name.
+        pub(super) solve_shapes: HashMap<(usize, String), SolveShape>,
+    }
+
+    impl WorkedOnce {
+        /// One equation has been put in another's place, so every
+        /// answer keyed by that index answers for an equation that is
+        /// no longer there.
+        ///
+        /// The two tables a retreat carries across walks key the same
+        /// index and are forgotten here as well: a hidden constraint
+        /// stands where one of the original equations stood, and the
+        /// originals are exactly what those tables hold.
+        pub(super) fn forget(&mut self, index: usize) {
+            self.solved_for.retain(|(at, _), _| *at != index);
+            self.eq_reads.remove(&index);
+            self.solve_shapes.retain(|(at, _), _| *at != index);
+            CARRIED_SHAPES.with(|cell| {
+                let mut carried = cell.borrow_mut();
+                carried.1.retain(|(at, _), _| *at != index);
+                carried.2.push(index);
+            });
+            CARRIED_SOLVED.with(|cell| {
+                cell.borrow_mut().retain(|(at, _), _| *at != index);
+            });
+        }
+
+        /// The equations from `first` on have been taken back, so the
+        /// next attempt will hold other equations at those indices.
+        ///
+        /// The carried tables need nothing here, and the asymmetry is
+        /// worth stating where it is leaned on rather than only beside
+        /// the tables themselves: both are read only below the count
+        /// the walk began with, and everything a retreat takes back was
+        /// pushed after that count, so neither can hold an index this
+        /// reaches.
+        pub(super) fn forget_from(&mut self, first: usize) {
+            self.solved_for.retain(|(at, _), _| *at < first);
+            self.eq_reads.retain(|at, _| *at < first);
+            self.solve_shapes.retain(|(at, _), _| *at < first);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{WorkedOnce, CARRIED_SHAPES, CARRIED_SOLVED};
+        use oxidelica_parser::Expr;
+
+        /// Each table given an answer at each of three indices, and the
+        /// two carried ones given theirs as a walk that began with three
+        /// equations would leave them.
+        fn filled() -> WorkedOnce {
+            let mut worked = WorkedOnce::default();
+            for at in 0..3 {
+                worked.solved_for.insert(
+                    (at, "x".to_string()),
+                    Some(std::sync::Arc::new(Expr::Number(1.0))),
+                );
+                worked
+                    .eq_reads
+                    .insert(at, (None, vec![format!("name{at}")]));
+                worked
+                    .solve_shapes
+                    .insert((at, "x".to_string()), super::SolveShape::Alone);
+            }
+            CARRIED_SHAPES.with(|cell| {
+                let mut carried = cell.borrow_mut();
+                carried.0 = 3;
+                carried.1.clear();
+                carried.2.clear();
+                for at in 0..3 {
+                    carried
+                        .1
+                        .insert((at, "x".to_string()), super::SolveShape::Alone);
+                }
+            });
+            CARRIED_SOLVED.with(|cell| {
+                let mut solved = cell.borrow_mut();
+                solved.clear();
+                for at in 0..3 {
+                    solved.insert((at, "x".to_string()), None);
+                }
+            });
+            worked
+        }
+
+        /// Which indices each of the five tables still answers for.
+        fn held(worked: &WorkedOnce) -> [Vec<usize>; 5] {
+            let sorted = |mut found: Vec<usize>| {
+                found.sort_unstable();
+                found
+            };
+            [
+                sorted(worked.solved_for.keys().map(|(at, _)| *at).collect()),
+                sorted(worked.eq_reads.keys().copied().collect()),
+                sorted(worked.solve_shapes.keys().map(|(at, _)| *at).collect()),
+                sorted(CARRIED_SHAPES.with(|cell| {
+                    cell.borrow()
+                        .1
+                        .keys()
+                        .map(|(at, _)| *at)
+                        .collect::<Vec<_>>()
+                })),
+                sorted(
+                    CARRIED_SOLVED
+                        .with(|cell| cell.borrow().keys().map(|(at, _)| *at).collect::<Vec<_>>()),
+                ),
+            ]
+        }
+
+        #[test]
+        fn a_replaced_equation_is_forgotten_by_every_table_that_keyed_it() {
+            let mut worked = filled();
+            worked.forget(1);
+            assert_eq!(
+                held(&worked),
+                [vec![0, 2], vec![0, 2], vec![0, 2], vec![0, 2], vec![0, 2]],
+                "the replaced index goes from all five and its neighbours stay"
+            );
+            assert!(
+                CARRIED_SHAPES.with(|cell| cell.borrow().2.contains(&1)),
+                "and the walks a retreat starts again are told not to keep it"
+            );
+        }
+
+        #[test]
+        fn a_tail_taken_back_is_forgotten_from_the_first_index_of_it() {
+            let mut worked = filled();
+            worked.forget_from(1);
+            assert_eq!(
+                held(&worked),
+                [vec![0], vec![0], vec![0], vec![0, 1, 2], vec![0, 1, 2]],
+                "the tail goes from the walk's own three and the carried two keep all"
+            );
+        }
+    }
+}
+
 /// Whether a reduction refuses a member whose derivative the system
 /// already holds. On by default, and `OXIDELICA_IMPLIED_ROW=0` takes it
 /// back, so that both halves of a pair are measured with one binary.
@@ -2072,19 +2245,25 @@ fn reduce_index_once(
     // the list of equations is only ever appended to here, so the
     // pair at a given index is the pair that was there before.
     //
-    // That is the bracket the table needs, and it is what keeps the
+    // That is the bracket the tables need, and it is what keeps the
     // key small: inside one call the equation is held still by its
     // index, so what is left to name is the index and the variable.
     // Both halves are bounded - a name is asked for only where the
     // equation mentions it - so a remembered refusal costs no more
     // than a remembered answer.
-    let mut solved_for: HashMap<(usize, String), Option<std::sync::Arc<Expr>>> = HashMap::new();
+    //
     // What the candidate loop reads off an equation before it asks who
     // is an unknown - the folded other side of a plain name, and the
-    // names the equation mentions - depends on the equation alone, so
-    // it rides the same bracket and the same index as `solved_for`.
-    // Which of those names are unknowns moves, and is asked each time.
-    let mut eq_reads: HashMap<usize, EqRead> = HashMap::new();
+    // names the equation mentions - depends on the equation alone, and
+    // so does the dear half of the matching's rank, so all three ride
+    // that one bracket and that one index. Which of the names are
+    // unknowns of the block moves between reductions and is asked
+    // afresh each time.
+    //
+    // They are held together because they are forgotten together; the
+    // `worked_once` module above says why that is the whole of the
+    // reason.
+    let mut worked = WorkedOnce::default();
     // The names a candidate reads, kept by the candidate's own tree.
     // A candidate is an `Arc` handed out of `solved_for` or `eq_reads`,
     // so the same tree comes back reduction after reduction; the entry
@@ -2098,13 +2277,6 @@ fn reduce_index_once(
     // because what is valued moves between reductions.
     let mut denominator_reads: HashMap<usize, (std::sync::Arc<Expr>, Vec<String>)> = HashMap::new();
     let reads_kept = eq_reads_enabled();
-    // The same bracket serves the matching's rank, whose dear half -
-    // differentiating the equation and folding the slope - depends on
-    // the equation and the name and on nothing else. Which of the
-    // slope's names are unknowns of the block does move between
-    // reductions, so that half is asked afresh each time and only the
-    // shape is remembered.
-    let mut solve_shapes: HashMap<(usize, String), SolveShape> = HashMap::new();
     let mut last_failed: Option<usize> = None;
     let (matched_eq, eq_vars, n_alg) = loop {
         let var_index: HashMap<&str, usize> = unknowns
@@ -2134,13 +2306,7 @@ fn reduce_index_once(
         // and makes the run divide by another unknown of the block.
         let mut eq_vars = eq_vars;
         if match_order_enabled() {
-            order_by_solve_cost(
-                &mut eq_vars,
-                &algebraic_eqs,
-                &unknowns,
-                &mut solve_shapes,
-                params,
-            );
+            order_by_solve_cost(&mut eq_vars, &algebraic_eqs, &unknowns, &mut worked, params);
         }
         let eq_vars = eq_vars;
 
@@ -2176,17 +2342,7 @@ fn reduce_index_once(
                         );
                     }
                     algebraic_eqs[replaced] = (lhs, Expr::Number(0.0));
-                    solved_for.retain(|(index, _), _| *index != replaced);
-                    eq_reads.remove(&replaced);
-                    solve_shapes.retain(|(index, _), _| *index != replaced);
-                    CARRIED_SHAPES.with(|cell| {
-                        let mut carried = cell.borrow_mut();
-                        carried.1.retain(|(index, _), _| *index != replaced);
-                        carried.2.push(replaced);
-                    });
-                    CARRIED_SOLVED.with(|cell| {
-                        cell.borrow_mut().retain(|(index, _), _| *index != replaced);
-                    });
+                    worked.forget(replaced);
                     continue;
                 }
             }
@@ -2338,7 +2494,7 @@ fn reduce_index_once(
                         // the plain side is folded only for an unknown.
                         let fresh;
                         let (plain, named): &EqRead = if reads_kept {
-                            eq_reads.entry(index).or_insert_with(read_afresh)
+                            worked.eq_reads.entry(index).or_insert_with(read_afresh)
                         } else {
                             let plain = match (l, r) {
                                 (Expr::Ref(name), other) | (other, Expr::Ref(name)) => {
@@ -2371,7 +2527,8 @@ fn reduce_index_once(
                             if !unknowns.iter().any(|u| u == name) {
                                 continue;
                             }
-                            let answer = solved_for
+                            let answer = worked
+                                .solved_for
                                 .entry((index, name.to_string()))
                                 .or_insert_with(|| {
                                     // Solved out of a connection equation, an
@@ -3264,12 +3421,7 @@ fn reduce_index_once(
                         // failed on.
                         unknowns.truncate(saved_unknowns);
                         algebraic_eqs.truncate(saved_eqs);
-                        // The tables are keyed by an equation's index, and
-                        // an index past the truncation will hold another
-                        // equation on the next attempt.
-                        solved_for.retain(|(index, _), _| *index < saved_eqs);
-                        eq_reads.retain(|index, _| *index < saved_eqs);
-                        solve_shapes.retain(|(index, _), _| *index < saved_eqs);
+                        worked.forget_from(saved_eqs);
                         minted_defs = saved_minted.clone();
                         attempt_supplied.clear();
                         let _ = take_minted_derivatives();
