@@ -12154,3 +12154,53 @@ mod init_derivative_tests {
         assert_eq!(worked(asked), 1);
     }
 }
+
+#[cfg(test)]
+mod guard_tests {
+    use super::{
+        lower_the_ceiling_here, lowered_ceiling, refuse_when_still_here, NO_WHEN_STILL_HERE,
+    };
+
+    /// A guard exists so that what it changed is changed back, and
+    /// nothing asked whether it was: the `Drop` of either guard here
+    /// could be deleted whole and the suite would stay green. What
+    /// leaks when an undo is missing is a thread-local that the other
+    /// tests of this binary read, so the price is paid by whichever
+    /// test compiles next rather than by the one that opened the
+    /// guard - which is the shape of fault the ceiling guard was
+    /// written to stop, and the reason it exists at all.
+    ///
+    /// The state is read here rather than through a model that the
+    /// lowered ceiling refuses. A refusal says the ceiling came down;
+    /// it does not say the real one came back, and that is the half
+    /// that was untested.
+    #[test]
+    fn a_dropped_ceiling_guard_gives_the_real_ceiling_back() {
+        assert_eq!(lowered_ceiling(), None, "nothing is lowered to begin with");
+        {
+            let _guard = lower_the_ceiling_here(3);
+            assert_eq!(lowered_ceiling(), Some(3), "the guard lowers the ceiling");
+        }
+        assert_eq!(
+            lowered_ceiling(),
+            None,
+            "dropping it gives the real one back"
+        );
+    }
+
+    /// The same for the refusal of a derivative of what only a `when`
+    /// assigns. The flag is read directly and not through
+    /// `when_still_open`, which also reads an environment switch: what
+    /// is under test is this guard's own undo, not the switch beside
+    /// it.
+    #[test]
+    fn a_dropped_when_still_guard_supplies_the_zero_again() {
+        let refusing = || NO_WHEN_STILL_HERE.with(std::cell::Cell::get);
+        assert!(!refusing(), "the old refusal is not in force to begin with");
+        {
+            let _guard = refuse_when_still_here();
+            assert!(refusing(), "the guard gives the old refusal back");
+        }
+        assert!(!refusing(), "dropping it supplies the zero again");
+    }
+}
