@@ -12,3 +12,8 @@ dist/
 # The standard library, checked out here by CI and by hand for the
 # floor check. Not part of the tree.
 .msl/
+
+# Where `cargo mutants` writes its verdicts. Left in place it turns the
+# prose check of the preflight red, which reads as a fault of whatever
+# was being measured.
+/mutants.out/
