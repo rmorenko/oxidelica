@@ -968,6 +968,61 @@ fn a_constraint_that_grows_past_the_ceiling_names_its_model() {
 }
 
 #[test]
+fn the_constraint_ceiling_refuses_past_itself_and_not_at_it() {
+    // The test above lowers the ceiling to one, where a constraint of
+    // any size is past it: turning the comparison from "past the
+    // ceiling" into "at the ceiling or past it" leaves it green, and
+    // a ceiling that refuses the size it says it carries is off by
+    // one in the direction that costs models. So the two sides of the
+    // boundary are held here, and the size is read out of the refusal
+    // rather than written down, because what `simplify` leaves is not
+    // a number this test should own.
+    let model = parse_model(
+        "model N Real x(start = 1); Real v(start = 0); Real y; Real f; \
+         equation der(x) = v; der(v) = f; y = x*x + 1; y = 2; end N;",
+    )
+    .unwrap();
+    let said = {
+        let _guard = lower_the_ceiling_here(1);
+        compile(&model).unwrap_err().0
+    };
+    let grew_to: usize = said
+        .split("grew to ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("the refusal says how big it grew: {said}"));
+    assert!(
+        said.contains("at reduction 1"),
+        "the lowest ceiling stops the first reduction: {said}"
+    );
+    assert!(
+        grew_to > 1,
+        "the constraint is bigger than the lowest ceiling"
+    );
+    {
+        // At exactly the size the ceiling says it carries, the first
+        // reduction is carried and the walk goes on. This model has a
+        // ladder, so it stops at a later reduction and a bigger size -
+        // which is the point: the stop is no longer the first one.
+        let _guard = lower_the_ceiling_here(grew_to);
+        let later = compile(&model).unwrap_err().0;
+        assert!(
+            !later.contains("at reduction 1"),
+            "a constraint of exactly the size the ceiling carries is carried: {later}"
+        );
+    }
+    {
+        let _guard = lower_the_ceiling_here(grew_to - 1);
+        let past_it = compile(&model).unwrap_err().0;
+        assert!(
+            past_it.contains(&format!("grew to {grew_to} terms at reduction 1")),
+            "one node below it, the same constraint stops the first reduction: {past_it}"
+        );
+    }
+}
+
+#[test]
 fn an_unconnected_input_of_a_connector_stands_at_its_start() {
     // A connector carrying an `input` that no `connect` names is
     // supplied from outside the model, exactly as an unconnected
