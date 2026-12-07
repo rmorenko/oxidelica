@@ -2288,3 +2288,55 @@ fn a_refusal_for_depth_names_the_root_and_not_only_the_leaf() {
     assert!(why.contains("nested deeper"), "{why}");
     assert!(why.contains(", under if time >= 39"), "{why}");
 }
+
+/// What an array-valued builtin has to know before the run, and says
+/// so rather than guessing.
+///
+/// Neither of these two refusals was reached by any test. The second
+/// is the only test of its construction at all: the three matrix
+/// readers of the standard library are named nowhere in this tree but
+/// in the one match that answers them.
+#[test]
+fn an_array_builtin_says_what_it_cannot_settle_before_the_run() {
+    let refused = |source: &str| parse_model(source).unwrap_err().to_string();
+
+    // `scalar` is the one-element reader, and an array with more than
+    // one element in it is a mistake in the model rather than a
+    // number to pick from: the shape it found is quoted, because which
+    // dimension is long is what the writer got wrong.
+    assert!(
+        refused("model M Real y; equation y = scalar({1, 2}); end M;")
+            .contains("every dimension is one long, and this is of shape [2]"),
+        "scalar of two elements"
+    );
+    // And one element is read without complaint, so the refusal above
+    // is about the shape and not about `scalar` at all.
+    assert!(parse_model("model M Real y; equation y = scalar({1}); end M;").is_ok());
+
+    // A matrix read out of a file settles its own size before the run,
+    // so the file and the matrix inside it have to be known by then.
+    // Handed anything else - here a number where the name belongs -
+    // the reader says which of the two it wanted rather than reading
+    // a file nobody named.
+    assert!(
+        refused(
+            "model M parameter Integer n = \
+             Modelica.Utilities.Streams.readMatrixSize(\"f.mat\", 1)[1]; \
+             Real y; equation y = n; end M;"
+        )
+        .contains("needs to know the file and the matrix by name before the run"),
+        "a number where the matrix name belongs"
+    );
+    // Named properly, the same call gets as far as the file and
+    // refuses about the file - which is what says the refusal above is
+    // about the names and not about reading.
+    assert!(
+        refused(
+            "model M parameter Integer n = \
+             Modelica.Utilities.Streams.readMatrixSize(\"f.mat\", \"a\")[1]; \
+             Real y; equation y = n; end M;"
+        )
+        .contains("`f.mat` cannot be read"),
+        "the names settled, the file not there"
+    );
+}
