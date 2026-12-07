@@ -1023,7 +1023,36 @@ fn a_when_given_the_wrong_number_of_values_says_both_counts() {
         "line 0: `a` is given 2 value(s) for 3 element(s) in a `when`"
     );
 
-    // And the lengths that do line up are not refused, so the four
+    // There are two more roads to the same fault, each with a refusal
+    // of its own and neither reached by any test. An array whose value
+    // an `if` inside the event chooses is taken apart branch by
+    // branch, so each branch is counted separately - and this one
+    // spells the sentence of the first assertion above correctly,
+    // which is how the run of spaces up there is known to be a defect
+    // rather than a house style.
+    assert_eq!(
+        refused(
+            "when time > 0.5 then if x > 0.7 then a = {1, 2, 3}; \
+             else a = {4, 5}; end if; end when;"
+        ),
+        "line 0: `a` is given 3 value(s) by an `if` at an event and holds 2"
+    );
+    // And an output of a function landing on a name at an event is
+    // counted in names against values rather than values against
+    // elements, which is a third wording for one mistake.
+    assert_eq!(
+        parse_model(
+            "model M function two output Real y[2]; output Real z; \
+             algorithm y := {1, 2}; z := 3; end two; \
+             Real x(start = 0); Real a[3]; Real b; equation der(x) = 1; \
+             when time > 0.5 then (a, b) = two(); end when; end M;"
+        )
+        .unwrap_err()
+        .to_string(),
+        "line 0: `a` is 3 name(s) and what it is given at the event is 2 value(s)"
+    );
+
+    // And the lengths that do line up are not refused, so the six
     // above are known to be about the counts and not about assigning
     // an array at an event at all.
     assert!(parse_model(

@@ -1323,6 +1323,24 @@ fn a_carried_profile_is_checked_before_the_run() {
         refused("(a, b) = spatialDistribution(0, 0, x, true, {0.0, x}, {0.0, 0.0});")
             .contains("must be known before the run")
     );
+    // The two remaining checks of the same call were reached by
+    // nothing. A profile given as one number rather than a list is a
+    // different mistake from a profile whose numbers are wrong, and
+    // the shape is read before the numbers are.
+    assert!(
+        refused("(a, b) = spatialDistribution(0, 0, x, true, 1.0, {0.0, 0.0});")
+            .contains("needs an array for initialPoints"),
+        "a scalar where the profile belongs"
+    );
+    // And an output left out of the tuple - which the language allows
+    // of a function call and this one cannot do anything with, since
+    // it has a boundary value to put there - is named by which of the
+    // two it was.
+    assert!(
+        refused("(, b) = spatialDistribution(0, 0, x, true, {0.0, 1.0}, {0.0, 0.0});")
+            .contains("the first output of spatialDistribution must be a variable"),
+        "an omitted output"
+    );
 }
 
 /// `initial algorithm` runs once and settles where the model starts.
