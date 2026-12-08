@@ -13,20 +13,20 @@ Russian version of this file: [ANALYSIS.ru.md](ANALYSIS.ru.md).
 
 ## How this compiler is put together
 
-Four crates, 89 482 lines under `src/`. The compiler proper - parser,
+Four crates, 89 700 lines under `src/`. The compiler proper - parser,
 sim and the command line - carries one dependency outside the standard
 library, `flate2`, for the compressed matrix files a table reads. The
 editor carries Bevy, with its default feature set pruned, and that
 pruning has a security reason written beside it in the manifest.
 
-Every number below is what `wc -l` printed on 2026-12-06, tests inside
-the files included. They were wrong here for long enough to be worth
-saying how to retake them rather than trusting the page: `find crates
--name '*.rs'` under a crate's `src/`, and `wc -l` on a file. The
-figures that stood here before were stale in both directions at once -
-one file was given four times its size and another a quarter of it -
-which is worse than uniformly old, because a reader cannot correct for
-it.
+Every number below is what `scripts/doc_sizes.py` printed on
+2026-12-08, tests inside the files included: `wc -l` over the `.rs`
+files under a crate's `src/`. They were wrong here for long enough to
+be worth taking from the tree rather than by hand - stale in both
+directions at once, one file given four times its size and another a
+quarter of it, which is worse than uniformly old because a reader
+cannot correct for it. `scripts/doc_sizes.py --check` says whether this
+page still agrees with the tree, and names every digit that does not.
 
 ```text
 oxidelica-parser (53 347 lines)
@@ -47,8 +47,8 @@ oxidelica-parser (53 347 lines)
                             functions inlined
   check.rs         (1317) — verification of the flat model
 
-oxidelica-sim (30 072 lines)
-  compile.rs      (12145) — matching equations to unknowns by augmenting
+oxidelica-sim (30 290 lines)
+  compile.rs      (12358) — matching equations to unknowns by augmenting
                             paths, Pantelides with dummy derivatives,
                             tearing, a plan laid out in stages
   walk.rs          (2374) — an interpreter for function bodies that
