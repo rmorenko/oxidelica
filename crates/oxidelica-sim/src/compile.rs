@@ -2188,6 +2188,88 @@ fn row_follows_from_aliases(row: &Expr, system: &[(Expr, Expr)]) -> bool {
     find(&mut parent, &a) == find(&mut parent, &b)
 }
 
+/// Whether a name the reduction has just minted is one the model
+/// already carries, and so not this walk's to define.
+///
+/// A reduction mints the name of a derivative afresh each time, and
+/// three places in the walk hand one over: the definitions gathered
+/// before any supply, the name each supply is for, and the definitions
+/// that differentiating a supply gathers in its turn. All three ask the
+/// same question of the same three tables, because a name already
+/// answered for needs no second answer - `der(x)` is an unknown in its
+/// own right wherever the model wrote `der(x)` itself, and defining it
+/// again would state one equation too many and leave the system
+/// unbalanced.
+///
+/// The question was written out three times, and the instrument said
+/// what that cost. Of the eleven mutants standing over the three
+/// copies, the four over the middle one were caught and the seven over
+/// the other two survived: the rule was tested where it happened to be
+/// reached and nowhere else, and either of the other two copies could
+/// have been deleted without a test saying so. `cargo mutants --file
+/// crates/oxidelica-sim/src/compile.rs --examine-re reduce_index_once`
+/// is the pipe that printed it.
+fn already_the_model_s_own(
+    minted: &str,
+    minted_defs: &HashMap<String, Expr>,
+    unknowns: &[String],
+    states: &[String],
+) -> bool {
+    minted_defs.contains_key(minted)
+        || unknowns.iter().any(|u| u == minted)
+        || states.iter().any(|s| s == minted)
+}
+
+#[cfg(test)]
+mod already_the_model_s_own_tests {
+    use super::already_the_model_s_own;
+    use oxidelica_parser::Expr;
+    use std::collections::HashMap;
+
+    /// Each table holds a name of its own, so that a reading which
+    /// answers for the wrong name has somewhere to go wrong: a table
+    /// asked about `der(x)` while holding `der(y)` answers the same
+    /// either way unless it is holding something.
+    fn others() -> (HashMap<String, Expr>, Vec<String>, Vec<String>) {
+        let mut defs = HashMap::new();
+        defs.insert("der(a)".to_string(), Expr::Number(1.0));
+        (
+            defs,
+            vec!["der(b)".to_string()],
+            vec!["c".to_string(), "der(c)".to_string()],
+        )
+    }
+
+    /// Whichever of the three tables carries the name, the walk is told
+    /// to leave it alone - and the other two are holding other names
+    /// while it answers, which is what makes the answer about this name
+    /// rather than about the tables being empty.
+    #[test]
+    fn a_name_the_model_already_carries_is_not_defined_a_second_time() {
+        let (mut defs, unknowns, states) = others();
+        defs.insert("der(x)".to_string(), Expr::Number(0.0));
+        assert!(already_the_model_s_own("der(x)", &defs, &unknowns, &states));
+
+        let (defs, mut unknowns, states) = others();
+        unknowns.push("der(x)".to_string());
+        assert!(already_the_model_s_own("der(x)", &defs, &unknowns, &states));
+
+        let (defs, unknowns, mut states) = others();
+        states.push("der(x)".to_string());
+        assert!(already_the_model_s_own("der(x)", &defs, &unknowns, &states));
+    }
+
+    /// A name none of the three carries is the walk's own to define,
+    /// though all three are carrying names when they are asked.
+    #[test]
+    fn a_name_no_table_carries_is_the_walk_s_to_define() {
+        let (defs, unknowns, states) = others();
+        assert!(!already_the_model_s_own(
+            "der(x)", &defs, &unknowns, &states
+        ));
+    }
+}
+
 #[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
@@ -3079,16 +3161,7 @@ fn reduce_index_once(
                     // so a name already carrying its equation is skipped rather
                     // than given a second one, which would unbalance the model.
                     for (minted, value) in take_minted_derivatives() {
-                        if minted_defs.contains_key(&minted) {
-                            continue;
-                        }
-                        // A name the model already carries is not this walk's to
-                        // define: `der(x)` is an unknown in its own right wherever
-                        // the model wrote `der(x)` itself, and defining it a second
-                        // time would state one equation too many.
-                        if unknowns.iter().any(|u| u == &minted)
-                            || states.iter().any(|s| s == &minted)
-                        {
+                        if already_the_model_s_own(&minted, &minted_defs, &unknowns, &states) {
                             continue;
                         }
                         let value = simplify(&value);
@@ -3135,10 +3208,7 @@ fn reduce_index_once(
                         let mut supplied: Vec<usize> = Vec::new();
                         while let Some(name) = needed.pop() {
                             let minted = derivative_name(&name);
-                            if minted_defs.contains_key(&minted)
-                                || unknowns.iter().any(|u| u == &minted)
-                                || states.iter().any(|s| s == &minted)
-                            {
+                            if already_the_model_s_own(&minted, &minted_defs, &unknowns, &states) {
                                 continue;
                             }
                             let index = unknowns.iter().position(|u| u == &name);
@@ -3220,9 +3290,7 @@ fn reduce_index_once(
                                 }
                             };
                             for (also, value) in take_minted_derivatives() {
-                                if minted_defs.contains_key(&also)
-                                    || unknowns.iter().any(|u| u == &also)
-                                    || states.iter().any(|s| s == &also)
+                                if already_the_model_s_own(&also, &minted_defs, &unknowns, &states)
                                 {
                                     continue;
                                 }
