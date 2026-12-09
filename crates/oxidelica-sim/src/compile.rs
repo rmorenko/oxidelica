@@ -3821,14 +3821,8 @@ fn reduce_index_once(
                     // `EddyCurrentLosses`, `GenerationOfFMUs`). Only the exact
                     // row is taken as already there: a different right-hand
                     // side is a relation the system does not yet hold.
-                    let already_held = dummy_once() && unknowns.iter().any(|u| u == &dummy) && {
-                        let named = Expr::Ref(dummy.clone());
-                        let wanted = simplify(&victim_rhs);
-                        algebraic_eqs.iter().any(|(l, r)| {
-                            (l == &named && simplify(r) == wanted)
-                                || (r == &named && simplify(l) == wanted)
-                        })
-                    };
+                    let already_held = dummy_once()
+                        && system_holds_the_dummy(&dummy, &victim_rhs, &unknowns, &algebraic_eqs);
                     if !already_held && !matches!(&victim_rhs, Expr::Ref(name) if name == &dummy) {
                         unknowns.push(dummy.clone());
                         // The former state equation `der(v) = rhs` now determines
@@ -4124,6 +4118,104 @@ mod carried_shape_tests {
         assert!(solves_to(past_again, "z"), "nothing past the count is kept");
         begin(0);
         super::CARRIED_SOLVED.with(|cell| cell.borrow_mut().clear());
+    }
+}
+
+/// Whether the system already holds both the dummy and the very
+/// equation a demotion would give it.
+///
+/// A state whose derivative the model wrote out and solved leaves that
+/// derivative an unknown and its own row in the system - `f = d*der(s)`
+/// leaves `der(s)` and `der(s) = f/d` - and the state equation a
+/// demotion pushes is that row again. Pushed a second time it makes two
+/// unknowns of one name and two copies of one row, a dependent pair the
+/// matching cannot cover, and since a name is looked up by its first
+/// place the copy left out is the one the ledger reads.
+///
+/// Both halves have to hold, and the name alone is not enough: only the
+/// exact row counts, because a row naming the dummy with a different
+/// right-hand side is a relation the system does not yet hold. The row
+/// is taken in either orientation, since nothing says which side of an
+/// equation the model wrote the name on.
+fn system_holds_the_dummy(
+    dummy: &str,
+    victim_rhs: &Expr,
+    unknowns: &[String],
+    algebraic_eqs: &[(Expr, Expr)],
+) -> bool {
+    unknowns.iter().any(|u| u == dummy) && {
+        let named = Expr::Ref(dummy.to_string());
+        let wanted = simplify(victim_rhs);
+        algebraic_eqs.iter().any(|(l, r)| {
+            (l == &named && simplify(r) == wanted) || (r == &named && simplify(l) == wanted)
+        })
+    }
+}
+
+#[cfg(test)]
+mod system_holds_the_dummy_tests {
+    use super::system_holds_the_dummy;
+    use oxidelica_parser::Expr;
+
+    fn named(name: &str) -> Expr {
+        Expr::Ref(name.to_string())
+    }
+
+    /// The row counts whichever side of it the name was written on, and
+    /// the right-hand side has to be the one a demotion would give.
+    #[test]
+    fn the_exact_row_counts_on_either_side_and_another_right_hand_side_does_not() {
+        let unknowns = vec!["other".to_string(), "der(s)".to_string()];
+        let rhs = Expr::Number(2.0);
+
+        let forwards = vec![(named("der(s)"), Expr::Number(2.0))];
+        assert!(system_holds_the_dummy("der(s)", &rhs, &unknowns, &forwards));
+
+        let backwards = vec![(Expr::Number(2.0), named("der(s)"))];
+        assert!(system_holds_the_dummy(
+            "der(s)", &rhs, &unknowns, &backwards
+        ));
+
+        let another = vec![(named("der(s)"), Expr::Number(3.0))];
+        assert!(
+            !system_holds_the_dummy("der(s)", &rhs, &unknowns, &another),
+            "a row with another right-hand side is not this row"
+        );
+
+        let someone_else = vec![(named("other"), Expr::Number(2.0))];
+        assert!(
+            !system_holds_the_dummy("der(s)", &rhs, &unknowns, &someone_else),
+            "a row naming somebody else is not this row either"
+        );
+
+        // The same two readings from the other end: a row that carries
+        // the right-hand side a demotion would give, and determines
+        // somebody else with it. Each side has to match the name and
+        // the expression together, or a shared expression would answer
+        // for a name nobody wrote down.
+        let shared_rhs = vec![(Expr::Number(2.0), named("other"))];
+        assert!(
+            !system_holds_the_dummy("der(s)", &rhs, &unknowns, &shared_rhs),
+            "another name determined by the same expression is not this row"
+        );
+    }
+
+    /// The name has to be an unknown as well. A row may stand in the
+    /// system with nothing holding the name it determines, and then a
+    /// demotion still has an unknown to push - so the row alone is not
+    /// the answer.
+    #[test]
+    fn a_row_held_for_a_name_that_is_no_unknown_is_not_enough() {
+        let rhs = Expr::Number(2.0);
+        let holds_the_row = vec![(named("der(s)"), Expr::Number(2.0))];
+        assert!(
+            !system_holds_the_dummy("der(s)", &rhs, &["other".to_string()], &holds_the_row),
+            "the row is there, the unknown is not"
+        );
+        assert!(
+            system_holds_the_dummy("der(s)", &rhs, &["der(s)".to_string()], &holds_the_row),
+            "with the unknown as well, the same row answers"
+        );
     }
 }
 
