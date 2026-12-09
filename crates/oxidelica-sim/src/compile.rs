@@ -2579,6 +2579,203 @@ mod fold_the_candidates_tests {
     }
 }
 
+/// What the written starts and the candidates between them work out to
+/// at the start, for reading a divisor by.
+///
+/// A start nobody wrote is no value: the zero a variable carries for
+/// want of a declaration says nothing about the model, and reading a
+/// divisor by it would condemn a definition the model never asked
+/// about. So the starts are taken without the ones that were never
+/// written, and a candidate earns a value only once every name it reads
+/// already has one - to a fixpoint, because a candidate's inputs may be
+/// other candidates. A value that is not finite is not a value either.
+fn valued_at_the_start(
+    candidates: &[(String, std::sync::Arc<Expr>, usize)],
+    reads: &[Vec<String>],
+    start_env: &HashMap<String, f64>,
+    unwritten: &std::collections::HashSet<String>,
+    at_time: f64,
+) -> HashMap<String, f64> {
+    let mut valued: HashMap<String, f64> = start_env
+        .iter()
+        .filter(|(name, _)| !unwritten.contains(*name))
+        .map(|(name, value)| (name.clone(), *value))
+        .collect();
+    loop {
+        let mut grew = false;
+        for ((name, expr, _), refs) in candidates.iter().zip(reads) {
+            if valued.contains_key(name) {
+                continue;
+            }
+            if !refs.iter().all(|r| valued.contains_key(r)) {
+                continue;
+            }
+            let value = eval(
+                expr,
+                &EvalCtx {
+                    vars: &valued,
+                    time: at_time,
+                    programs: None,
+                    depth: 0,
+                },
+            );
+            if let Ok(value) = value {
+                if value.is_finite() {
+                    valued.insert(name.clone(), value);
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    valued
+}
+
+/// Whether a candidate definition may be kept, read by its divisor at
+/// the start.
+///
+/// `r3.R_rel.T[2,3]` taken out of a rotation's product divides by an
+/// entry that is zero for the joint's own axis, and the start a
+/// reduction builds on that definition reads NaN. So a definition whose
+/// divisor reads zero is no definition at the start and goes.
+///
+/// Two kept cases are the whole care of this reading, and neither is
+/// the interesting one. A candidate that divides by nothing is kept
+/// because the question was never asked of it. A divisor whose names
+/// the starts cannot work out is kept because an unread divisor is not
+/// a zero - condemning it would be the same mistake as reading a start
+/// nobody wrote.
+///
+/// The denominator's own tree is read once and remembered, on the same
+/// terms as a candidate's names: the key is the tree's address, and the
+/// tree is kept beside the names so the address stays its own.
+fn divisor_is_no_zero_at_the_start(
+    expr: &std::sync::Arc<Expr>,
+    valued: &HashMap<String, f64>,
+    denominator_reads: &mut HashMap<usize, (std::sync::Arc<Expr>, Vec<String>)>,
+    at_time: f64,
+) -> bool {
+    let Expr::Bin(oxidelica_parser::BinOp::Div, _, den) = expr.as_ref() else {
+        return true;
+    };
+    let key = std::sync::Arc::as_ptr(den) as usize;
+    let refs = &denominator_reads
+        .entry(key)
+        .or_insert_with(|| {
+            let mut all = Vec::new();
+            den.collect_refs(&mut all);
+            (
+                std::sync::Arc::clone(den),
+                all.into_iter().map(str::to_string).collect(),
+            )
+        })
+        .1;
+    if !refs.iter().all(|r| valued.contains_key(r.as_str())) {
+        return true;
+    }
+    let at = eval(
+        den,
+        &EvalCtx {
+            vars: valued,
+            time: at_time,
+            programs: None,
+            depth: 0,
+        },
+    );
+    !matches!(at, Ok(value) if value.abs() < 1e-12)
+}
+
+#[cfg(test)]
+mod start_divisor_tests {
+    use super::{divisor_is_no_zero_at_the_start, valued_at_the_start};
+    use oxidelica_parser::{BinOp, Expr};
+    use std::collections::{HashMap, HashSet};
+    use std::sync::Arc;
+
+    fn bin(op: BinOp, l: &str, r: &str) -> Arc<Expr> {
+        Arc::new(Expr::Bin(
+            op,
+            Arc::new(Expr::Ref(l.to_string())),
+            Arc::new(Expr::Ref(r.to_string())),
+        ))
+    }
+
+    fn reads(all: &[&[&str]]) -> Vec<Vec<String>> {
+        all.iter()
+            .map(|names| names.iter().map(|n| (*n).to_string()).collect())
+            .collect()
+    }
+
+    /// A start that was written is a value, one that was not is not -
+    /// and a candidate reading only values earns one of its own, which
+    /// the candidate after it may then read.
+    #[test]
+    fn the_written_starts_and_what_the_candidates_make_of_them_are_values() {
+        let candidates = vec![
+            ("sum".to_string(), bin(BinOp::Add, "a", "b"), 0),
+            ("twice".to_string(), bin(BinOp::Add, "sum", "sum"), 1),
+            ("waits".to_string(), bin(BinOp::Add, "a", "never"), 2),
+        ];
+        let start_env = HashMap::from([
+            ("a".to_string(), 2.0),
+            ("b".to_string(), 3.0),
+            ("never".to_string(), 7.0),
+        ]);
+        let valued = valued_at_the_start(
+            &candidates,
+            &reads(&[&["a", "b"], &["sum"], &["a", "never"]]),
+            &start_env,
+            &HashSet::from(["never".to_string()]),
+            0.0,
+        );
+        assert_eq!(valued.get("a"), Some(&2.0), "a written start is a value");
+        assert_eq!(valued.get("never"), None, "a start nobody wrote is not");
+        assert_eq!(valued.get("sum"), Some(&5.0), "read off two values");
+        assert_eq!(valued.get("twice"), Some(&10.0), "and through the first");
+        assert_eq!(
+            valued.get("waits"),
+            None,
+            "a candidate reading an unvalued name earns nothing"
+        );
+    }
+
+    /// A divisor the starts read as zero takes its definition with it.
+    /// The other three answers are all "keep", and each for its own
+    /// reason: no division at all, a divisor nothing values, a divisor
+    /// that reads something.
+    #[test]
+    fn only_a_divisor_the_starts_read_as_zero_loses_its_definition() {
+        let mut cache = HashMap::new();
+        let valued = HashMap::from([("zero".to_string(), 0.0), ("one".to_string(), 1.0)]);
+
+        let by_zero = bin(BinOp::Div, "one", "zero");
+        assert!(
+            !divisor_is_no_zero_at_the_start(&by_zero, &valued, &mut cache, 0.0),
+            "a definition dividing by a start-zero is no definition"
+        );
+
+        let by_one = bin(BinOp::Div, "one", "one");
+        assert!(
+            divisor_is_no_zero_at_the_start(&by_one, &valued, &mut cache, 0.0),
+            "a divisor that reads something is kept"
+        );
+
+        let by_unvalued = bin(BinOp::Div, "one", "unread");
+        assert!(
+            divisor_is_no_zero_at_the_start(&by_unvalued, &valued, &mut cache, 0.0),
+            "an unread divisor is not a zero"
+        );
+
+        let no_division = bin(BinOp::Add, "one", "zero");
+        assert!(
+            divisor_is_no_zero_at_the_start(&no_division, &valued, &mut cache, 0.0),
+            "a candidate that divides by nothing was never asked"
+        );
+    }
+}
+
 #[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
@@ -3026,74 +3223,24 @@ fn reduce_index_once(
                     if start_divisors_read() {
                         let unwritten: std::collections::HashSet<String> =
                             UNWRITTEN.with(|set| set.borrow().clone());
-                        let mut valued: HashMap<String, f64> = start_env
-                            .iter()
-                            .filter(|(name, _)| !unwritten.contains(*name))
-                            .map(|(name, value)| (name.clone(), *value))
-                            .collect();
-                        loop {
-                            let mut grew = false;
-                            for ((name, expr, _), refs) in candidates.iter().zip(&named_once) {
-                                if valued.contains_key(name) {
-                                    continue;
-                                }
-                                if !refs.iter().all(|r| valued.contains_key(r)) {
-                                    continue;
-                                }
-                                let value = eval(
-                                    expr,
-                                    &EvalCtx {
-                                        vars: &valued,
-                                        time: at_time,
-                                        programs: None,
-                                        depth: 0,
-                                    },
-                                );
-                                if let Ok(value) = value {
-                                    if value.is_finite() {
-                                        valued.insert(name.clone(), value);
-                                        grew = true;
-                                    }
-                                }
-                            }
-                            if !grew {
-                                break;
-                            }
-                        }
+                        let valued = valued_at_the_start(
+                            &candidates,
+                            &named_once,
+                            start_env,
+                            &unwritten,
+                            at_time,
+                        );
                         // The names read once go out with their candidate,
                         // so the two lists stay slot for slot.
                         let keep: Vec<bool> = candidates
                             .iter()
                             .map(|(_, expr, _)| {
-                                let Expr::Bin(oxidelica_parser::BinOp::Div, _, den) = expr.as_ref()
-                                else {
-                                    return true;
-                                };
-                                let key = std::sync::Arc::as_ptr(den) as usize;
-                                let refs = &denominator_reads
-                                    .entry(key)
-                                    .or_insert_with(|| {
-                                        let mut all = Vec::new();
-                                        den.collect_refs(&mut all);
-                                        (
-                                            std::sync::Arc::clone(den),
-                                            all.into_iter().map(str::to_string).collect(),
-                                        )
-                                    })
-                                    .1;
-                                if !refs.iter().all(|r| valued.contains_key(r.as_str())) {
-                                    return true;
-                                }
-                                let at = eval(
-                                    den,
-                                    &EvalCtx {
-                                        vars: &valued,
-                                        time: at_time,
-                                        programs: None,
-                                        depth: 0,
-                                    },
-                                );
-                                !matches!(at, Ok(value) if value.abs() < 1e-12)
+                                divisor_is_no_zero_at_the_start(
+                                    expr,
+                                    &valued,
+                                    &mut denominator_reads,
+                                    at_time,
+                                )
                             })
                             .collect();
                         let mut slot = 0;
