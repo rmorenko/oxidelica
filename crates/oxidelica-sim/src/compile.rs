@@ -2376,6 +2376,209 @@ mod grounded_candidates_tests {
     }
 }
 
+/// Fold every candidate the parameters answer for into the number they
+/// make of it, to a fixpoint, and clear the names a folded candidate
+/// used to read.
+///
+/// Only a grounded candidate is folded - one this reduction grounded or
+/// an earlier one did - for the reason written where grounding is
+/// asked. A fold that would give back zero while the candidate still
+/// reads an unknown no fold has valued is refused and the definition
+/// kept: that zero is not an answer, it is the candidate forgetting the
+/// only reference it made to a name nothing else grounds.
+///
+/// The fixpoint turns on `tried`, which holds how many inputs each
+/// candidate was last offered. The parameters do not move and the
+/// valued names only grow, so a candidate offered as many as before is
+/// being asked the same question, and its answer was not a number then
+/// either.
+///
+/// Seven of the mutants the instrument stands over this phase survived
+/// before it had a name of its own: both halves of the grounding test
+/// and the conjunction between them, the count of inputs, the zero that
+/// forgets and the conjunction that guards it. Each of the six readings
+/// decides whether a definition the rest of the reduction leans on
+/// stays or goes, and none of them had a test.
+fn fold_the_candidates(
+    candidates: &mut [(String, std::sync::Arc<Expr>, usize)],
+    reads: &mut [Vec<String>],
+    grounded: &std::collections::HashSet<String>,
+    ever: &std::collections::HashSet<String>,
+    params: &HashMap<String, f64>,
+    unknown_set: &std::collections::HashSet<&str>,
+) {
+    let mut known: HashMap<String, f64> = HashMap::new();
+    let mut tried: Vec<usize> = vec![usize::MAX; candidates.len()];
+    loop {
+        let mut grew = false;
+        for (slot, (name, expr, _)) in candidates.iter_mut().enumerate() {
+            if !grounded.contains(name) && !ever.contains(name) {
+                continue;
+            }
+            if matches!(**expr, Expr::Number(_)) {
+                continue;
+            }
+            let wanted: HashMap<&str, f64> = reads[slot]
+                .iter()
+                .filter_map(|r| {
+                    params
+                        .get(r)
+                        .or_else(|| known.get(r))
+                        .map(|v| (r.as_str(), *v))
+                })
+                .collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            if tried[slot] == wanted.len() {
+                continue;
+            }
+            tried[slot] = wanted.len();
+            let folded = simplify(&crate::symbolic::substitute_all(expr, &wanted));
+            if let Expr::Number(value) = folded {
+                // A zero that came from a factor the parameters hold at
+                // zero, multiplying an unknown no earlier fold has
+                // valued, is the same forgetting the grounding rule
+                // guards against, met by a name the fixpoint grounded
+                // through that very unknown. `SMEE_LoadDump` folded its
+                // phases' `V_m.im = (2/pi)*N.im*i` to 0 so, and the
+                // converter current's differentiated alias came out an
+                // identity row: a singular Jacobian at the first points.
+                let forgets = fold_keeps_unknowns()
+                    && zero_forgets_an_unknown(value, &reads[slot], unknown_set, &known);
+                if value.is_finite() && !forgets {
+                    known.insert(name.clone(), value);
+                    *expr = std::sync::Arc::new(folded);
+                    reads[slot].clear();
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod fold_the_candidates_tests {
+    use super::fold_the_candidates;
+    use oxidelica_parser::{BinOp, Expr};
+    use std::collections::{HashMap, HashSet};
+    use std::sync::Arc;
+
+    fn mul(l: &str, r: &str) -> Arc<Expr> {
+        Arc::new(Expr::Bin(
+            BinOp::Mul,
+            Arc::new(Expr::Ref(l.to_string())),
+            Arc::new(Expr::Ref(r.to_string())),
+        ))
+    }
+
+    fn reads(all: &[&[&str]]) -> Vec<Vec<String>> {
+        all.iter()
+            .map(|names| names.iter().map(|n| (*n).to_string()).collect())
+            .collect()
+    }
+
+    fn number(expr: &Arc<Expr>) -> Option<f64> {
+        match expr.as_ref() {
+            Expr::Number(value) => Some(*value),
+            _ => None,
+        }
+    }
+
+    /// What the parameters answer for becomes the number they make of
+    /// it, and the names it read go out with it - the lists stay slot
+    /// for slot, so a candidate that kept its names would be asked
+    /// about them again on the next round.
+    #[test]
+    fn a_grounded_candidate_the_parameters_answer_for_becomes_its_number() {
+        let mut candidates = vec![("a".to_string(), mul("p", "q"), 0)];
+        let mut named = reads(&[&["p", "q"]]);
+        let params = HashMap::from([("p".to_string(), 2.0), ("q".to_string(), 3.0)]);
+        fold_the_candidates(
+            &mut candidates,
+            &mut named,
+            &HashSet::from(["a".to_string()]),
+            &HashSet::new(),
+            &params,
+            &HashSet::new(),
+        );
+        assert_eq!(number(&candidates[0].1), Some(6.0));
+        assert!(named[0].is_empty(), "the names outlived their candidate");
+    }
+
+    /// Grounded here or grounded by an earlier reduction, either is
+    /// enough; neither is not. The three candidates are identical but
+    /// for which set holds their name, so the answer is about the
+    /// grounding and about nothing else.
+    #[test]
+    fn a_candidate_grounded_here_or_ever_is_folded_and_one_grounded_nowhere_is_not() {
+        let mut candidates = vec![
+            ("here".to_string(), mul("p", "p"), 0),
+            ("ever".to_string(), mul("p", "p"), 1),
+            ("neither".to_string(), mul("p", "p"), 2),
+        ];
+        let mut named = reads(&[&["p"], &["p"], &["p"]]);
+        fold_the_candidates(
+            &mut candidates,
+            &mut named,
+            &HashSet::from(["here".to_string()]),
+            &HashSet::from(["ever".to_string()]),
+            &HashMap::from([("p".to_string(), 3.0)]),
+            &HashSet::new(),
+        );
+        assert_eq!(number(&candidates[0].1), Some(9.0), "grounded here");
+        assert_eq!(number(&candidates[1].1), Some(9.0), "grounded ever");
+        assert_eq!(number(&candidates[2].1), None, "grounded nowhere");
+    }
+
+    /// A zero that would forget an unknown is refused, and the
+    /// candidate keeps its definition. The second half is what makes
+    /// the first a measurement: the same candidate, folding to the same
+    /// zero, with nothing to forget because the name it reads is no
+    /// unknown of the system - and then it does fold.
+    #[test]
+    fn a_zero_that_would_forget_an_unknown_is_not_taken_for_an_answer() {
+        let params = HashMap::from([("n".to_string(), 0.0)]);
+        let grounded = HashSet::from(["v".to_string()]);
+
+        let mut candidates = vec![("v".to_string(), mul("n", "i"), 0)];
+        let mut named = reads(&[&["n", "i"]]);
+        fold_the_candidates(
+            &mut candidates,
+            &mut named,
+            &grounded,
+            &HashSet::new(),
+            &params,
+            &HashSet::from(["i"]),
+        );
+        assert_eq!(
+            number(&candidates[0].1),
+            None,
+            "the zero forgot the unknown it was multiplying"
+        );
+        assert_eq!(named[0].len(), 2, "a kept definition keeps its names");
+
+        let mut candidates = vec![("v".to_string(), mul("n", "i"), 0)];
+        let mut named = reads(&[&["n", "i"]]);
+        fold_the_candidates(
+            &mut candidates,
+            &mut named,
+            &grounded,
+            &HashSet::new(),
+            &params,
+            &HashSet::new(),
+        );
+        assert_eq!(
+            number(&candidates[0].1),
+            Some(0.0),
+            "with nothing to forget the same fold is an answer"
+        );
+    }
+}
+
 #[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
@@ -2800,72 +3003,14 @@ fn reduce_index_once(
                             .collect();
                         let grounded = grounded_candidates(&names, &named_once, &unknown_set);
                         let ever = EVER_GROUNDED.with(|set| set.borrow().clone());
-                        let mut known: HashMap<String, f64> = HashMap::new();
-                        // How many inputs each candidate was last folded
-                        // with. The parameters do not move and `known` only
-                        // grows, so a candidate offered as many as before is
-                        // being asked the same question, and its answer was
-                        // not a number then either.
-                        let mut tried: Vec<usize> = vec![usize::MAX; candidates.len()];
-                        loop {
-                            let mut grew = false;
-                            for (slot, (name, expr, _)) in candidates.iter_mut().enumerate() {
-                                if !grounded.contains(name) && !ever.contains(name) {
-                                    continue;
-                                }
-                                if matches!(**expr, Expr::Number(_)) {
-                                    continue;
-                                }
-                                let wanted: HashMap<&str, f64> = named_once[slot]
-                                    .iter()
-                                    .filter_map(|r| {
-                                        params
-                                            .get(r)
-                                            .or_else(|| known.get(r))
-                                            .map(|v| (r.as_str(), *v))
-                                    })
-                                    .collect();
-                                if wanted.is_empty() {
-                                    continue;
-                                }
-                                if tried[slot] == wanted.len() {
-                                    continue;
-                                }
-                                tried[slot] = wanted.len();
-                                let folded =
-                                    simplify(&crate::symbolic::substitute_all(expr, &wanted));
-                                if let Expr::Number(value) = folded {
-                                    // A zero that came from a factor the
-                                    // parameters hold at zero, multiplying an
-                                    // unknown no earlier fold has valued, is
-                                    // the same forgetting the grounding rule
-                                    // above guards against, met by a name the
-                                    // fixpoint grounded through that very
-                                    // unknown. `SMEE_LoadDump` folded its
-                                    // phases' `V_m.im = (2/pi)*N.im*i` to 0
-                                    // so, and the converter current's
-                                    // differentiated alias came out an
-                                    // identity row: a singular Jacobian at
-                                    // the first points.
-                                    let forgets = fold_keeps_unknowns()
-                                        && zero_forgets_an_unknown(
-                                            value,
-                                            &named_once[slot],
-                                            &unknown_set,
-                                            &known,
-                                        );
-                                    if value.is_finite() && !forgets {
-                                        known.insert(name.clone(), value);
-                                        *expr = std::sync::Arc::new(folded);
-                                        named_once[slot].clear();
-                                        grew = true;
-                                    }
-                                }
-                            }
-                            if !grew {
-                                break;
-                            }
-                        }
+                        fold_the_candidates(
+                            &mut candidates,
+                            &mut named_once,
+                            &grounded,
+                            &ever,
+                            params,
+                            &unknown_set,
+                        );
                     }
 
                     // A definition that divides by something reading zero at
