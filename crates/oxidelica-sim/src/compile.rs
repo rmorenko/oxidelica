@@ -2270,6 +2270,112 @@ mod already_the_model_s_own_tests {
     }
 }
 
+/// Which of a reduction's candidate definitions the written candidates
+/// ground, given the names each one reads.
+///
+/// A candidate is grounded when every name it reads is one the fold may
+/// lean on: a name the system does not hold as an unknown - a
+/// parameter, a state, a constant - or another candidate already
+/// grounded. A candidate that reads its own name grounds nothing,
+/// whatever else it reads, because what it would lean on is the answer
+/// it is being asked for.
+///
+/// The rule is a fixpoint and not a pass, because the candidates come
+/// in the order their equations do and not in the order they ground
+/// each other: a rotation's product of folded entries is grounded only
+/// once the entries are, which may be a later turn of the same loop.
+///
+/// Why grounding is asked at all is written where it is used. What
+/// belongs here is that the three readings - the name itself, the
+/// unknown, the one already grounded - are each a way the fixpoint can
+/// be wrong, and until this was its own name the instrument stood over
+/// all three and none of them had a test: `cargo mutants --file
+/// crates/oxidelica-sim/src/compile.rs --examine-re reduce_index_once`.
+fn grounded_candidates(
+    names: &[&str],
+    reads: &[Vec<String>],
+    unknown_set: &std::collections::HashSet<&str>,
+) -> std::collections::HashSet<String> {
+    let mut grounded: std::collections::HashSet<String> = std::collections::HashSet::new();
+    loop {
+        let mut grew = false;
+        for (name, refs) in names.iter().zip(reads) {
+            if grounded.contains(*name) {
+                continue;
+            }
+            if refs
+                .iter()
+                .all(|r| r != name && (!unknown_set.contains(r.as_str()) || grounded.contains(r)))
+            {
+                grounded.insert((*name).to_string());
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    grounded
+}
+
+#[cfg(test)]
+mod grounded_candidates_tests {
+    use super::grounded_candidates;
+    use std::collections::HashSet;
+
+    fn unknowns(names: &[&'static str]) -> HashSet<&'static str> {
+        names.iter().copied().collect()
+    }
+
+    fn reads(all: &[&[&str]]) -> Vec<Vec<String>> {
+        all.iter()
+            .map(|refs| refs.iter().map(|r| (*r).to_string()).collect())
+            .collect()
+    }
+
+    /// A candidate reading nothing the system holds as an unknown is
+    /// grounded: a parameter is a number by the time the fold asks.
+    #[test]
+    fn a_candidate_reading_only_names_outside_the_system_is_grounded() {
+        let grounded = grounded_candidates(
+            &["a"],
+            &reads(&[&["p", "q"]]),
+            &unknowns(&["a", "b", "other"]),
+        );
+        assert_eq!(grounded, HashSet::from(["a".to_string()]));
+    }
+
+    /// A candidate reading an unknown that nothing grounds is not
+    /// grounded, and neither is one that reads its own name - even
+    /// where its own name is no unknown, which is the reading that
+    /// would otherwise let it ground itself out of nothing.
+    #[test]
+    fn a_candidate_reading_an_ungrounded_unknown_or_itself_is_not_grounded() {
+        let waits = grounded_candidates(&["a"], &reads(&[&["b"]]), &unknowns(&["a", "b"]));
+        assert!(waits.is_empty(), "grounded on an unknown: {waits:?}");
+
+        let itself = grounded_candidates(&["a"], &reads(&[&["a"]]), &unknowns(&["b"]));
+        assert!(itself.is_empty(), "grounded on itself: {itself:?}");
+    }
+
+    /// Grounding travels, and not only forwards: `a` reads `b`, which
+    /// is grounded on the turn after `a` was first passed over, so a
+    /// single walk of the candidates would leave `a` behind.
+    #[test]
+    fn a_candidate_is_grounded_through_one_grounded_after_it() {
+        let grounded = grounded_candidates(
+            &["a", "b"],
+            &reads(&[&["b"], &["p"]]),
+            &unknowns(&["a", "b"]),
+        );
+        assert_eq!(
+            grounded,
+            HashSet::from(["a".to_string(), "b".to_string()]),
+            "grounding did not travel"
+        );
+    }
+}
+
 #[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
@@ -2688,27 +2794,11 @@ fn reduce_index_once(
                     if constant_candidates() {
                         let unknown_set: std::collections::HashSet<&str> =
                             unknowns.iter().map(String::as_str).collect();
-                        let mut grounded: std::collections::HashSet<String> =
-                            std::collections::HashSet::new();
-                        loop {
-                            let mut grew = false;
-                            for ((name, _, _), refs) in candidates.iter().zip(&named_once) {
-                                if grounded.contains(name) {
-                                    continue;
-                                }
-                                if refs.iter().all(|r| {
-                                    r != name
-                                        && (!unknown_set.contains(r.as_str())
-                                            || grounded.contains(r))
-                                }) {
-                                    grounded.insert(name.clone());
-                                    grew = true;
-                                }
-                            }
-                            if !grew {
-                                break;
-                            }
-                        }
+                        let names: Vec<&str> = candidates
+                            .iter()
+                            .map(|(name, _, _)| name.as_str())
+                            .collect();
+                        let grounded = grounded_candidates(&names, &named_once, &unknown_set);
                         let ever = EVER_GROUNDED.with(|set| set.borrow().clone());
                         let mut known: HashMap<String, f64> = HashMap::new();
                         // How many inputs each candidate was last folded
