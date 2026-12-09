@@ -7370,6 +7370,137 @@ fn distribute_der(expr: &Expr, params: &HashMap<String, f64>) -> Expr {
     expr.map_children(&mut |child| distribute_der(child, params))
 }
 
+// The three narrowings of the still fold each end the same way: take
+// what the fold has folded, throw out the names this narrowing refuses,
+// and fold again from nothing - so that no name stays folded on the
+// strength of one that has just gone. `MODED` also refuses to ground a
+// name on a moded one, which is why what is barred as grounds is a set
+// of its own; the two frame narrowings bar nothing.
+fn what_still_folds_without(
+    folded: &HashMap<String, f64>,
+    dropped: &std::collections::HashSet<String>,
+    barred_as_grounds: &std::collections::HashSet<String>,
+    equations: &[EquationItem],
+    params: &mut HashMap<String, f64>,
+) -> HashMap<String, f64> {
+    for name in folded.keys() {
+        params.remove(name);
+    }
+    let mut kept: HashMap<String, f64> = HashMap::new();
+    loop {
+        let before = kept.len();
+        for item in equations {
+            for (side, other) in [(&item.lhs, &item.rhs), (&item.rhs, &item.lhs)] {
+                let Expr::Ref(name) = side else { continue };
+                if !folded.contains_key(name) || dropped.contains(name) || kept.contains_key(name) {
+                    continue;
+                }
+                let mut refs = Vec::new();
+                other.collect_refs(&mut refs);
+                if refs
+                    .iter()
+                    .all(|r| params.contains_key(*r) && !barred_as_grounds.contains(*r))
+                {
+                    kept.insert(name.clone(), folded[name]);
+                    params.insert(name.clone(), folded[name]);
+                }
+            }
+        }
+        if kept.len() == before {
+            break;
+        }
+    }
+    kept
+}
+
+#[cfg(test)]
+mod what_still_folds_without_tests {
+    use super::*;
+
+    fn named(name: &str) -> Expr {
+        Expr::Ref(name.to_string())
+    }
+
+    fn set(names: &[&str]) -> std::collections::HashSet<String> {
+        names.iter().map(|n| (*n).to_string()).collect()
+    }
+
+    fn valued(pairs: &[(&str, f64)]) -> HashMap<String, f64> {
+        pairs.iter().map(|(n, v)| ((*n).to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn a_name_grounded_only_in_parameters_folds_again() {
+        let mut params = valued(&[("p", 2.0)]);
+        // One written with the name on the left and one on the right:
+        // the refold reads an equation from both ends.
+        let equations = vec![
+            EquationItem::new(named("a"), named("p")),
+            EquationItem::new(named("p"), named("b")),
+            EquationItem::new(named("z"), named("p")),
+        ];
+        let folded = valued(&[("a", 5.0), ("b", 7.0)]);
+        let kept = what_still_folds_without(&folded, &set(&[]), &set(&[]), &equations, &mut params);
+        assert_eq!(kept.get("a"), Some(&5.0));
+        assert_eq!(kept.get("b"), Some(&7.0));
+        // `z` has grounds of its own, and the fold never folded it, so
+        // the refold is not the place it starts.
+        assert_eq!(kept.get("z"), None);
+        assert_eq!(kept.len(), 2);
+        assert_eq!(params.get("a"), Some(&5.0));
+        assert_eq!(params.get("z"), None);
+    }
+
+    #[test]
+    fn what_rested_on_a_dropped_name_does_not_come_back() {
+        let equations = vec![
+            EquationItem::new(named("a"), named("p")),
+            EquationItem::new(named("b"), named("a")),
+        ];
+        let folded = valued(&[("a", 5.0), ("b", 5.0)]);
+        let mut params = valued(&[("p", 2.0)]);
+        let kept =
+            what_still_folds_without(&folded, &set(&["a"]), &set(&[]), &equations, &mut params);
+        assert!(kept.is_empty(), "b stood on a and a is gone: {kept:?}");
+        assert_eq!(params.get("a"), None);
+        assert_eq!(params.get("b"), None);
+        // The same call with nothing dropped keeps both, which is what
+        // makes the empty answer above a measurement.
+        let mut params = valued(&[("p", 2.0)]);
+        let kept = what_still_folds_without(&folded, &set(&[]), &set(&[]), &equations, &mut params);
+        assert_eq!(kept.len(), 2);
+    }
+
+    #[test]
+    fn a_chain_comes_back_whole_however_the_equations_are_ordered() {
+        // Written outermost first, so one pass over the equations can
+        // only reach `a`: the fixpoint is what brings `b` and `c` back.
+        let equations = vec![
+            EquationItem::new(named("c"), named("b")),
+            EquationItem::new(named("b"), named("a")),
+            EquationItem::new(named("a"), named("p")),
+        ];
+        let folded = valued(&[("a", 1.0), ("b", 1.0), ("c", 1.0)]);
+        let mut params = valued(&[("p", 2.0)]);
+        let kept = what_still_folds_without(&folded, &set(&[]), &set(&[]), &equations, &mut params);
+        assert_eq!(kept.len(), 3, "the chain stopped short: {kept:?}");
+    }
+
+    #[test]
+    fn a_barred_name_is_no_grounds_though_it_is_a_parameter() {
+        let equations = vec![EquationItem::new(named("a"), named("p"))];
+        let folded = valued(&[("a", 5.0)]);
+        let mut params = valued(&[("p", 2.0)]);
+        let kept =
+            what_still_folds_without(&folded, &set(&[]), &set(&["p"]), &equations, &mut params);
+        assert!(kept.is_empty(), "p is barred as grounds: {kept:?}");
+        // And the control: the only difference is the bar.
+        let mut params = valued(&[("p", 2.0)]);
+        let kept = what_still_folds_without(&folded, &set(&[]), &set(&[]), &equations, &mut params);
+        assert_eq!(kept.get("a"), Some(&5.0));
+    }
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -7963,38 +8094,9 @@ pub(crate) fn compile_at(
             let moded: std::collections::HashSet<String> =
                 moded.into_iter().map(str::to_string).collect();
             // Whatever was folded on the strength of a moded name goes
-            // too: refold from scratch without them.
-            let mut kept: HashMap<String, f64> = HashMap::new();
-            for name in folded.keys() {
-                params.remove(name);
-            }
-            loop {
-                let before = kept.len();
-                for item in &equations {
-                    for (side, other) in [(&item.lhs, &item.rhs), (&item.rhs, &item.lhs)] {
-                        let Expr::Ref(name) = side else { continue };
-                        if !folded.contains_key(name)
-                            || moded.contains(name)
-                            || kept.contains_key(name)
-                        {
-                            continue;
-                        }
-                        let mut refs = Vec::new();
-                        other.collect_refs(&mut refs);
-                        if refs
-                            .iter()
-                            .all(|r| params.contains_key(*r) && !moded.contains(*r))
-                        {
-                            kept.insert(name.clone(), folded[name]);
-                            params.insert(name.clone(), folded[name]);
-                        }
-                    }
-                }
-                if kept.len() == before {
-                    break;
-                }
-            }
-            folded = kept;
+            // too: refold from scratch without them, and without taking
+            // a moded name for grounds either.
+            folded = what_still_folds_without(&folded, &moded, &moded, &equations, &mut params);
         }
         // Fifth, `OXIDELICA_STILL_FOLD_FRAME`: the frame read from the
         // structure rather than from the spelling of its names. A node
@@ -8139,34 +8241,13 @@ pub(crate) fn compile_at(
             }
             // Refold without them, so that nothing stays folded on the
             // strength of a dropped name.
-            for name in folded.keys() {
-                params.remove(name);
-            }
-            let mut kept: HashMap<String, f64> = HashMap::new();
-            loop {
-                let before = kept.len();
-                for item in &equations {
-                    for (side, other) in [(&item.lhs, &item.rhs), (&item.rhs, &item.lhs)] {
-                        let Expr::Ref(name) = side else { continue };
-                        if !folded.contains_key(name)
-                            || drop.contains(name)
-                            || kept.contains_key(name)
-                        {
-                            continue;
-                        }
-                        let mut refs = Vec::new();
-                        other.collect_refs(&mut refs);
-                        if refs.iter().all(|r| params.contains_key(*r)) {
-                            kept.insert(name.clone(), folded[name]);
-                            params.insert(name.clone(), folded[name]);
-                        }
-                    }
-                }
-                if kept.len() == before {
-                    break;
-                }
-            }
-            folded = kept;
+            folded = what_still_folds_without(
+                &folded,
+                &drop,
+                &std::collections::HashSet::new(),
+                &equations,
+                &mut params,
+            );
         }
         if frame_switch && !folded.is_empty() {
             let drop: std::collections::HashSet<String> = frame_members
@@ -8181,34 +8262,13 @@ pub(crate) fn compile_at(
             if std::env::var_os("OXPROBE_FOLD_LIST").is_some() {
                 eprintln!("frame: {} of {} dropped", drop.len(), folded.len());
             }
-            for name in folded.keys() {
-                params.remove(name);
-            }
-            let mut kept: HashMap<String, f64> = HashMap::new();
-            loop {
-                let before = kept.len();
-                for item in &equations {
-                    for (side, other) in [(&item.lhs, &item.rhs), (&item.rhs, &item.lhs)] {
-                        let Expr::Ref(name) = side else { continue };
-                        if !folded.contains_key(name)
-                            || drop.contains(name)
-                            || kept.contains_key(name)
-                        {
-                            continue;
-                        }
-                        let mut refs = Vec::new();
-                        other.collect_refs(&mut refs);
-                        if refs.iter().all(|r| params.contains_key(*r)) {
-                            kept.insert(name.clone(), folded[name]);
-                            params.insert(name.clone(), folded[name]);
-                        }
-                    }
-                }
-                if kept.len() == before {
-                    break;
-                }
-            }
-            folded = kept;
+            folded = what_still_folds_without(
+                &folded,
+                &drop,
+                &std::collections::HashSet::new(),
+                &equations,
+                &mut params,
+            );
         }
         if std::env::var_os("OXPROBE_FOLD_LIST").is_some() {
             let mut names: Vec<_> = folded.iter().collect();
