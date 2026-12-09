@@ -7501,6 +7501,94 @@ mod what_still_folds_without_tests {
     }
 }
 
+// Which discrete an equation defines, and what it says the discrete
+// is. A bare name of a discrete on either side is a definition of it,
+// and the other side is the definition; where both sides are such a
+// name the left one wins, which is the order the equation was written
+// in. Anything else - a name that is no discrete, a derivative, a sum -
+// defines nothing here.
+fn the_discrete_this_defines<'e>(
+    equation: &'e EquationItem,
+    discretes: &[String],
+) -> Option<(&'e str, &'e Expr)> {
+    fn bare_discrete<'e>(side: &'e Expr, discretes: &[String]) -> Option<&'e str> {
+        match side {
+            Expr::Ref(name) if discretes.contains(name) => Some(name.as_str()),
+            _ => None,
+        }
+    }
+    match (
+        bare_discrete(&equation.lhs, discretes),
+        bare_discrete(&equation.rhs, discretes),
+    ) {
+        (Some(name), _) => Some((name, &equation.rhs)),
+        (None, Some(name)) => Some((name, &equation.lhs)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod the_discrete_this_defines_tests {
+    use super::*;
+
+    fn discretes() -> Vec<String> {
+        vec!["phase".to_string(), "mode".to_string()]
+    }
+
+    fn equation(lhs: Expr, rhs: Expr) -> EquationItem {
+        EquationItem::new(lhs, rhs)
+    }
+
+    fn reference(name: &str) -> Expr {
+        Expr::Ref(name.to_string())
+    }
+
+    #[test]
+    fn a_discrete_written_on_either_side_is_the_one_defined() {
+        let left = equation(reference("phase"), Expr::Number(1.0));
+        let (name, definition) = the_discrete_this_defines(&left, &discretes()).expect("the left");
+        assert_eq!(name, "phase");
+        assert_eq!(definition, &Expr::Number(1.0));
+
+        let right = equation(Expr::Number(2.0), reference("mode"));
+        let (name, definition) =
+            the_discrete_this_defines(&right, &discretes()).expect("the right");
+        assert_eq!(name, "mode");
+        assert_eq!(definition, &Expr::Number(2.0));
+    }
+
+    #[test]
+    fn where_both_sides_name_a_discrete_the_left_one_is_defined() {
+        let both = equation(reference("phase"), reference("mode"));
+        let (name, definition) = the_discrete_this_defines(&both, &discretes()).expect("the left");
+        assert_eq!(name, "phase");
+        assert_eq!(definition, &reference("mode"));
+    }
+
+    #[test]
+    fn a_name_that_is_no_discrete_defines_nothing() {
+        let other = equation(reference("pressure"), Expr::Number(1.0));
+        assert!(the_discrete_this_defines(&other, &discretes()).is_none());
+        // And the control, so that the `None` above is a measurement:
+        // the same shape with a name the list holds does define one.
+        let held = equation(reference("phase"), Expr::Number(1.0));
+        assert!(the_discrete_this_defines(&held, &discretes()).is_some());
+    }
+
+    #[test]
+    fn a_side_that_is_not_a_bare_name_defines_nothing() {
+        let sum = equation(
+            Expr::Bin(
+                oxidelica_parser::BinOp::Add,
+                std::sync::Arc::new(reference("phase")),
+                std::sync::Arc::new(Expr::Number(1.0)),
+            ),
+            Expr::Number(2.0),
+        );
+        assert!(the_discrete_this_defines(&sum, &discretes()).is_none());
+    }
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -8812,22 +8900,7 @@ pub(crate) fn compile_at(
             Ok("1") => Vec::new(),
             _ => discrete_defs
                 .iter()
-                .filter_map(|equation| {
-                    fn named<'e>(side: &'e Expr, discretes: &[String]) -> Option<&'e str> {
-                        match side {
-                            Expr::Ref(name) if discretes.contains(name) => Some(name.as_str()),
-                            _ => None,
-                        }
-                    }
-                    match (
-                        named(&equation.lhs, &discretes),
-                        named(&equation.rhs, &discretes),
-                    ) {
-                        (Some(name), _) => Some((name, &equation.rhs)),
-                        (None, Some(name)) => Some((name, &equation.lhs)),
-                        _ => None,
-                    }
-                })
+                .filter_map(|equation| the_discrete_this_defines(equation, &discretes))
                 .filter(|(name, _)| {
                     resumed(name).is_none()
                         && model
