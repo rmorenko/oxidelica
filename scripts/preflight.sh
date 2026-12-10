@@ -16,10 +16,15 @@
 #
 # Usage: scripts/preflight.sh [--quick] [--heavy] [<library directory>]
 #
-#   --quick  the fast checks only - formatting, clippy, tests, examples.
-#            Coverage and the linters are the slow ones, and while a
-#            change is still moving they are noise; run the whole thing
-#            before the push.
+#   --quick  leaves out coverage and the linters, which are the slow
+#            ones and are noise while a change is still moving; run the
+#            whole thing before the push. What it does NOT leave out is
+#            the library floor: the step below runs whatever the flag
+#            says, so a quick run still reads the standard library and
+#            still costs those minutes. This line used to say "the fast
+#            checks only - formatting, clippy, tests, examples", and a
+#            run on 2026-12-10 believed it and spent the library pass it
+#            had been told it was skipping.
 #   --heavy  after the library step, the heavy models as well, against
 #            their own floors in scripts/heavy_floor.sh. Twenty minutes
 #            more, and wanted by a change to the solver: the main pass
