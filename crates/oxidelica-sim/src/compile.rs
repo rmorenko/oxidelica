@@ -141,6 +141,83 @@ pub(crate) fn states_behind_algebraics<S: std::borrow::Borrow<PlanStage>>(
     through_algebraic
 }
 
+/// The names both sides of an equation mention, in the order they were
+/// written and one entry per mention. The buffer is handed in and
+/// cleared here, because the callers that ask this inside a loop reuse
+/// theirs rather than allocating per equation.
+///
+/// This is deliberately a different answer from `names_once_each`, and
+/// the difference is not cosmetic: a caller that walks the names and
+/// takes the first one matching something reads a different name out of
+/// a sorted list. Five places wanted this one and three the other, and
+/// written out by hand the two were indistinguishable at a glance.
+fn names_as_written<'a>(lhs: &'a Expr, rhs: &'a Expr, into: &mut Vec<&'a str>) {
+    into.clear();
+    lhs.collect_refs(into);
+    rhs.collect_refs(into);
+}
+
+/// The names both sides of an equation mention, sorted and each once.
+fn names_once_each<'a>(lhs: &'a Expr, rhs: &'a Expr) -> Vec<&'a str> {
+    let mut named = Vec::new();
+    names_as_written(lhs, rhs, &mut named);
+    named.sort_unstable();
+    named.dedup();
+    named
+}
+
+#[cfg(test)]
+mod equation_name_tests {
+    use super::{names_as_written, names_once_each};
+    use oxidelica_parser::{BinOp, Expr};
+    use std::sync::Arc;
+
+    fn plus(l: &str, r: &str) -> Expr {
+        Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Ref(l.to_string())),
+            Arc::new(Expr::Ref(r.to_string())),
+        )
+    }
+
+    /// The two answers differ, and the difference is why there are two
+    /// names rather than one: a caller walking the names and taking the
+    /// first that matches reads `b` out of one and `a` out of the other.
+    #[test]
+    fn as_written_keeps_the_order_and_the_repeats_where_once_each_does_not() {
+        let (lhs, rhs) = (plus("b", "a"), plus("a", "c"));
+        let mut named = Vec::new();
+        names_as_written(&lhs, &rhs, &mut named);
+        assert_eq!(
+            named,
+            vec!["b", "a", "a", "c"],
+            "as written: the order of the equation, and a name per mention"
+        );
+        assert_eq!(
+            names_once_each(&lhs, &rhs),
+            vec!["a", "b", "c"],
+            "once each: sorted, and a name once"
+        );
+    }
+
+    /// The buffer is cleared by the helper, because the callers reuse one
+    /// across a loop over every equation - and a name left in it from the
+    /// equation before is a mistake nothing downstream can see.
+    #[test]
+    fn the_buffer_carries_nothing_from_the_equation_before() {
+        let (first_lhs, first_rhs) = (plus("x", "y"), plus("z", "z"));
+        let (second_lhs, second_rhs) = (plus("a", "b"), plus("c", "c"));
+        let mut named = Vec::new();
+        names_as_written(&first_lhs, &first_rhs, &mut named);
+        names_as_written(&second_lhs, &second_rhs, &mut named);
+        assert_eq!(
+            named,
+            vec!["a", "b", "c", "c"],
+            "the second equation alone, and nothing of the first"
+        );
+    }
+}
+
 /// The states one expression reaches, directly or through the algebraic
 /// variables it names.
 fn reached_by(
@@ -3148,11 +3225,7 @@ fn reduce_index_once(
                                 }
                                 _ => None,
                             };
-                            let mut named = Vec::new();
-                            l.collect_refs(&mut named);
-                            r.collect_refs(&mut named);
-                            named.sort_unstable();
-                            named.dedup();
+                            let named = names_once_each(l, r);
                             (plain, named.into_iter().map(str::to_string).collect())
                         };
                         // The switch off is the old walk to the letter:
@@ -3171,11 +3244,7 @@ fn reduce_index_once(
                                 }
                                 _ => None,
                             };
-                            let mut named = Vec::new();
-                            l.collect_refs(&mut named);
-                            r.collect_refs(&mut named);
-                            named.sort_unstable();
-                            named.dedup();
+                            let named = names_once_each(l, r);
                             fresh = (plain, named.into_iter().map(str::to_string).collect());
                             &fresh
                         };
@@ -3429,11 +3498,7 @@ fn reduce_index_once(
                             if index == eq {
                                 continue;
                             }
-                            let mut named = Vec::new();
-                            l.collect_refs(&mut named);
-                            r.collect_refs(&mut named);
-                            named.sort_unstable();
-                            named.dedup();
+                            let named = names_once_each(l, r);
                             let unsettled: Vec<&str> = named
                                 .iter()
                                 .copied()
@@ -8998,9 +9063,7 @@ pub(crate) fn compile_at(
         {
             let mut grown: Vec<&str> = Vec::new();
             for (lhs, rhs) in &algebraic_eqs {
-                named.clear();
-                lhs.collect_refs(&mut named);
-                rhs.collect_refs(&mut named);
+                names_as_written(lhs, rhs, &mut named);
                 if named.iter().any(|name| wanted_names.contains(name)) {
                     grown.extend(named.iter().copied());
                 }
@@ -9047,15 +9110,11 @@ pub(crate) fn compile_at(
                         {
                             continue;
                         }
-                        named.clear();
-                        lhs.collect_refs(&mut named);
-                        rhs.collect_refs(&mut named);
+                        names_as_written(lhs, rhs, &mut named);
                         again.extend(named.iter().copied());
                         continue;
                     }
-                    named.clear();
-                    lhs.collect_refs(&mut named);
-                    rhs.collect_refs(&mut named);
+                    names_as_written(lhs, rhs, &mut named);
                     if named.iter().any(|name| from.contains(name)) {
                         again.extend(named.iter().copied());
                     }
@@ -9103,9 +9162,7 @@ pub(crate) fn compile_at(
                     let mut next: std::collections::HashSet<&str> =
                         std::collections::HashSet::new();
                     for (lhs, rhs) in &algebraic_eqs {
-                        named.clear();
-                        lhs.collect_refs(&mut named);
-                        rhs.collect_refs(&mut named);
+                        names_as_written(lhs, rhs, &mut named);
                         if !named.iter().any(|name| frontier.contains(name)) {
                             continue;
                         }
@@ -9198,9 +9255,7 @@ pub(crate) fn compile_at(
                 }
                 let learned_before = read_starts.len();
                 for (lhs, rhs) in &algebraic_eqs {
-                    named.clear();
-                    lhs.collect_refs(&mut named);
-                    rhs.collect_refs(&mut named);
+                    names_as_written(lhs, rhs, &mut named);
                     let mut wanted: Option<&str> = None;
                     let mut alone = true;
                     for other in &named {
