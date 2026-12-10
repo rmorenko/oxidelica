@@ -285,6 +285,83 @@ fn values_at_starts(
     table
 }
 
+/// The context a start value is worked out in: no time has passed,
+/// nothing has been walked yet, and the bodies the run may walk are the
+/// model's own. Seventeen places built this by hand, one of them behind
+/// a `fn context` declared inside a closure, so a reader asking what a
+/// start is evaluated in had to read it off a struct literal each time.
+fn at_the_start<'a>(
+    vars: &'a HashMap<String, f64>,
+    programs: &'a HashMap<String, ClassDef>,
+) -> EvalCtx<'a> {
+    EvalCtx {
+        vars,
+        time: 0.0,
+        programs: Some(programs),
+        depth: 0,
+    }
+}
+
+#[cfg(test)]
+mod start_context_tests {
+    use super::{at_the_start, eval, EvalCtx};
+    use oxidelica_parser::{BinOp, ClassDef, Expr};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    /// Each of the four fields says something, and the test fails on any
+    /// one of them: a start is read before time moves, before anything
+    /// has been walked, with the bodies offered rather than withheld,
+    /// over the names handed in.
+    #[test]
+    fn the_start_context_offers_the_bodies_at_no_time_and_no_depth() {
+        let vars = HashMap::from([("a".to_string(), 2.0)]);
+        let programs: HashMap<String, ClassDef> = HashMap::new();
+        let ctx = at_the_start(&vars, &programs);
+        assert_eq!(ctx.time, 0.0, "a start is read before time moves");
+        assert_eq!(ctx.depth, 0, "and before anything has been walked");
+        assert!(
+            ctx.programs.is_some(),
+            "the bodies are offered, not withheld"
+        );
+        assert_eq!(ctx.vars.get("a"), Some(&2.0), "over the names handed in");
+    }
+
+    /// The struct literal this helper replaced in seventeen places, and
+    /// the helper, must work the same expression out to the same bits -
+    /// otherwise the move was not a move. `time` is read here through
+    /// `Expr::Time`, so a context carrying any other time fails.
+    #[test]
+    fn the_helper_and_the_literal_it_replaced_agree_to_the_bit() {
+        let vars = HashMap::from([("a".to_string(), 0.1)]);
+        let programs: HashMap<String, ClassDef> = HashMap::new();
+        let expr = Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Time),
+            Arc::new(Expr::Ref("a".to_string())),
+        );
+        let by_hand = EvalCtx {
+            vars: &vars,
+            time: 0.0,
+            programs: Some(&programs),
+            depth: 0,
+        };
+        let through_helper = at_the_start(&vars, &programs);
+        let left = eval(&expr, &by_hand).expect("the literal evaluates it");
+        let right = eval(&expr, &through_helper).expect("so does the helper");
+        assert_eq!(
+            left.to_bits(),
+            right.to_bits(),
+            "a pure move keeps the bits"
+        );
+        assert_eq!(
+            left.to_bits(),
+            0.1f64.to_bits(),
+            "and the bits are the start"
+        );
+    }
+}
+
 /// Fold every body whose names are all numbers, to a fixpoint.
 fn fold_bodies(table: &mut HashMap<String, f64>, bodies: &HashMap<&str, &Expr>) {
     // In the order of the names, so that the number of tries does not
@@ -6879,16 +6956,8 @@ fn evaluate_parameters(
         // under the wrong spelling and a body walked to a function the
         // run does not know both came out as the same sentence.
         let mut said: Vec<String> = Vec::new();
-        pending.retain(|(name, expr)| {
-            match eval(
-                expr,
-                &EvalCtx {
-                    vars: &params,
-                    time: 0.0,
-                    programs: Some(programs),
-                    depth: 0,
-                },
-            ) {
+        pending.retain(
+            |(name, expr)| match eval(expr, &at_the_start(&params, programs)) {
                 Ok(v) => {
                     params.insert((*name).to_string(), v);
                     false
@@ -6897,8 +6966,8 @@ fn evaluate_parameters(
                     said.push(format!("{name}: {}", why.0));
                     true
                 }
-            }
-        });
+            },
+        );
         if pending.is_empty() {
             break;
         }
@@ -6987,12 +7056,7 @@ fn evaluate_parameters(
     // solved for never.
     for c in deferred {
         let flag = c.fixed_expr.as_ref().expect("a deferred flag was written");
-        let context = EvalCtx {
-            vars: &params,
-            time: 0.0,
-            programs: Some(programs),
-            depth: 0,
-        };
+        let context = at_the_start(&params, programs);
         let settled = match eval(flag, &context) {
             Ok(value) => value != 0.0,
             Err(_) => {
@@ -7017,23 +7081,15 @@ fn evaluate_parameters(
     // another parameter, so it is settled by the same rounds.
     loop {
         let before = pending.len();
-        pending.retain(|(name, expr)| {
-            match eval(
-                expr,
-                &EvalCtx {
-                    vars: &params,
-                    time: 0.0,
-                    programs: Some(programs),
-                    depth: 0,
-                },
-            ) {
+        pending.retain(
+            |(name, expr)| match eval(expr, &at_the_start(&params, programs)) {
                 Ok(v) => {
                     params.insert((*name).to_string(), v);
                     false
                 }
                 Err(_) => true,
-            }
-        });
+            },
+        );
         if pending.is_empty() || pending.len() == before {
             break;
         }
@@ -7062,12 +7118,7 @@ fn evaluate_parameters(
                         }
                         _ => return None,
                     };
-                    let context = EvalCtx {
-                        vars: &params,
-                        time: 0.0,
-                        programs: Some(programs),
-                        depth: 0,
-                    };
+                    let context = at_the_start(&params, programs);
                     eval(value, &context).ok().map(|number| (at, number))
                 });
             match taken {
@@ -7116,12 +7167,7 @@ fn evaluate_parameters(
                     if names_time(value) {
                         return None;
                     }
-                    let context = EvalCtx {
-                        vars: &params,
-                        time: 0.0,
-                        programs: Some(programs),
-                        depth: 0,
-                    };
+                    let context = at_the_start(&params, programs);
                     eval(value, &context).ok().map(|number| (at, number))
                 });
             match taken {
@@ -7162,18 +7208,7 @@ fn evaluate_parameters(
             let Some(start) = c.start.as_ref() else {
                 return true;
             };
-            fn context<'a>(
-                vars: &'a HashMap<String, f64>,
-                programs: &'a HashMap<String, ClassDef>,
-            ) -> EvalCtx<'a> {
-                EvalCtx {
-                    vars,
-                    time: 0.0,
-                    programs: Some(programs),
-                    depth: 0,
-                }
-            }
-            let Ok(guess) = eval(start, &context(&params, programs)) else {
+            let Ok(guess) = eval(start, &at_the_start(&params, programs)) else {
                 return true;
             };
             let taken = model
@@ -7197,7 +7232,7 @@ fn evaluate_parameters(
                     let residual = |value: f64| {
                         let mut vars = params.clone();
                         vars.insert(c.name.clone(), value);
-                        let at = context(&vars, programs);
+                        let at = at_the_start(&vars, programs);
                         Ok::<f64, SimError>(eval(&equation.lhs, &at)? - eval(&equation.rhs, &at)?)
                     };
                     let mut value = guess;
@@ -7265,12 +7300,7 @@ fn evaluate_parameters(
     for c in unknowns {
         unsettled.push(c.name.clone());
         let guess = c.start.as_ref().and_then(|start| {
-            let context = EvalCtx {
-                vars: &params,
-                time: 0.0,
-                programs: Some(programs),
-                depth: 0,
-            };
+            let context = at_the_start(&params, programs);
             eval(start, &context).ok()
         });
         params.insert(c.name.clone(), guess.unwrap_or(0.0));
@@ -7283,23 +7313,15 @@ fn evaluate_parameters(
     if stuck_on.is_some() {
         loop {
             let before = pending.len();
-            pending.retain(|(name, expr)| {
-                match eval(
-                    expr,
-                    &EvalCtx {
-                        vars: &params,
-                        time: 0.0,
-                        programs: Some(programs),
-                        depth: 0,
-                    },
-                ) {
+            pending.retain(
+                |(name, expr)| match eval(expr, &at_the_start(&params, programs)) {
                     Ok(value) => {
                         params.insert((*name).to_string(), value);
                         false
                     }
                     Err(_) => true,
-                }
-            });
+                },
+            );
             if pending.is_empty() || pending.len() == before {
                 break;
             }
@@ -7689,12 +7711,7 @@ pub(crate) fn compile_at(
             let Some(flag) = c.fixed_expr.as_ref() else {
                 continue;
             };
-            let context = EvalCtx {
-                vars: &params,
-                time: 0.0,
-                programs: Some(&programs),
-                depth: 0,
-            };
+            let context = at_the_start(&params, &programs);
             match eval(flag, &context) {
                 Ok(value) => c.fixed = Some(value != 0.0),
                 Err(_) => {
@@ -7777,12 +7794,7 @@ pub(crate) fn compile_at(
     // the already swapped model, where every such name is now named.
     let swapped;
     let model = if state_swap {
-        let context = EvalCtx {
-            vars: &params,
-            time: 0.0,
-            programs: Some(&programs),
-            depth: 0,
-        };
+        let context = at_the_start(&params, &programs);
         let mut named: std::collections::HashSet<String> = Default::default();
         for equation in &model.equations {
             for side in [&equation.lhs, &equation.rhs] {
@@ -8144,12 +8156,7 @@ pub(crate) fn compile_at(
                     if !refs.iter().all(|r| params.contains_key(*r)) {
                         continue;
                     }
-                    let context = EvalCtx {
-                        vars: &params,
-                        time: 0.0,
-                        programs: Some(&programs),
-                        depth: 0,
-                    };
+                    let context = at_the_start(&params, &programs);
                     if let Ok(value) = eval(other, &context) {
                         if value.is_finite() {
                             folded.insert(name.clone(), value);
@@ -8411,12 +8418,7 @@ pub(crate) fn compile_at(
                     kept.push(item);
                     continue;
                 }
-                let context = EvalCtx {
-                    vars: &params,
-                    time: 0.0,
-                    programs: Some(&programs),
-                    depth: 0,
-                };
+                let context = at_the_start(&params, &programs);
                 let (l, r) = (eval(&item.lhs, &context), eval(&item.rhs, &context));
                 match (l, r) {
                     (Ok(l), Ok(r)) if (l - r).abs() <= 1e-9 * (1.0 + l.abs().max(r.abs())) => {}
@@ -8698,12 +8700,7 @@ pub(crate) fn compile_at(
     STATE_SELECT.with(|table| {
         let mut table = table.borrow_mut();
         table.clear();
-        let context = EvalCtx {
-            vars: &params,
-            time: 0.0,
-            programs: Some(&programs),
-            depth: 0,
-        };
+        let context = at_the_start(&params, &programs);
         for c in &model.components {
             let Some(said) = c.state_select.as_ref() else {
                 continue;
@@ -8797,12 +8794,7 @@ pub(crate) fn compile_at(
     }
 
     // Initial values of the states that survived demotion.
-    let ctx0 = EvalCtx {
-        vars: &params,
-        time: 0.0,
-        programs: Some(&programs),
-        depth: 0,
-    };
+    let ctx0 = at_the_start(&params, &programs);
     let mut initial = Vec::new();
     for s in &states {
         if let Some(value) = resumed(s) {
@@ -9178,29 +9170,13 @@ pub(crate) fn compile_at(
                     let mut relations = Vec::new();
                     collect_relations(definition, &mut relations);
                     let on_a_knee = relations.iter().any(|relation| {
-                        let at = eval(
-                            relation,
-                            &EvalCtx {
-                                vars: &stated,
-                                time: 0.0,
-                                programs: Some(&programs),
-                                depth: 0,
-                            },
-                        );
+                        let at = eval(relation, &at_the_start(&stated, &programs));
                         matches!(at, Ok(value) if value == 0.0)
                     });
                     if on_a_knee {
                         continue;
                     }
-                    let value = eval(
-                        definition,
-                        &EvalCtx {
-                            vars: &stated,
-                            time: 0.0,
-                            programs: Some(&programs),
-                            depth: 0,
-                        },
-                    );
+                    let value = eval(definition, &at_the_start(&stated, &programs));
                     if let Ok(value) = value {
                         if value.is_finite() {
                             read_discretes.insert(name, value);
@@ -9293,15 +9269,7 @@ pub(crate) fn compile_at(
                             None => continue,
                         },
                     };
-                    let value = eval(
-                        &solved,
-                        &EvalCtx {
-                            vars: &stated,
-                            time: 0.0,
-                            programs: Some(&programs),
-                            depth: 0,
-                        },
-                    );
+                    let value = eval(&solved, &at_the_start(&stated, &programs));
                     if let Ok(value) = value {
                         if value.is_finite() {
                             if let Some(f) = std::env::var_os("OXPROBE_READ_START") {
