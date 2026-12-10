@@ -2869,15 +2869,7 @@ fn valued_at_the_start(
             if !refs.iter().all(|r| valued.contains_key(r)) {
                 continue;
             }
-            let value = eval(
-                expr,
-                &EvalCtx {
-                    vars: &valued,
-                    time: at_time,
-                    programs: None,
-                    depth: 0,
-                },
-            );
+            let value = eval(expr, &EvalCtx::without_bodies(&valued, at_time));
             if let Ok(value) = value {
                 if value.is_finite() {
                     valued.insert(name.clone(), value);
@@ -2934,15 +2926,7 @@ fn divisor_is_no_zero_at_the_start(
     if !refs.iter().all(|r| valued.contains_key(r.as_str())) {
         return true;
     }
-    let at = eval(
-        den,
-        &EvalCtx {
-            vars: valued,
-            time: at_time,
-            programs: None,
-            depth: 0,
-        },
-    );
+    let at = eval(den, &EvalCtx::without_bodies(valued, at_time));
     !matches!(at, Ok(value) if value.abs() < 1e-12)
 }
 
@@ -4922,18 +4906,7 @@ fn choose_the_victim(
         )
         .map(|d| simplify(&d))
         .ok()
-        .and_then(|d| {
-            eval(
-                &d,
-                &EvalCtx {
-                    vars: start_env,
-                    time: at_time,
-                    programs: None,
-                    depth: 0,
-                },
-            )
-            .ok()
-        })
+        .and_then(|d| eval(&d, &EvalCtx::without_bodies(start_env, at_time)).ok())
         .map(f64::abs)
         .unwrap_or(0.0)
     };
@@ -6127,12 +6100,7 @@ fn settle_modes(
                 let Expr::Ref(name) = &equation.lhs else {
                     continue;
                 };
-                let ctx = EvalCtx {
-                    vars: &env,
-                    time: mode_time,
-                    programs: None,
-                    depth: 0,
-                };
+                let ctx = EvalCtx::without_bodies(&env, mode_time);
                 if let Ok(value) = eval(&equation.rhs, &ctx) {
                     if env.insert(name.clone(), value) != Some(value) {
                         changed = true;
@@ -6205,12 +6173,7 @@ fn settle_modes_once(
             }
             match eval(
                 &equation.rhs,
-                &EvalCtx {
-                    vars: &mode_env,
-                    time: mode_time,
-                    programs: None,
-                    depth: 0,
-                },
+                &EvalCtx::without_bodies(&mode_env, mode_time),
             ) {
                 Ok(value) => {
                     if mode_trail() {
@@ -6244,12 +6207,7 @@ fn settle_modes_once(
             break;
         }
     }
-    let start_ctx = EvalCtx {
-        vars: &mode_env,
-        time: mode_time,
-        programs: None,
-        depth: 0,
-    };
+    let start_ctx = EvalCtx::without_bodies(&mode_env, mode_time);
     let mut modes: Vec<usize> = Vec::new();
     for conditional in &model.conditional {
         let mut taken = conditional.branches.len() - 1;
@@ -9733,15 +9691,7 @@ pub(crate) fn compile_at(
         let Some(expr) = component.start.as_ref().or(component.binding.as_ref()) else {
             continue;
         };
-        let Ok(value) = eval(
-            expr,
-            &EvalCtx {
-                vars: &params,
-                time: 0.0,
-                programs: None,
-                depth: 0,
-            },
-        ) else {
+        let Ok(value) = eval(expr, &EvalCtx::without_bodies(&params, 0.0)) else {
             continue;
         };
         let pre = table.slot(&format!("$pre.{name}"));

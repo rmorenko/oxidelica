@@ -212,16 +212,7 @@ impl EventRewrite<'_> {
         if names_time(other) {
             return None;
         }
-        let threshold = eval(
-            other,
-            &EvalCtx {
-                vars: self.params,
-                time: f64::NAN,
-                programs: None,
-                depth: 0,
-            },
-        )
-        .ok()?;
+        let threshold = eval(other, &EvalCtx::without_bodies(self.params, f64::NAN)).ok()?;
         if !threshold.is_finite() || threshold <= self.clock_after + 1e-9 {
             return None;
         }
@@ -331,15 +322,7 @@ impl EventRewrite<'_> {
                 // needed here: this delay is a constant.
                 ("delay", 2) | ("delay", 3) => {
                     let source = self.expr(&args[0])?;
-                    let seconds = eval(
-                        &args[1],
-                        &EvalCtx {
-                            vars: self.params,
-                            time: 0.0,
-                            programs: None,
-                            depth: 0,
-                        },
-                    )?;
+                    let seconds = eval(&args[1], &EvalCtx::without_bodies(self.params, 0.0))?;
                     // Section 3.7.4 allows a delay of nought, and what
                     // it reads is the expression now: the unclocked
                     // flip-flop of the digital library defaults its
@@ -354,12 +337,7 @@ impl EventRewrite<'_> {
                     Expr::Ref(format!("$delay{}", self.delays.len() - 1))
                 }
                 ("sample", 2) => {
-                    let ctx = EvalCtx {
-                        vars: self.params,
-                        time: 0.0,
-                        programs: None,
-                        depth: 0,
-                    };
+                    let ctx = EvalCtx::without_bodies(self.params, 0.0);
                     let start = eval(&args[0], &ctx)?;
                     let interval = eval(&args[1], &ctx)?;
                     if interval <= 0.0 || interval.is_nan() {

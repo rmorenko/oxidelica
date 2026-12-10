@@ -38,16 +38,7 @@ fn value_of(expr: &Expr, bindings: &[(&str, f64)]) -> f64 {
         .iter()
         .map(|(n, v)| ((*n).to_string(), *v))
         .collect();
-    eval(
-        expr,
-        &EvalCtx {
-            vars: &vars,
-            time: 0.0,
-            programs: None,
-            depth: 0,
-        },
-    )
-    .unwrap()
+    eval(expr, &EvalCtx::without_bodies(&vars, 0.0)).unwrap()
 }
 
 #[test]
@@ -223,16 +214,7 @@ fn parameter_exponents_are_positive_integral_and_stationary() {
             for point in [0.0_f64, 2.0, -2.0] {
                 let expected = power * point.powf(power - 1.0);
                 let actual = if base == "time" {
-                    eval(
-                        &rate,
-                        &EvalCtx {
-                            vars: &params,
-                            time: point,
-                            programs: None,
-                            depth: 0,
-                        },
-                    )
-                    .unwrap()
+                    eval(&rate, &EvalCtx::without_bodies(&params, point)).unwrap()
                 } else {
                     value_of(&rate, &[("a", point), ("b", power)])
                 };
@@ -299,16 +281,7 @@ fn parameter_exponent_expressions_keep_the_polynomial_boundary() {
             let source = expr_of(&format!("{base} ^ ({exponent})"));
             let rate = simplify(&differentiate(&source, target).unwrap());
             let vars = HashMap::from([("a".to_string(), 2.0), ("b".to_string(), 2.0)]);
-            let actual = eval(
-                &rate,
-                &EvalCtx {
-                    vars: &vars,
-                    time: 2.0,
-                    programs: None,
-                    depth: 0,
-                },
-            )
-            .unwrap();
+            let actual = eval(&rate, &EvalCtx::without_bodies(&vars, 2.0)).unwrap();
             assert_eq!(
                 actual,
                 power * 2.0_f64.powf(power - 1.0),
