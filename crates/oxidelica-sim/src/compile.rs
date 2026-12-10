@@ -166,10 +166,54 @@ fn names_once_each<'a>(lhs: &'a Expr, rhs: &'a Expr) -> Vec<&'a str> {
     named
 }
 
+/// The names one expression mentions, sorted and each once. For both
+/// sides of an equation the answer is `names_once_each`.
+fn names_once(expr: &Expr) -> Vec<&str> {
+    let mut named = Vec::new();
+    expr.collect_refs(&mut named);
+    named.sort_unstable();
+    named.dedup();
+    named
+}
+
+/// The slots the given names stand for, against the names themselves:
+/// where a value that is not a number can have entered a stage from.
+///
+/// Three stages ask this - an explicit assignment, an inner assignment of
+/// a torn block, and a residual - and they differ only in what they leave
+/// out. A name the run holds nothing for is dropped, because there is
+/// nothing to read it from and asking for its slot would mint one.
+/// `not_its_own` drops the unknowns of a block, which hold whatever
+/// Newton last put in them and so say nothing about where a fault came
+/// from.
+///
+/// `names_read` has the same return type and is deliberately not this
+/// function: it keeps the order the names were written in, where this one
+/// leaves them in the order the caller sorted them into. A refusal that
+/// walks the reads and names the first faulty one names a different name
+/// out of each, so the two are not interchangeable.
+fn slots_read_by_name<'a>(
+    table: &SlotTable,
+    named: Vec<&'a str>,
+    not_its_own: &std::collections::HashSet<&'a str>,
+) -> Vec<(String, Slot)> {
+    named
+        .into_iter()
+        .filter(|name| !not_its_own.contains(name))
+        .filter_map(|name| {
+            table
+                .existing_slot(name)
+                .map(|slot| (name.to_string(), slot))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod equation_name_tests {
-    use super::{names_as_written, names_once_each};
+    use super::{names_as_written, names_once, names_once_each, names_read, slots_read_by_name};
+    use crate::SlotTable;
     use oxidelica_parser::{BinOp, Expr};
+    use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
     fn plus(l: &str, r: &str) -> Expr {
@@ -214,6 +258,67 @@ mod equation_name_tests {
             named,
             vec!["a", "b", "c", "c"],
             "the second equation alone, and nothing of the first"
+        );
+    }
+
+    /// Order is behaviour here, not taste. `names_read` answers the same
+    /// shape for a check and keeps the order written; this one is left in
+    /// the order its caller sorted the names into. A refusal walking the
+    /// reads and blaming the first faulty one blames a different name out
+    /// of each, which is why the two were not merged.
+    #[test]
+    fn the_slots_come_back_sorted_where_names_read_keeps_the_order_written() {
+        let mut table = SlotTable::new(HashMap::new());
+        for name in ["b", "a"] {
+            table.slot(name);
+        }
+        let expr = plus("b", "a");
+        assert_eq!(
+            slots_read_by_name(&table, names_once(&expr), &HashSet::new()),
+            vec![("a".to_string(), 1), ("b".to_string(), 0)],
+            "sorted: a first, though b was written first"
+        );
+        assert_eq!(
+            names_read(&table, &expr),
+            vec![("b".to_string(), 0), ("a".to_string(), 1)],
+            "the order written: b first - the other answer, on purpose"
+        );
+    }
+
+    /// A name the run holds nothing for has nowhere to be read from, and
+    /// asking for its slot would mint one and report a settled zero for
+    /// it. So it is dropped, and the table is left as it was.
+    #[test]
+    fn a_name_with_no_slot_is_dropped_and_is_not_given_one() {
+        let mut table = SlotTable::new(HashMap::new());
+        table.slot("known");
+        let expr = plus("known", "stranger");
+        assert_eq!(
+            slots_read_by_name(&table, names_once(&expr), &HashSet::new()),
+            vec![("known".to_string(), 0)],
+            "the stranger is dropped: there is nothing to read it from"
+        );
+        assert!(
+            table.existing_slot("stranger").is_none(),
+            "and asking about it did not give it a place"
+        );
+    }
+
+    /// The unknowns of a block hold whatever Newton last put in them, so
+    /// they say nothing about where a fault came from. Everything else
+    /// was settled before the block was reached and stays.
+    #[test]
+    fn the_blocks_own_unknowns_are_left_out_and_the_rest_stay() {
+        let mut table = SlotTable::new(HashMap::new());
+        for name in ["x", "y", "z"] {
+            table.slot(name);
+        }
+        let (lhs, rhs) = (plus("x", "y"), plus("z", "x"));
+        let own: HashSet<&str> = ["y"].into_iter().collect();
+        assert_eq!(
+            slots_read_by_name(&table, names_once_each(&lhs, &rhs), &own),
+            vec![("x".to_string(), 0), ("z".to_string(), 2)],
+            "y is the block's own; x and z were settled before it"
         );
     }
 }
@@ -9657,20 +9762,14 @@ pub(crate) fn compile_at(
                 code: table.compile(expr)?,
                 source: expr.describe(),
                 divisors: divisors_of(expr, &table),
-                reads: {
-                    let mut names = Vec::new();
-                    expr.collect_refs(&mut names);
-                    names.sort_unstable();
-                    names.dedup();
-                    names
-                        .into_iter()
-                        .filter_map(|name| {
-                            table
-                                .existing_slot(name)
-                                .map(|slot| (name.to_string(), slot))
-                        })
-                        .collect()
-                },
+                // An explicit assignment computes one name out of names
+                // that were settled before it, so it has no unknowns of
+                // its own to leave out.
+                reads: slots_read_by_name(
+                    &table,
+                    names_once(expr),
+                    &std::collections::HashSet::new(),
+                ),
             }),
             PlanStage::Implicit {
                 vars,
@@ -9702,19 +9801,7 @@ pub(crate) fn compile_at(
                     .map(|(_, expr)| {
                         let own: std::collections::HashSet<&str> =
                             vars.iter().map(|&var| ordered_algs[var].as_str()).collect();
-                        let mut names = Vec::new();
-                        expr.collect_refs(&mut names);
-                        names.sort_unstable();
-                        names.dedup();
-                        names
-                            .into_iter()
-                            .filter(|name| !own.contains(name))
-                            .filter_map(|name| {
-                                table
-                                    .existing_slot(name)
-                                    .map(|slot| (name.to_string(), slot))
-                            })
-                            .collect()
+                        slots_read_by_name(&table, names_once(expr), &own)
                     })
                     .collect(),
                 residual_reads: residuals
@@ -9728,20 +9815,7 @@ pub(crate) fn compile_at(
                         // where a non-number entered.
                         let own: std::collections::HashSet<&str> =
                             vars.iter().map(|&var| ordered_algs[var].as_str()).collect();
-                        let mut names = Vec::new();
-                        lhs.collect_refs(&mut names);
-                        rhs.collect_refs(&mut names);
-                        names.sort_unstable();
-                        names.dedup();
-                        names
-                            .into_iter()
-                            .filter(|name| !own.contains(name))
-                            .filter_map(|name| {
-                                table
-                                    .existing_slot(name)
-                                    .map(|slot| (name.to_string(), slot))
-                            })
-                            .collect()
+                        slots_read_by_name(&table, names_once_each(lhs, rhs), &own)
                     })
                     .collect(),
             }),
