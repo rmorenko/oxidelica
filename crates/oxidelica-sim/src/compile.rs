@@ -1463,6 +1463,18 @@ pub(crate) fn assignment_lines(
         .collect()
 }
 
+/// Whether the victim probe is on.
+///
+/// `AGENTS.md` makes this the instrument for a change that adds a
+/// definition - print the demoted victim at each reduction and diff the
+/// lists - so it is asked for by name here rather than spelled out at
+/// each of the fourteen places that print under it. Unlike the switches
+/// above it is on when set rather than off: a probe nobody asked for
+/// prints nothing, which `cli.rs` checks from both sides.
+fn probing_victims() -> bool {
+    std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some()
+}
+
 /// Whether the matching may prefer an unknown it can solve for without
 /// dividing by another unknown.
 ///
@@ -2041,7 +2053,7 @@ fn reduce_index(
                 false,
             );
         }
-        if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+        if probing_victims() {
             eprintln!(
                 "retreat: reduction {} may not take `{}`, starting again",
                 refused.0, refused.1
@@ -3162,7 +3174,7 @@ fn reduce_index_once(
                 if let Some((replaced, lhs)) =
                     crate::hidden::hidden_constraint(&algebraic_eqs, &unknowns, &states, params)
                 {
-                    if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                    if probing_victims() {
                         let (old_l, old_r) = &algebraic_eqs[replaced];
                         eprintln!(
                             "hidden-constraint: {} = {} stands in for {} = {}",
@@ -3284,7 +3296,7 @@ fn reduce_index_once(
                     let matched_eq = &base_match;
                     if std::env::var("OXIDELICA_SUPPLY_ONCE").is_ok_and(|said| said == "2") {
                         if differentiated_ever.contains(&eq) {
-                            if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                            if probing_victims() {
                                 eprintln!("supply-once: reduction {reductions} member eq {eq} was differentiated before");
                             }
                             only_empty_reach.set(false);
@@ -3655,7 +3667,7 @@ fn reduce_index_once(
                         std::collections::HashSet::new()
                     };
                     let implicit_defs = if path_mode {
-                        if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                        if probing_victims() {
                             eprintln!("alternating-path: reduction {reductions} member eq {eq} opens through {on_path:?}");
                         }
                         alg_defs.retain(|n, _| !on_path.contains(n));
@@ -3736,7 +3748,7 @@ fn reduce_index_once(
                             if implied_row_refused()
                                 && row_follows_from_aliases(&folded, &algebraic_eqs)
                             {
-                                if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                                if probing_victims() {
                                     eprintln!(
                                         "implied-row: reduction {reductions} on {lhs:?} = {rhs:?} \
                                      gives a row the system already holds"
@@ -3832,7 +3844,7 @@ fn reduce_index_once(
                                     && when_still_open()
                                     && WHEN_STILL.with(|w| w.borrow().iter().any(|n| n == &name))
                                 {
-                                    if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                                    if probing_victims() {
                                         eprintln!(
                                             "when-still: der({name}) = 0 in reduction {reductions}"
                                         );
@@ -3858,7 +3870,7 @@ fn reduce_index_once(
                             if refuses_a_repeat_supply(&supply_once_said())
                                 && differentiated_ever.contains(&source)
                             {
-                                if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                                if probing_victims() {
                                     eprintln!(
                                     "supply-once: reduction {reductions} would differentiate eq {source} again for {name}"
                                 );
@@ -3937,7 +3949,7 @@ fn reduce_index_once(
                     // the second victim stands on that member's row.
                     if refuses_a_held_row() {
                         if let Some(at) = held_row(&algebraic_eqs, &derivative) {
-                            if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                            if probing_victims() {
                                 eprintln!(
                                     "held-row: reduction {reductions} member eq {eq} would add row {at} again"
                                 );
@@ -3954,7 +3966,7 @@ fn reduce_index_once(
                         params,
                         saved_eqs,
                     ) {
-                        if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                        if probing_victims() {
                             eprintln!(
                             "dependent-row: reduction {reductions} member eq {eq} adds row {row} the system already holds: {}",
                             format!("{l:?} = {r:?}").chars().take(200).collect::<String>()
@@ -4066,7 +4078,7 @@ fn reduce_index_once(
                 })();
                 match outcome {
                     Ok(true) => {
-                        if attempt > 0 && std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                        if attempt > 0 && probing_victims() {
                             eprintln!(
                                 "singular-set: reduction {reductions} took member {attempt} of {}",
                                 order.len()
@@ -4801,7 +4813,7 @@ fn choose_the_victim(
     // spent state may lead on to a live one. Computed only under the
     // flag, and it feeds nothing but the printing: the choice below
     // weighs exactly what it weighed before.
-    let probing = std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some();
+    let probing = probing_victims();
     let mut spent: Vec<String> = Vec::new();
     // The same walk is what a retreat reads, so it is taken wherever
     // the walk may retreat as well as under the probe.
@@ -7948,7 +7960,7 @@ pub(crate) fn compile_at(
             if !matches!(eval(said, &context), Ok(level) if level == 4.0) {
                 continue;
             }
-            if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+            if probing_victims() {
                 eprintln!(
                     "state-swap: `{}` is preferred and named under no der",
                     c.name
@@ -8838,7 +8850,7 @@ pub(crate) fn compile_at(
                     table.insert(c.name.clone(), level);
                 }
                 other => {
-                    if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                    if probing_victims() {
                         eprintln!(
                             "state-select: `{}` says `{}`, read as {other:?}",
                             c.name,
@@ -8873,7 +8885,7 @@ pub(crate) fn compile_at(
                 })
                 .collect();
             for position in halves {
-                if std::env::var_os("OXIDELICA_VICTIM_PROBE").is_some() {
+                if probing_victims() {
                     eprintln!(
                         "state-select: `{position}` is preferred with a velocity that is no state, read as default"
                     );
