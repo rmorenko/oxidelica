@@ -265,16 +265,26 @@ it, not whatever is most interesting.
 
 ## Before pushing
 
-`scripts/preflight.sh` runs on one machine what the six CI jobs run
-between them, and stops the round trip of pushing, waiting several
-minutes and finding out a linter had something to say. `--quick` is
-the fast half while a change is still moving. CI is _six_ jobs: the
-tests on three platforms, the library floor, the advisories, and a
-coverage and linters job holding a 92.5% line threshold that is easy to
-forget until it turns a commit red. The library floor is itself three
-jobs since 2026-10-13: a main pass, a pass of the dear models in
-`scripts/dear_models.txt`, and a judge under the old name that adds the
-two up and holds the sum, refusing a model that neither pass read.
+`scripts/preflight.sh` runs on one machine what CI's checks run between
+them, and stops the round trip of pushing, waiting several minutes and
+finding out a linter had something to say. `--quick` is the fast half
+while a change is still moving.
+
+CI is _twelve_ jobs on a push, out of ten written in
+`.github/workflows/ci.yml`: one that works out what the push touched
+and gates the rest, the tests on three platforms, the library floor in
+three, the heavy models in three more, the advisories, and a coverage
+and linters job holding a 92.5% line threshold that is easy to forget
+until it turns a commit red. This note said six for a long time, and
+its own next sentence then made eight of them: a reader counting green
+marks against the number had no way to be right. The heavy three are
+skipped on a push and taken on the schedule, so nine green and three
+skipped is what a full push run looks like (48605445139, 10 December).
+
+The library floor is itself three jobs since 2026-10-13: a main pass, a
+pass of the dear models in `scripts/dear_models.txt`, and a judge under
+the old name that adds the two up and holds the sum, refusing a model
+that neither pass read.
 
 Coverage is measured by `scripts/coverage.sh --summary-only`. Write
 its output to a file rather than piping it to `tail`, which eats it.
@@ -704,7 +714,9 @@ seconds on its own, and has for as long as anyone has measured. When
 the pass time next presses the ceiling, that is where to start - one
 model eating more than most families. The reference numbers for that
 judgment: the whole corpus is eleven minutes over 1043 models, and
-CI's library job runs in forty-six against a ninety-minute ceiling.
+CI's main library pass ran in forty-four against a ceiling of a hundred
+and eighty (48605445139 and `timeout-minutes` at ci.yml:255; the ninety
+this note gave was the ceiling before it was raised).
 One model taking minutes is a giant, not work that was bought.
 
 And there are now two instruments for it, so that a shift is not spent
@@ -741,7 +753,7 @@ milliseconds are still printed for the eye.
 A handful of models can own a measurement. Three `Spice3` benchmarks
 took 2693 seconds of a 3757 second run half - seventy-two percent of
 the time on three names - which is what walked the library job into
-its ninety minute ceiling, and a cancelled run is a commit nobody
+its then ninety minute ceiling, and a cancelled run is a commit nobody
 checked. Where what a model measures is the speed of the solver rather
 than how much of the library reads, it belongs in a run of its own:
 `scripts/heavy_models.txt` names the set, `library check --without`
