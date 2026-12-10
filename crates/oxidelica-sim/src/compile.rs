@@ -82,21 +82,13 @@ pub(crate) fn states_behind_algebraics<S: std::borrow::Borrow<PlanStage>>(
     algebraics: &[String],
     stages: &[S],
 ) -> Vec<Option<Vec<bool>>> {
-    let index_of_state: HashMap<&str, usize> = states.iter().map(|s| s.as_str()).zip(0..).collect();
-    let index_of_algebraic: HashMap<&str, usize> =
-        algebraics.iter().map(|a| a.as_str()).zip(0..).collect();
+    let named = NameIndex::of(states, algebraics);
     let mut through_algebraic: Vec<Option<Vec<bool>>> = vec![None; algebraics.len()];
     for stage in stages {
         match stage.borrow() {
             PlanStage::Explicit { var, expr } => {
                 let mut row = vec![false; states.len()];
-                reached_by(
-                    expr,
-                    &mut row,
-                    &through_algebraic,
-                    &index_of_state,
-                    &index_of_algebraic,
-                );
+                reached_by(expr, &mut row, &through_algebraic, &named);
                 through_algebraic[*var] = Some(row);
             }
             PlanStage::Implicit {
@@ -108,29 +100,11 @@ pub(crate) fn states_behind_algebraics<S: std::borrow::Borrow<PlanStage>>(
                 // Everything the block reads reaches everything it solves.
                 let mut row = vec![false; states.len()];
                 for (_, expr) in inner {
-                    reached_by(
-                        expr,
-                        &mut row,
-                        &through_algebraic,
-                        &index_of_state,
-                        &index_of_algebraic,
-                    );
+                    reached_by(expr, &mut row, &through_algebraic, &named);
                 }
                 for (lhs, rhs) in residuals {
-                    reached_by(
-                        lhs,
-                        &mut row,
-                        &through_algebraic,
-                        &index_of_state,
-                        &index_of_algebraic,
-                    );
-                    reached_by(
-                        rhs,
-                        &mut row,
-                        &through_algebraic,
-                        &index_of_state,
-                        &index_of_algebraic,
-                    );
+                    reached_by(lhs, &mut row, &through_algebraic, &named);
+                    reached_by(rhs, &mut row, &through_algebraic, &named);
                 }
                 for &var in vars {
                     through_algebraic[var] = Some(row.clone());
@@ -323,21 +297,43 @@ mod equation_name_tests {
     }
 }
 
+/// Which state each name is, and which algebraic variable each name is:
+/// a name an equation mentions is one, the other, or neither.
+///
+/// The two tables are built together in three places and asked together
+/// in seven, because they are one question with one answer out of the
+/// pair. Handed over as two arguments they were two things a reader had
+/// to notice always travelled side by side, and a call wanting to ask
+/// the question had five arguments to get right rather than four.
+///
+/// A fourth place builds the algebraic table on its own, to read what a
+/// definition moves with, and that one is not this: it never asks about
+/// a state.
+struct NameIndex<'a> {
+    state: HashMap<&'a str, usize>,
+    algebraic: HashMap<&'a str, usize>,
+}
+
+impl<'a> NameIndex<'a> {
+    /// The names of the states and of the algebraic variables, each
+    /// against its own position in the list it came from.
+    fn of(states: &'a [String], algebraics: &'a [String]) -> NameIndex<'a> {
+        NameIndex {
+            state: states.iter().map(|s| s.as_str()).zip(0..).collect(),
+            algebraic: algebraics.iter().map(|a| a.as_str()).zip(0..).collect(),
+        }
+    }
+}
+
 /// The states one expression reaches, directly or through the algebraic
 /// variables it names.
-fn reached_by(
-    expr: &Expr,
-    out: &mut [bool],
-    through: &[Option<Vec<bool>>],
-    index_of_state: &HashMap<&str, usize>,
-    index_of_algebraic: &HashMap<&str, usize>,
-) {
+fn reached_by(expr: &Expr, out: &mut [bool], through: &[Option<Vec<bool>>], named: &NameIndex) {
     let mut refs = Vec::new();
     expr.collect_refs(&mut refs);
     for name in refs {
-        if let Some(&state) = index_of_state.get(name) {
+        if let Some(&state) = named.state.get(name) {
             out[state] = true;
-        } else if let Some(&algebraic) = index_of_algebraic.get(name) {
+        } else if let Some(&algebraic) = named.algebraic.get(name) {
             match through.get(algebraic) {
                 Some(Some(inherited)) => {
                     for (state, &touched) in inherited.iter().enumerate() {
@@ -350,15 +346,78 @@ fn reached_by(
     }
 }
 
+#[cfg(test)]
+mod name_index_tests {
+    use super::{reached_by, NameIndex};
+    use oxidelica_parser::{BinOp, Expr};
+    use std::sync::Arc;
+
+    fn names(given: &[&str]) -> Vec<String> {
+        given.iter().map(|name| name.to_string()).collect()
+    }
+
+    /// Each table is filled from its own list. Filling them from each
+    /// other's is the one silent mistake building the pair in one place
+    /// can make, and nothing downstream would say so: a name would come
+    /// back with a position, just the wrong one, out of the wrong list.
+    #[test]
+    fn each_table_is_filled_from_its_own_list() {
+        let states = names(&["x", "y"]);
+        let algebraics = names(&["a"]);
+        let named = NameIndex::of(&states, &algebraics);
+        assert_eq!(named.state.get("x"), Some(&0), "first state, first place");
+        assert_eq!(named.state.get("y"), Some(&1), "second state, second");
+        assert_eq!(named.algebraic.get("a"), Some(&0), "and the algebraic");
+        assert_eq!(named.state.get("a"), None, "an algebraic is no state");
+        assert_eq!(named.algebraic.get("x"), None, "nor a state an algebraic");
+    }
+
+    /// A name that is an algebraic variable reaches whatever that
+    /// variable was worked out from, and an entry that was never worked
+    /// out reaches everything - the safe side, because a missing entry
+    /// would quietly cost the Jacobian a term while an extra one only
+    /// costs an evaluation.
+    #[test]
+    fn a_reach_through_an_algebraic_is_what_that_one_reaches() {
+        let states = names(&["x", "y"]);
+        let algebraics = names(&["a"]);
+        let named = NameIndex::of(&states, &algebraics);
+        let expr = Expr::Ref("a".to_string());
+
+        let mut out = vec![false; 2];
+        reached_by(&expr, &mut out, &[Some(vec![false, true])], &named);
+        assert_eq!(out, vec![false, true], "a reaches what a was computed from");
+
+        let mut out = vec![false; 2];
+        reached_by(&expr, &mut out, &[None], &named);
+        assert_eq!(out, vec![true, true], "not worked out reaches everything");
+    }
+
+    /// A state is read directly, and a name that is neither is passed
+    /// over rather than guessed about.
+    #[test]
+    fn a_state_is_read_directly_and_a_stranger_not_at_all() {
+        let states = names(&["x", "y"]);
+        let algebraics = names(&["a"]);
+        let named = NameIndex::of(&states, &algebraics);
+        let expr = Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Ref("y".to_string())),
+            Arc::new(Expr::Ref("stranger".to_string())),
+        );
+        let mut out = vec![false; 2];
+        reached_by(&expr, &mut out, &[None], &named);
+        assert_eq!(out, vec![false, true], "y and nothing the stranger brings");
+    }
+}
+
 pub(crate) fn jacobian_structure(
     states: &[String],
     algebraics: &[String],
     derivatives: &[Expr],
     stages: &[PlanStage],
 ) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
-    let index_of_state: HashMap<&str, usize> = states.iter().map(|s| s.as_str()).zip(0..).collect();
-    let index_of_algebraic: HashMap<&str, usize> =
-        algebraics.iter().map(|a| a.as_str()).zip(0..).collect();
+    let named = NameIndex::of(states, algebraics);
 
     let through_algebraic = states_behind_algebraics(states, algebraics, stages);
 
@@ -366,13 +425,7 @@ pub(crate) fn jacobian_structure(
     let mut rows_of_column: Vec<Vec<usize>> = vec![Vec::new(); states.len()];
     for (row, expr) in derivatives.iter().enumerate() {
         let mut touched = vec![false; states.len()];
-        reached_by(
-            expr,
-            &mut touched,
-            &through_algebraic,
-            &index_of_state,
-            &index_of_algebraic,
-        );
+        reached_by(expr, &mut touched, &through_algebraic, &named);
         for (column, &yes) in touched.iter().enumerate() {
             if yes {
                 rows_of_column[column].push(row);
@@ -10455,14 +10508,7 @@ impl CompiledModel {
             .into_iter()
             .map(|row| Some(row.unwrap_or_else(|| vec![false; self.states.len()])))
             .collect();
-        let index_of_state: HashMap<&str, usize> =
-            self.states.iter().map(|s| s.as_str()).zip(0..).collect();
-        let index_of_algebraic: HashMap<&str, usize> = self
-            .algebraics
-            .iter()
-            .map(|a| a.as_str())
-            .zip(0..)
-            .collect();
+        let named = NameIndex::of(&self.states, &self.algebraics);
         let candidates = |touched: &[bool]| -> Vec<usize> {
             touched
                 .iter()
@@ -10479,20 +10525,8 @@ impl CompiledModel {
             .iter()
             .map(|equation| {
                 let mut touched = vec![false; self.states.len()];
-                reached_by(
-                    &equation.lhs,
-                    &mut touched,
-                    &through,
-                    &index_of_state,
-                    &index_of_algebraic,
-                );
-                reached_by(
-                    &equation.rhs,
-                    &mut touched,
-                    &through,
-                    &index_of_state,
-                    &index_of_algebraic,
-                );
+                reached_by(&equation.lhs, &mut touched, &through, &named);
+                reached_by(&equation.rhs, &mut touched, &through, &named);
                 candidates(&touched)
             })
             .collect();
