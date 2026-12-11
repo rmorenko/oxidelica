@@ -732,7 +732,7 @@ fn build_plan(
         }
     }
 
-    let mentions = |expr: &Expr, name: &str| -> bool { names_once(expr).contains(&name) };
+    let mentions = |expr: &Expr, name: &str| -> bool { expr.mentions(name) };
     // What the slope test may treat as a number. A parameter is one,
     // and so is an algebraic name whose own equation reads it off a
     // constant: `R_rel.T[3,2] = e[3]*e[2] + ... - e[1]*sin(phi)` with
@@ -1772,7 +1772,7 @@ fn refold_skip_enabled() -> bool {
 /// reduction the equation list is only appended to, so the pair at an
 /// index is the pair that was there before.
 fn solve_shape(lhs: &Expr, rhs: &Expr, name: &str, params: &HashMap<String, f64>) -> SolveShape {
-    let mentions = |expr: &Expr| names_once(expr).contains(&name);
+    let mentions = |expr: &Expr| expr.mentions(name);
     if (matches!(lhs, Expr::Ref(n) if n == name) && !mentions(rhs))
         || (matches!(rhs, Expr::Ref(n) if n == name) && !mentions(lhs))
     {

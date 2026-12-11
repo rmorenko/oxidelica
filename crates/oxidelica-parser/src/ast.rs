@@ -1400,6 +1400,32 @@ impl Expr {
         });
     }
 
+    /// Whether the expression mentions this name anywhere.
+    ///
+    /// Built on the same walk as `collect_refs` and deliberately not on
+    /// a match of its own, so that the two cannot come to disagree about
+    /// which variants hold a name: a walk written out by hand stops at
+    /// the variants it does not name, and a reader comparing this answer
+    /// against that one would have no way to see it.
+    ///
+    /// Five places asked this question in three spellings - collect the
+    /// names and call `contains`, collect them and `any` over an
+    /// equality, or collect them sorted and call `contains` - and the
+    /// third is the dear one, since sorting a handful of names to decide
+    /// a membership is work for nothing. This answers without gathering
+    /// anything at all. The walk itself is not shortened: `for_each` has
+    /// no way to stop early, and giving it one is a change to the walk
+    /// rather than to its reader.
+    pub fn mentions(&self, name: &str) -> bool {
+        let mut found = false;
+        self.for_each(&mut |expr| {
+            if let Expr::Ref(written) = expr {
+                found |= written == name;
+            }
+        });
+        found
+    }
+
     /// Apply `look` to this expression and to every expression written
     /// inside it, the outermost first.
     ///
@@ -1472,6 +1498,48 @@ mod tests {
 
     fn der(name: &str) -> Expr {
         Expr::Call("der".into(), vec![r(name)])
+    }
+
+    /// `mentions` is asserted against `collect_refs` rather than against
+    /// a list written by hand, because the two answers must agree and
+    /// agreement is the only property worth pinning: a walk written out
+    /// by hand stops at the variants it does not name, and a `mentions`
+    /// that grew its own match would answer differently about a
+    /// subscript or a matrix row with nothing to say so.
+    ///
+    /// The expression is built from the awkward variants on purpose - a
+    /// call, an index with a name in its subscript, a matrix row, a
+    /// range - so that the agreement is tested where a hand-written walk
+    /// would be likeliest to part company.
+    #[test]
+    fn mentioning_a_name_agrees_with_gathering_the_names() {
+        let a = |e: Expr| std::sync::Arc::new(e);
+        let expr = Expr::Bin(
+            BinOp::Add,
+            a(Expr::Index(
+                a(r("table")),
+                vec![r("row"), Expr::Number(2.0)],
+            )),
+            a(Expr::MatrixRows(vec![
+                vec![der("phi"), r("omega")],
+                vec![Expr::Range(a(r("first")), None, a(r("last")))],
+            ])),
+        );
+        let mut gathered = Vec::new();
+        expr.collect_refs(&mut gathered);
+        assert!(
+            !gathered.is_empty(),
+            "the expression must hold names, or the agreement is vacuous"
+        );
+        for name in [
+            "table", "row", "phi", "omega", "first", "last", "der", "stranger", "",
+        ] {
+            assert_eq!(
+                expr.mentions(name),
+                gathered.contains(&name),
+                "the two answers part company over {name:?}"
+            );
+        }
     }
 
     #[test]

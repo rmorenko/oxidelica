@@ -241,6 +241,11 @@ pub(crate) fn solve_linear_known(
         )
         .ok()?,
     );
+    // Not `slope.mentions(var)`, though that is the one spelling
+    // everywhere else: the names are gathered a few lines down for
+    // `wanted` whatever the answer here is, so asking the gathered list
+    // costs a scan where the method costs a second walk of the tree.
+    // The comment below says what a walk too many costs on this path.
     let mut refs = Vec::new();
     slope.collect_refs(&mut refs);
     if refs.contains(&var) {
@@ -364,13 +369,13 @@ pub(crate) fn solve_reciprocal_known(
     let right = as_reciprocal(rhs, var, &fresh)?;
     // Both sides free of the divisor shape means the variable never
     // appeared at all, and this is not the equation for it.
-    if !mentions_name(&left, &fresh) && !mentions_name(&right, &fresh) {
+    if !left.mentions(&fresh) && !right.mentions(&fresh) {
         return None;
     }
     let solved = solve_linear_known(&left, &right, &fresh, known)?;
     // The reciprocal's own solution must not mention the variable it
     // replaced, or the inversion would be circular.
-    if mentions_name(&solved, var) || mentions_name(&solved, &fresh) {
+    if solved.mentions(var) || solved.mentions(&fresh) {
         return None;
     }
     // A reciprocal of zero is the equation saying it has no solution,
@@ -402,7 +407,7 @@ fn as_reciprocal(expr: &Expr, var: &str, fresh: &str) -> Option<Expr> {
         {
             // The dividend still has to be clean: `var / var` is one,
             // not something to solve.
-            if mentions_name(dividend, var) {
+            if dividend.mentions(var) {
                 return None;
             }
             Some(Expr::Bin(
@@ -416,13 +421,6 @@ fn as_reciprocal(expr: &Expr, var: &str, fresh: &str) -> Option<Expr> {
             .try_map_children(&mut |child| as_reciprocal(child, var, fresh).ok_or(()))
             .ok(),
     }
-}
-
-/// Whether an expression mentions a name.
-fn mentions_name(expr: &Expr, var: &str) -> bool {
-    let mut refs = Vec::new();
-    expr.collect_refs(&mut refs);
-    refs.contains(&var)
 }
 
 /// Whether a slope written as a conditional takes the value zero on
@@ -825,7 +823,7 @@ pub(crate) fn differentiate_at(
         // `OXIDELICA_NO_STILL_SLOPE` keeps the old reading so one
         // binary can be measured against itself.
         Expr::Call(..)
-            if matches!(target, DiffTarget::Variable { name, .. } if !mentions_name(expr, name))
+            if matches!(target, DiffTarget::Variable { name, .. } if !expr.mentions(name))
                 && !crate::walk::switch_set("OXIDELICA_NO_STILL_SLOPE") =>
         {
             Expr::Number(0.0)
@@ -1028,7 +1026,7 @@ pub(crate) fn differentiate_at(
                         Expr::If(c, ..) if matches!(c.as_ref(), Expr::Ref(_)) => plain = false,
                         _ => {}
                     });
-                    plain && !mentions_name(e, name)
+                    plain && !e.mentions(name)
                 };
                 if still(a) {
                     return Ok(bin(Mul, (**a).clone(), d(b)?));
@@ -1117,7 +1115,7 @@ pub(crate) fn differentiate_at(
                 _ if crate::param_exponent_enabled()
                     && match target {
                         DiffTarget::Time { .. } => does_not_move(exponent, target),
-                        DiffTarget::Variable { name, .. } => !mentions_name(exponent, name),
+                        DiffTarget::Variable { name, .. } => !exponent.mentions(name),
                     } =>
                 {
                     // Deliberately only polynomials: the usual power
@@ -1160,7 +1158,7 @@ pub(crate) fn differentiate_at(
             // still takes the second body, where one was written.
             let moves = |arg: &Expr| match target {
                 DiffTarget::Time { .. } => !does_not_move(arg, target),
-                DiffTarget::Variable { name: var, .. } => mentions_name(arg, var),
+                DiffTarget::Variable { name: var, .. } => arg.mentions(var),
             };
             if carries
                 .iter()
@@ -1178,7 +1176,7 @@ pub(crate) fn differentiate_at(
                     (Handed::Still, Some(arg))
                         if !match target {
                             DiffTarget::Time { .. } => does_not_move(arg, target),
-                            DiffTarget::Variable { name: var, .. } => !mentions_name(arg, var),
+                            DiffTarget::Variable { name: var, .. } => !arg.mentions(var),
                         } =>
                     {
                         return Err(format!(
@@ -1932,11 +1930,7 @@ fn does_not_move(expr: &Expr, target: &DiffTarget) -> bool {
             // through itself, which is what keeps a definition that
             // mentions its own name from being read as constant.
             match alg_defs.get(name) {
-                Some(definition) => {
-                    let mut refs = Vec::new();
-                    definition.collect_refs(&mut refs);
-                    !refs.iter().any(|r| *r == name) && does_not_move(definition, target)
-                }
+                Some(definition) => !definition.mentions(name) && does_not_move(definition, target),
                 None => false,
             }
         }
