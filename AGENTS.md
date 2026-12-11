@@ -213,14 +213,21 @@ The six percent is counted in minutes of the run half, not in the
 counters of work. The counters are the better instrument for lists and
 for victims, where they are exact and the two halves of a pair agree on
 them byte for byte. They are not the instrument for price, because work
-a change adds is not always work the counters count: the damped trials
-of a Levenberg-Marquardt step are not Newton iterations, so a stack of
-four keys that won `BranchingPipes3` showed `work:` moved by nothing
-but that model's own - 526 points, 2565 Newton steps, 7 Jacobians -
-while the clock showed sixteen percent, twelve of it after the
-flattening drift was taken out (/tmp/m579/p3_off.txt and p3_on.txt,
-4 November). Measuring with an instrument that does not register the
-quantity is not a second opinion; it is no measurement. And minutes are
+a change adds is not always work the counters count. Measuring with an
+instrument that does not register the quantity is not a second opinion;
+it is no measurement - so ask the line what it counts before reading a
+nothing out of it. The example this note was written on no longer
+serves: a stack of four keys that won `BranchingPipes3` showed `work:`
+moved by nothing but that model's own - 526 points, 2565 Newton steps,
+7 Jacobians - while the clock showed sixteen percent, twelve of it
+after the flattening drift was taken out (/tmp/m579/p3_off.txt and
+p3_on.txt, 4 November); the damped trials it was spent on were not
+Newton iterations and no counter saw them. Thirty-one minutes after
+this paragraph was written, `6280c260` gave them one, documented at
+`work.rs:34` as counted apart for exactly that reason and tested at
+`cli.rs:746`, and the line now ends `jacobians apart, damped`. The
+warning stands; its example does not, and it was carried for five weeks
+as though it did. And minutes are
 what is spent: the heavy job's ceiling of 240 and the library job's of
 180 are both in minutes. The drift of the run half between halves of
 equal work is about two percent, measured, so a figure above that is
