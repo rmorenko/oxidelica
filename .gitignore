@@ -15,5 +15,9 @@ dist/
 
 # Where `cargo mutants` writes its verdicts. Left in place it turns the
 # prose check of the preflight red, which reads as a fault of whatever
-# was being measured.
+# was being measured. Both names, because the tool moves the previous
+# run aside under the second one rather than overwriting it - so the
+# note above came true on the second run, having guarded only the
+# first. Both literals are in the 27.1.0 binary beside `output_dir`.
 /mutants.out/
+/mutants.out.old/
