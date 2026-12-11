@@ -1624,3 +1624,34 @@ fn a_jacobian_is_kept_as_a_band_only_where_the_band_pays() {
     assert_eq!(band(8), None, "eight states do not pay for a band of one");
     assert_eq!(band(9), Some(1), "nine states do");
 }
+
+/// The same chain written backwards, which is what makes the reading of
+/// starts need more than one round.
+///
+/// One round walks the algebraic equations once and learns from each as
+/// it goes, so a chain written in the order it resolves - `x`, then
+/// `V`, then `fV`, then `m` - is finished before the first round ends.
+/// Written the other way round, each pass can learn exactly one link:
+/// `x` from the state's own start, then `V`, then `fV`, then `m`. The
+/// mass comes out at the same two thousand either way, and that is the
+/// point - the answer is a property of the model, while the number of
+/// rounds is a property of how it was written.
+///
+/// What this watches is the advance of the round counter, which nothing
+/// asked about before: the suite reached round four, but no test
+/// asserted on anything a later round had learned, so a counter that
+/// stopped advancing cost nothing anybody could see.
+#[test]
+fn a_chain_written_backwards_is_read_over_several_rounds() {
+    let model = parse_model(
+        "model M parameter Real A = 2; parameter Real d = 1000; \
+         Real s(start = 1.5); Real x; Real V; Real fV; Real m; \
+         equation m = fV * d; fV = V; V = A * x; x = s - 0.5; \
+         der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 2000.0).abs() < 1e-9, "m = {m}");
+}
