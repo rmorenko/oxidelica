@@ -536,6 +536,58 @@ fn the_banded_solver_agrees_with_the_dense_one() {
 }
 
 #[test]
+fn the_pivot_row_is_the_largest_magnitude_at_or_below_the_diagonal() {
+    // The search the four eliminations here share. It picks by
+    // magnitude, so a large negative beats a small positive.
+    let m = vec![
+        vec![1.0, 0.0, 0.0],
+        vec![-9.0, 0.0, 0.0],
+        vec![2.0, 0.0, 0.0],
+    ];
+    assert_eq!(pivot_row_of(&m, 0, 3), Some(1));
+
+    // Rows above the column are not candidates: at column 1 the row
+    // holding -9.0 is behind the diagonal and out of the running.
+    let m = vec![
+        vec![0.0, -9.0, 0.0],
+        vec![0.0, 1.0, 0.0],
+        vec![0.0, 4.0, 0.0],
+    ];
+    assert_eq!(pivot_row_of(&m, 1, 3), Some(2));
+
+    // `n` is a bound and not the matrix's height, because
+    // `solve_linear` takes it from the right-hand side: with n = 2 the
+    // third row is not looked at however large it is.
+    let m = vec![vec![1.0], vec![2.0], vec![99.0]];
+    assert_eq!(pivot_row_of(&m, 0, 2), Some(1));
+
+    // An empty range has no row to give back.
+    assert_eq!(pivot_row_of(&m, 3, 3), None);
+
+    // A column of exact zeros still names a row - the search answers
+    // which row, and whether that row is a usable pivot is the
+    // caller's question, asked differently by each of the four. Which
+    // row it names is the *last* of the equals, because that is what
+    // `max_by` promises; this assertion was written the other way
+    // round first and the tests said otherwise.
+    let flat = vec![vec![0.0, 0.0], vec![0.0, 0.0]];
+    assert_eq!(pivot_row_of(&flat, 0, 2), Some(1));
+
+    // And a value that is not a number compares as `Equal` to
+    // everything, since `partial_cmp` cannot order it and the fallback
+    // says so. With last-of-equals, that means a `NaN` row wins the
+    // search whenever it sits last - it is not passed over.
+    let nan_last = vec![vec![1.0, 0.0], vec![f64::NAN, 0.0]];
+    assert_eq!(pivot_row_of(&nan_last, 0, 2), Some(1));
+    let nan_first = vec![vec![f64::NAN, 0.0], vec![1.0, 0.0]];
+    assert_eq!(pivot_row_of(&nan_first, 0, 2), Some(1));
+    // These pin what the search does. They make no claim that the four
+    // callers are right to differ on what to do about such a pivot
+    // afterwards - only `inverse` tests `is_nan()` - which is a
+    // question about the compiler's behaviour and not about this move.
+}
+
+#[test]
 fn the_smallest_pivot_sees_what_an_absolute_floor_misses() {
     // The matrix a duplicated equation leaves once finite differences
     // have been over it: the second row is the first, give or take the

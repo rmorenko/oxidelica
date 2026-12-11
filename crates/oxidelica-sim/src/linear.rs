@@ -259,16 +259,35 @@ pub(crate) fn reads_underdetermined(
 /// as a live coefficient. The caller compares this against the
 /// matrix's own scale, which is a question about the block rather than
 /// about the floating-point format.
+/// The row at or below `col` whose entry in that column is largest in
+/// magnitude - partial pivoting, asked the same way by the four places
+/// here that eliminate. `None` only where the range is empty, which is
+/// `col >= n`; `n` is a parameter and not `a.len()`, because
+/// `solve_linear` takes it from the right-hand side.
+///
+/// Written out once because the four askings had quietly drifted apart
+/// on a pivot that is not a number. `NaN` never wins this comparison -
+/// `partial_cmp` answers `None` there and the fallback is `Equal` - so
+/// the search hands back a row whose pivot may be `NaN`, and what
+/// happens next differs by caller: `inverse` tests `is_nan()` and
+/// refuses, the other three test only a magnitude against a floor, and
+/// `NaN < 1e-14` is false. Naming the search does not settle that - each
+/// caller still checks the pivot it is given, exactly as before - but it
+/// puts the question in one place instead of four.
+pub(crate) fn pivot_row_of(a: &[Vec<f64>], col: usize, n: usize) -> Option<usize> {
+    (col..n).max_by(|&r1, &r2| {
+        a[r1][col]
+            .abs()
+            .partial_cmp(&a[r2][col].abs())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
+}
+
 pub(crate) fn smallest_pivot(a: &mut [Vec<f64>]) -> f64 {
     let n = a.len();
     let mut smallest = f64::INFINITY;
     for col in 0..n {
-        let Some(pivot_row) = (col..n).max_by(|&r1, &r2| {
-            a[r1][col]
-                .abs()
-                .partial_cmp(&a[r2][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        }) else {
+        let Some(pivot_row) = pivot_row_of(a, col, n) else {
             return 0.0;
         };
         let pivot = a[pivot_row][col].abs();
@@ -306,12 +325,7 @@ pub(crate) fn smallest_pivot(a: &mut [Vec<f64>]) -> f64 {
 pub(crate) fn null_direction(a: &mut [Vec<f64>]) -> Option<Vec<f64>> {
     let n = a.len();
     for col in 0..n {
-        let pivot_row = (col..n).max_by(|&r1, &r2| {
-            a[r1][col]
-                .abs()
-                .partial_cmp(&a[r2][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot_row = pivot_row_of(a, col, n)?;
         if a[pivot_row][col].abs() < 1e-14 {
             // This unknown is free. Back-substitute the triangular
             // block above it for what the other unknowns must be.
@@ -349,12 +363,7 @@ pub(crate) fn inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
         .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
         .collect();
     for col in 0..n {
-        let pivot_row = (col..n).max_by(|&r1, &r2| {
-            m[r1][col]
-                .abs()
-                .partial_cmp(&m[r2][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot_row = pivot_row_of(&m, col, n)?;
         let pivot = m[pivot_row][col].abs();
         if pivot.is_nan() || pivot < 1e-14 {
             return None;
@@ -449,12 +458,7 @@ pub(crate) fn solve_linear(a: &mut [Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     let n = b.len();
     let mut x = b.to_vec();
     for col in 0..n {
-        let pivot_row = (col..n).max_by(|&r1, &r2| {
-            a[r1][col]
-                .abs()
-                .partial_cmp(&a[r2][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot_row = pivot_row_of(a, col, n)?;
         if a[pivot_row][col].abs() < 1e-14 {
             return None;
         }
