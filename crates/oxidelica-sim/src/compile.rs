@@ -4808,6 +4808,43 @@ fn prefer_the_fresh(candidates: Vec<String>, weighed_before: impl Fn(&str) -> bo
     }
 }
 
+/// The names read by whatever defines `name`, in the order they are
+/// written; nothing, where nothing defines it.
+///
+/// Three walks over the same graph ask this question. Two are below in
+/// `choose_the_victim` - the one that finds the reachable states and the
+/// one that finds the spent ones - and `cone_of` in `sensitivity.rs` asks
+/// it a third time in its own spelling, where it wants the definition
+/// itself and not only the names it reads.
+///
+/// The second arm is a fix that had to be threaded through all three,
+/// and the comment at the first walk says what half a threading costs: a
+/// name an equation *determines without defining* is reached only
+/// through that arm, and a walk missing it stops at the current and
+/// never sees the flux behind it, so a constraint that does pin a state
+/// is reported as pinning none. Kept in one place so that the next arm
+/// cannot be added to two walks out of three.
+///
+/// The precedence is silent and load-bearing: a name in both maps is
+/// answered by its explicit definition, and the implicit equation is not
+/// consulted. So is the order - the walks below push this answer onto a
+/// queue, and the order it comes off the queue in decides which of two
+/// equally sensitive states is demoted.
+fn reads_behind(
+    name: &str,
+    alg_defs: &HashMap<String, Expr>,
+    implicit_defs: &HashMap<String, (Expr, Expr)>,
+) -> Vec<String> {
+    let mut named = Vec::new();
+    if let Some(definition) = alg_defs.get(name) {
+        definition.collect_refs(&mut named);
+    } else if let Some((l, r)) = implicit_defs.get(name) {
+        l.collect_refs(&mut named);
+        r.collect_refs(&mut named);
+    }
+    named.into_iter().map(str::to_string).collect()
+}
+
 /// Which state a constraint demotes.
 ///
 /// The choice is a pivot: the constraint has to *determine* the
@@ -4862,32 +4899,20 @@ fn choose_the_victim(
             seen.push(name.clone());
             if states.iter().any(|s| s == &name) {
                 reachable.push(name.clone());
-            } else if let Some(definition) = alg_defs.get(&name) {
-                let mut more = Vec::new();
-                definition.collect_refs(&mut more);
-                queue.extend(more.into_iter().map(str::to_string));
-            } else if let Some((l, r)) = implicit_defs.get(&name) {
-                // The same reach through an equation that determines a
-                // name without defining it. Left out, the walk stops at
-                // the current and never sees the flux behind it, so a
-                // constraint that does pin a state is reported as
-                // pinning none - the differentiation succeeds and the
-                // model is refused one line later, which is the worse
-                // half of a fix that only went halfway.
-                let mut more = Vec::new();
-                l.collect_refs(&mut more);
-                r.collect_refs(&mut more);
-                queue.extend(more.into_iter().map(str::to_string));
+            } else {
+                queue.extend(reads_behind(&name, alg_defs, implicit_defs));
             }
         }
     }
-    // The fifth arm the walk above does not have: a name that is a key
-    // in `dummies` is a state some earlier reduction already spent, and
-    // the walk stops there silently. Under the probe it is recorded as
-    // a credit and the walk goes on through its definition, because a
-    // spent state may lead on to a live one. Computed only under the
-    // flag, and it feeds nothing but the printing: the choice below
-    // weighs exactly what it weighed before.
+    // The arm the walk above does not have, and now the only thing the
+    // two walks differ by, since the reach through definitions is one
+    // call in both: a name that is a key in `dummies` is a state some
+    // earlier reduction already spent, and the walk above stops there
+    // silently. Here it is recorded as a credit and the walk goes on
+    // through its definition, because a spent state may lead on to a
+    // live one. Computed only under the flag or a possible retreat, and
+    // it feeds nothing but the printing: the choice below weighs exactly
+    // what it weighed before.
     let probing = probing_victims();
     let mut spent: Vec<String> = Vec::new();
     // The same walk is what a retreat reads, so it is taken wherever
@@ -4918,12 +4943,7 @@ fn choose_the_victim(
                     follow(rhs, &mut queue);
                 }
             }
-            if let Some(definition) = alg_defs.get(&name) {
-                follow(definition, &mut queue);
-            } else if let Some((l, r)) = implicit_defs.get(&name) {
-                follow(l, &mut queue);
-                follow(r, &mut queue);
-            }
+            queue.extend(reads_behind(&name, alg_defs, implicit_defs));
         }
         spent.sort();
         spent.dedup();
@@ -12515,10 +12535,12 @@ mod held_tests {
 #[cfg(test)]
 mod tie_tests {
     use super::{
-        drop_the_unbordered, drop_the_undetermined, prefer_the_fresh, relative_weight,
-        zero_forgets_an_unknown,
+        drop_the_unbordered, drop_the_undetermined, prefer_the_fresh, reads_behind,
+        relative_weight, zero_forgets_an_unknown,
     };
+    use oxidelica_parser::{BinOp, Expr};
     use std::collections::HashMap;
+    use std::sync::Arc;
 
     #[test]
     fn a_through_weight_is_read_for_the_candidates_own_size() {
@@ -12655,6 +12677,64 @@ mod tie_tests {
         assert_eq!(
             drop_the_undetermined(names(&["heavy", "small"]), far_from_one),
             names(&["heavy"])
+        );
+    }
+
+    /// What `reads_behind` promises, asserted on it rather than through
+    /// one of the walks. Both walks in `choose_the_victim` were routed
+    /// onto it in one step, and three of its four properties are silent
+    /// in the code: that the implicit arm reads *both* sides, that an
+    /// explicit definition wins over an implicit equation for the same
+    /// name, and that a name nothing defines is an empty answer rather
+    /// than a refusal.
+    ///
+    /// The order matters and is the fourth: the walks push this answer
+    /// onto a queue, and the order names come off it decides which of
+    /// two equally sensitive states is demoted. So the answer is
+    /// asserted as a sequence and not as a set. Watched: reading only
+    /// `l` of the implicit pair gives `["flux"]`, and swapping the two
+    /// arms gives `["x", "y"]` for the name defined twice.
+    #[test]
+    fn a_names_definition_is_read_explicit_first_and_both_sides_of_an_implicit() {
+        let plus = |l: &str, r: &str| {
+            Expr::Bin(
+                BinOp::Add,
+                Arc::new(Expr::Ref(l.to_string())),
+                Arc::new(Expr::Ref(r.to_string())),
+            )
+        };
+        let mut alg: HashMap<String, Expr> = HashMap::new();
+        alg.insert("u".to_string(), plus("two", "x"));
+        alg.insert("both".to_string(), Expr::Ref("explicit".to_string()));
+        let mut implicit: HashMap<String, (Expr, Expr)> = HashMap::new();
+        implicit.insert(
+            "current".to_string(),
+            (Expr::Ref("flux".to_string()), plus("r", "i")),
+        );
+        implicit.insert(
+            "both".to_string(),
+            (Expr::Ref("x".to_string()), Expr::Ref("y".to_string())),
+        );
+
+        assert_eq!(
+            reads_behind("u", &alg, &implicit),
+            vec!["two", "x"],
+            "an explicit definition, in the order it is written"
+        );
+        assert_eq!(
+            reads_behind("current", &alg, &implicit),
+            vec!["flux", "r", "i"],
+            "both sides of the implicit equation, left before right"
+        );
+        assert_eq!(
+            reads_behind("both", &alg, &implicit),
+            vec!["explicit"],
+            "defined twice: the explicit definition answers and the \
+             implicit equation is not consulted"
+        );
+        assert!(
+            reads_behind("stranger", &alg, &implicit).is_empty(),
+            "nothing defines it, so the walk has nowhere to go from it"
         );
     }
 }
