@@ -1972,8 +1972,7 @@ fn alternating_path_names(
     let names_state = |e: usize| {
         let (l, r) = &algebraic_eqs[e];
         let mut named = Vec::new();
-        l.collect_refs(&mut named);
-        r.collect_refs(&mut named);
+        names_as_written(l, r, &mut named);
         named.iter().any(|n| states.iter().any(|s| s == n))
     };
     // Parent of each equation reached: the unknown it was reached by.
@@ -3380,8 +3379,7 @@ fn reduce_index_once(
                     return false;
                 }
                 let mut named = Vec::new();
-                l.collect_refs(&mut named);
-                r.collect_refs(&mut named);
+                names_as_written(l, r, &mut named);
                 named.iter().any(|n| states.iter().any(|s| s == n))
             };
             let (first, rest): (Vec<usize>, Vec<usize>) =
@@ -7573,8 +7571,7 @@ fn evaluate_parameters(
                 .filter(|(at, _)| !claimed.contains(at))
                 .find_map(|(at, equation)| {
                     let mut named = Vec::new();
-                    equation.lhs.collect_refs(&mut named);
-                    equation.rhs.collect_refs(&mut named);
+                    names_as_written(&equation.lhs, &equation.rhs, &mut named);
                     if !named.iter().any(|name| *name == c.name) {
                         return None;
                     }
@@ -10744,9 +10741,9 @@ impl CompiledModel {
                 // to: `m_nom = 2*Av` determines `Av` and nothing else,
                 // and handing it a state would leave that state's own
                 // start unpinned for nothing.
+                let equation = &initial_equations[condition];
                 let mut named = Vec::new();
-                initial_equations[condition].lhs.collect_refs(&mut named);
-                initial_equations[condition].rhs.collect_refs(&mut named);
+                names_as_written(&equation.lhs, &equation.rhs, &mut named);
                 if named
                     .iter()
                     .any(|name| unsettled.iter().any(|(had, _)| had == name))
@@ -11400,6 +11397,15 @@ impl CompiledModel {
                     claimed[state] = taken.is_some();
                 }
             } else {
+                // Not `names_as_written`, though it reads like the four
+                // places that are: this gathers every initial equation
+                // into one buffer and asks about the whole list, and
+                // that helper clears the buffer it is handed - for the
+                // callers that reuse one across a loop, which is the
+                // opposite of what happens here. Routed onto it, this
+                // would answer about the last equation alone, and the
+                // states the earlier ones mention would read as
+                // unclaimed.
                 let mut mentioned: Vec<&str> = Vec::new();
                 for equation in initial_equations {
                     equation.lhs.collect_refs(&mut mentioned);
