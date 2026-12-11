@@ -317,7 +317,24 @@ mod tests {
         // changed for everything that ran after it. The lock recovers
         // from poison on purpose, so there is nothing else stopping
         // the next test from running in the leftovers.
-        let before: Vec<Option<std::ffi::OsString>> = HELD.iter().map(std::env::var_os).collect();
+        // Both readings are taken under a turn of their own, and that
+        // is the whole of what this test got wrong the first time. A
+        // reading taken outside the lock is not a reading of the
+        // environment but of whoever holds it just then: another test
+        // in the middle of its own turn has the variables dirty by
+        // design, and puts them back only when the turn ends. Run
+        // 48818241162 caught it on the build machine with
+        // `oxidelica-lib-3430-tree-ThreadId(79)/no-libraries` in
+        // XDG_DATA_HOME - a value none of the three lines below ever
+        // writes and only `a_library_may_be_a_tree_of_packages` does.
+        // The turn had put the environment back; the reading was of
+        // somebody else's. Under the lock there is no such moment,
+        // because every turn restores before it releases.
+        let reading = || -> Vec<Option<std::ffi::OsString>> {
+            let _turn = environment_turn();
+            HELD.iter().map(std::env::var_os).collect()
+        };
+        let before = reading();
         // Putting back has two halves - a value that was there, and
         // an absence that was there - and this says the second half is
         // actually exercised below rather than assumed to be. Nothing
@@ -338,7 +355,10 @@ mod tests {
             panic!("as a failing test does");
         });
         assert!(fell.is_err(), "the closure was supposed to fall over");
-        let after: Vec<Option<std::ffi::OsString>> = HELD.iter().map(std::env::var_os).collect();
+        // Taking a turn here says something the first draft of this
+        // test could not: that the lock the closure poisoned can still
+        // be had, which is what lets everything after it run.
+        let after = reading();
         assert_eq!(after, before, "the turn did not put the environment back");
     }
 
