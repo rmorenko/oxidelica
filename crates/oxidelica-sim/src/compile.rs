@@ -190,6 +190,40 @@ mod equation_name_tests {
     use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
+    /// What `names_once` promises, asserted on it rather than through a
+    /// caller. Six places were routed onto it in one step and every one
+    /// of them leans on the repeats being dropped; until that step the
+    /// helper was only ever handed to `slots_read_by_name`, which drops
+    /// a name without a slot, so a helper that stopped dropping repeats
+    /// would have been caught by nothing here.
+    ///
+    /// The two halves of the answer are not independent, which is worth
+    /// knowing before either is touched: `dedup` drops only neighbours,
+    /// so taking the sort out does not merely reorder the answer - it
+    /// gives the repeats back. Watched: without the sort this test reads
+    /// `["b", "a", "b"]`, and without the dedup `["a", "b", "b"]`.
+    #[test]
+    fn one_expression_gives_its_names_sorted_and_each_once() {
+        let expr = Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Ref("b".to_string())),
+            Arc::new(Expr::Bin(
+                BinOp::Mul,
+                Arc::new(Expr::Ref("a".to_string())),
+                Arc::new(Expr::Ref("b".to_string())),
+            )),
+        );
+        assert_eq!(
+            names_once(&expr),
+            vec!["a", "b"],
+            "b is written twice and comes back once, and a sorts first"
+        );
+        let plain = Expr::Ref("only".to_string());
+        assert_eq!(names_once(&plain), vec!["only"], "one name, one answer");
+        let none = Expr::Number(1.0);
+        assert!(names_once(&none).is_empty(), "no names, no answer");
+    }
+
     fn plus(l: &str, r: &str) -> Expr {
         Expr::Bin(
             BinOp::Add,
@@ -328,9 +362,7 @@ impl<'a> NameIndex<'a> {
 /// The states one expression reaches, directly or through the algebraic
 /// variables it names.
 fn reached_by(expr: &Expr, out: &mut [bool], through: &[Option<Vec<bool>>], named: &NameIndex) {
-    let mut refs = Vec::new();
-    expr.collect_refs(&mut refs);
-    for name in refs {
+    for name in names_once(expr) {
         if let Some(&state) = named.state.get(name) {
             out[state] = true;
         } else if let Some(&algebraic) = named.algebraic.get(name) {
@@ -700,11 +732,7 @@ fn build_plan(
         }
     }
 
-    let mentions = |expr: &Expr, name: &str| -> bool {
-        let mut refs = Vec::new();
-        expr.collect_refs(&mut refs);
-        refs.contains(&name)
-    };
+    let mentions = |expr: &Expr, name: &str| -> bool { names_once(expr).contains(&name) };
     // What the slope test may treat as a number. A parameter is one,
     // and so is an algebraic name whose own equation reads it off a
     // constant: `R_rel.T[3,2] = e[3]*e[2] + ... - e[1]*sin(phi)` with
@@ -1675,11 +1703,7 @@ fn refold_skip_enabled() -> bool {
 /// reduction the equation list is only appended to, so the pair at an
 /// index is the pair that was there before.
 fn solve_shape(lhs: &Expr, rhs: &Expr, name: &str, params: &HashMap<String, f64>) -> SolveShape {
-    let mentions = |expr: &Expr| {
-        let mut refs = Vec::new();
-        expr.collect_refs(&mut refs);
-        refs.contains(&name)
-    };
+    let mentions = |expr: &Expr| names_once(expr).contains(&name);
     if (matches!(lhs, Expr::Ref(n) if n == name) && !mentions(rhs))
         || (matches!(rhs, Expr::Ref(n) if n == name) && !mentions(lhs))
     {
@@ -4647,9 +4671,7 @@ fn held_at_start(
             if held.contains_key(name) {
                 continue;
             }
-            let mut refs = Vec::new();
-            expr.collect_refs(&mut refs);
-            if !refs.iter().all(|r| held.contains_key(*r)) {
+            if !names_once(expr).iter().all(|r| held.contains_key(*r)) {
                 continue;
             }
             let value = eval(
@@ -5585,9 +5607,9 @@ fn carried_zero(expr: &Expr, zeros: &std::collections::HashSet<String>) -> bool 
 /// `V_m.im` meets the converter's current once the other product has
 /// gone.
 fn mentions_unknown(expr: &Expr, params: &HashMap<String, f64>) -> bool {
-    let mut refs = Vec::new();
-    expr.collect_refs(&mut refs);
-    refs.iter().any(|name| !params.contains_key(*name))
+    names_once(expr)
+        .iter()
+        .any(|name| !params.contains_key(*name))
 }
 
 /// Is this a parameter, or a product holding one, worth exactly zero
@@ -10381,9 +10403,7 @@ impl CompiledModel {
             if names_time(expr) {
                 return true;
             }
-            let mut refs = Vec::new();
-            expr.collect_refs(&mut refs);
-            refs.iter().any(|name| {
+            names_once(expr).iter().any(|name| {
                 index_of_algebraic
                     .get(name)
                     .is_some_and(|index| clocked[*index])
