@@ -210,6 +210,66 @@ mod tests {
     /// Tests that touch the environment take turns.
     static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    /// Every variable this module reads or writes, held as one list
+    /// rather than named test by test, so that a test cannot forget
+    /// the one it happens to disturb.
+    const HELD: [&str; 5] = [
+        LIBRARY_VARIABLE,
+        MODELICA_PATH,
+        "XDG_DATA_HOME",
+        "HOME",
+        "USERPROFILE",
+    ];
+
+    /// A turn at the process environment, given back when the turn
+    /// ends.
+    ///
+    /// The environment belongs to the process and not to a test, so a
+    /// test that leaves it changed changes what its neighbours
+    /// measure - and the lock above recovers from poison on purpose,
+    /// which means the suite deliberately carries on into the next
+    /// test after one has panicked. The putting back used to be
+    /// written at the end of each test by hand, and it was wrong three
+    /// ways at once: `XDG_DATA_HOME` was removed and never put back at
+    /// all, the helper that points it at a sandbox left it pointing at
+    /// a directory the sandbox then deleted, and two tests put their
+    /// variables back only after asserting, so a failure left them
+    /// changed for everything that ran afterwards. Here the values are
+    /// read before the test touches anything and written back when the
+    /// guard drops, which happens on the way out of a panic as well.
+    ///
+    /// The values are restored before the lock is released, which is
+    /// what the field order says: this `drop` runs first, the fields
+    /// after it, in the order they are declared.
+    struct EnvironmentTurn {
+        held: Vec<(&'static str, Option<std::ffi::OsString>)>,
+        _lock: std::sync::MutexGuard<'static, ()>,
+    }
+
+    impl Drop for EnvironmentTurn {
+        fn drop(&mut self) {
+            for (name, value) in &self.held {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
+    fn environment_turn() -> EnvironmentTurn {
+        let _lock = ENVIRONMENT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        EnvironmentTurn {
+            held: HELD
+                .iter()
+                .map(|name| (*name, std::env::var_os(name)))
+                .collect(),
+            _lock,
+        }
+    }
+
     /// Keep a test's search to what the test made: a data directory
     /// with nothing in it means no fetched library joins the answer.
     fn without_fetched_libraries(root: &Path) {
@@ -251,10 +311,40 @@ mod tests {
     /// desk and a build machine, and the reason the library check
     /// counted twenty-one fewer models there than here.
     #[test]
+    fn a_turn_at_the_environment_is_given_back_through_a_panic() {
+        // What a failing test used to cost: not one red mark but
+        // several, because the environment it had changed was still
+        // changed for everything that ran after it. The lock recovers
+        // from poison on purpose, so there is nothing else stopping
+        // the next test from running in the leftovers.
+        let before: Vec<Option<std::ffi::OsString>> = HELD.iter().map(std::env::var_os).collect();
+        // Putting back has two halves - a value that was there, and
+        // an absence that was there - and this says the second half is
+        // actually exercised below rather than assumed to be. Nothing
+        // outside these tests sets the library variable, and every one
+        // of them now gives it back, so it is absent here.
+        assert!(
+            before[0].is_none(),
+            "{} was already set, so this test cannot watch an absence \
+             being put back",
+            HELD[0]
+        );
+        let fell = std::panic::catch_unwind(|| {
+            let _turn = environment_turn();
+            std::env::set_var("XDG_DATA_HOME", "/nowhere-in-particular");
+            std::env::set_var(LIBRARY_VARIABLE, "/nor-here");
+            std::env::remove_var("HOME");
+            std::env::remove_var("USERPROFILE");
+            panic!("as a failing test does");
+        });
+        assert!(fell.is_err(), "the closure was supposed to fall over");
+        let after: Vec<Option<std::ffi::OsString>> = HELD.iter().map(std::env::var_os).collect();
+        assert_eq!(after, before, "the turn did not put the environment back");
+    }
+
+    #[test]
     fn a_resource_is_read_from_the_library_that_was_named() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _turn = environment_turn();
         let sandbox = Sandbox::new("resource");
         without_fetched_libraries(&sandbox.0);
         // A library called Modelica, in a directory called something
@@ -308,28 +398,17 @@ mod tests {
 
     #[test]
     fn with_no_home_there_is_nowhere_to_keep_a_library() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        let (home, profile) = (std::env::var_os("HOME"), std::env::var_os("USERPROFILE"));
+        let _turn = environment_turn();
         std::env::remove_var("XDG_DATA_HOME");
         std::env::remove_var("HOME");
         std::env::remove_var("USERPROFILE");
         assert!(download_root().is_none());
         assert!(downloaded_libraries().is_empty());
-        if let Some(home) = home {
-            std::env::set_var("HOME", home);
-        }
-        if let Some(profile) = profile {
-            std::env::set_var("USERPROFILE", profile);
-        }
     }
 
     #[test]
     fn a_library_is_found_above_the_model() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
+        let _turn = environment_turn();
         let sandbox = Sandbox::new("above");
         without_fetched_libraries(&sandbox.0);
         let model = sandbox.0.join("deep/nested/model.mo");
@@ -346,9 +425,7 @@ mod tests {
 
     #[test]
     fn a_library_may_be_a_tree_of_packages() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
+        let _turn = environment_turn();
         let sandbox = Sandbox::new("tree");
         without_fetched_libraries(&sandbox.0);
         let root = sandbox.0.join("lib");
@@ -405,9 +482,7 @@ mod tests {
 
     #[test]
     fn the_library_variable_names_one_outright() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
+        let _turn = environment_turn();
         let sandbox = Sandbox::new("named");
         std::env::set_var(LIBRARY_VARIABLE, sandbox.0.join("lib"));
         let found = library_directories(None);
@@ -436,9 +511,7 @@ mod tests {
 
     #[test]
     fn modelicapath_names_the_roots() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
+        let _turn = environment_turn();
         let first = Sandbox::new("path-one");
         let second = Sandbox::new("path-two");
         std::fs::write(second.0.join("lib/Other.mo"), "package Other end Other;").unwrap();
@@ -459,9 +532,7 @@ mod tests {
 
     #[test]
     fn a_directory_without_models_is_not_a_library() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
+        let _turn = environment_turn();
         let sandbox = Sandbox::new("empty");
         let bare = sandbox.0.join("deep");
         std::fs::create_dir_all(bare.join("lib")).unwrap();
