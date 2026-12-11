@@ -1801,6 +1801,12 @@ fn solve_shape(lhs: &Expr, rhs: &Expr, name: &str, params: &HashMap<String, f64>
     // cannot change the answer. Engine1a spent close to half its
     // outermost simplify samples here. `OXIDELICA_NO_SKIP_REFOLD=1`
     // walks it again as before.
+    // Read the condition twice: this asks whether *none* of the names is
+    // a parameter, which is not `all_are_parameters` and not its
+    // negation either. A slope with no parameter in it has nothing left
+    // to fold, so folding it again cannot change the answer; a slope
+    // where some name is not a parameter is the ordinary case and is
+    // folded. The two read almost alike and mean opposite things.
     if refold_skip_enabled() && !named.iter().any(|n| params.contains_key(n.as_str())) {
         if matches!(slope, Expr::Number(n) if n == 0.0) {
             return SolveShape::ZeroSlope(named);
@@ -5430,7 +5436,7 @@ fn guard_of_parameters(cond: &Expr, params: &HashMap<String, f64>) -> Option<boo
     use oxidelica_parser::RelOp;
     let mut refs = Vec::new();
     cond.collect_refs(&mut refs);
-    if refs.iter().any(|r| !params.contains_key(*r)) {
+    if !all_are_parameters(&refs, params) {
         return None;
     }
     // The table is built once per guard from the guard's own names,
@@ -5680,6 +5686,70 @@ fn mentions_unknown(expr: &Expr, params: &HashMap<String, f64>) -> bool {
     names_once(expr)
         .iter()
         .any(|name| !params.contains_key(*name))
+}
+
+/// Is every one of these names a parameter? The same question as
+/// `mentions_unknown` negated, asked where the caller has already
+/// gathered the names and does not want them gathered again - which is
+/// also why the two are not one: `mentions_unknown` sorts and drops
+/// repeats on the way, and a caller holding a list wants neither the
+/// second walk nor the sort.
+///
+/// Four callers asked this in two opposite spellings, `all` of a
+/// positive and `any` of a negative, and reading the two against each
+/// other means applying De Morgan at every site to find out whether
+/// they agree. They did; the point of one name is that the next reader
+/// does not have to check.
+///
+/// The spelling to watch for is a third one that means something else
+/// entirely and looks like the second: `!named.iter().any(|n|
+/// params.contains_key(..))` asks whether *none* of the names is a
+/// parameter, which is neither this question nor its negation. There is
+/// one of those, in `solve_shape_of`, and it is marked where it stands.
+fn all_are_parameters(names: &[&str], params: &HashMap<String, f64>) -> bool {
+    names.iter().all(|name| params.contains_key(*name))
+}
+
+#[cfg(test)]
+mod all_are_parameters_tests {
+    use super::all_are_parameters;
+    use std::collections::HashMap;
+
+    /// The empty case is the one worth a test, and it is the one a
+    /// reader is likeliest to decide is a bug: no names at all answers
+    /// yes. All four callers want that and none of them says so. A
+    /// condition of literals is evaluable, an expression of literals
+    /// stands still, an equation of literals is not open - each is the
+    /// vacuous answer read as the useful one, and a guard put in front
+    /// of it would change all four at once and quietly.
+    ///
+    /// Repeats are the other half: the answer is blind to them, which is
+    /// what lets a caller hand over the list it already gathered rather
+    /// than one sorted and thinned on the way.
+    #[test]
+    fn no_names_is_yes_and_a_repeat_counts_once() {
+        let mut params: HashMap<String, f64> = HashMap::new();
+        params.insert("r".to_string(), 1.0);
+        params.insert("l".to_string(), 2.0);
+
+        assert!(
+            all_are_parameters(&[], &params),
+            "nothing is named, so nothing is unknown"
+        );
+        assert!(all_are_parameters(&["r", "l"], &params), "both are given");
+        assert!(
+            all_are_parameters(&["r", "r", "l", "r"], &params),
+            "a name written four times is the same name"
+        );
+        assert!(
+            !all_are_parameters(&["r", "i", "l"], &params),
+            "`i` is given no value, and one is enough"
+        );
+        assert!(
+            !all_are_parameters(&["i"], &params),
+            "and it is enough on its own"
+        );
+    }
 }
 
 /// Is this a parameter, or a product holding one, worth exactly zero
@@ -7643,7 +7713,7 @@ fn distribute_der(expr: &Expr, params: &HashMap<String, f64>) -> Expr {
     fn still(e: &Expr, params: &HashMap<String, f64>) -> bool {
         let mut refs = Vec::new();
         e.collect_refs(&mut refs);
-        !e.contains_der() && !names_time(e) && refs.iter().all(|r| params.contains_key(*r))
+        !e.contains_der() && !names_time(e) && all_are_parameters(&refs, params)
     }
     fn der_of(e: &Expr, params: &HashMap<String, f64>) -> Option<Expr> {
         let b = |x: Expr| std::sync::Arc::new(x);
@@ -8438,7 +8508,7 @@ pub(crate) fn compile_at(
                     }
                     let mut refs = Vec::new();
                     other.collect_refs(&mut refs);
-                    if !refs.iter().all(|r| params.contains_key(*r)) {
+                    if !all_are_parameters(&refs, &params) {
                         continue;
                     }
                     let context = at_the_start(&params, &programs);
@@ -8698,7 +8768,7 @@ pub(crate) fn compile_at(
                     || item.rhs.contains_der()
                     || names_time(&item.lhs)
                     || names_time(&item.rhs)
-                    || refs.iter().any(|r| !params.contains_key(*r));
+                    || !all_are_parameters(&refs, &params);
                 if open {
                     kept.push(item);
                     continue;
