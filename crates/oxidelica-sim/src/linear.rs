@@ -274,6 +274,29 @@ pub(crate) fn reads_underdetermined(
 /// `NaN < 1e-14` is false. Naming the search does not settle that - each
 /// caller still checks the pivot it is given, exactly as before - but it
 /// puts the question in one place instead of four.
+/// Eliminate one row below the pivot, and give back the factor used.
+///
+/// The three places here that run a Gaussian elimination all swept a
+/// row this way, and two of them wrote it out identically. The third
+/// carries a right-hand side, which is why this is the step for one row
+/// rather than the whole loop: the factor comes back so that caller
+/// applies it to its own vector in the position it always did. Addition
+/// of floating-point numbers is not associative, so the order of these
+/// operations is part of what the function promises, not an
+/// implementation detail - the factor first, then the row swept from
+/// `col` up to `n`.
+///
+/// `n` is the bound, not `a.len()`, for the same reason as in
+/// `pivot_row_of`.
+pub(crate) fn eliminate_row(a: &mut [Vec<f64>], col: usize, row: usize, n: usize) -> f64 {
+    let factor = a[row][col] / a[col][col];
+    let (upper, lower) = a.split_at_mut(row);
+    for (k, value) in lower[0].iter_mut().enumerate().take(n).skip(col) {
+        *value -= factor * upper[col][k];
+    }
+    factor
+}
+
 pub(crate) fn pivot_row_of(a: &[Vec<f64>], col: usize, n: usize) -> Option<usize> {
     (col..n).max_by(|&r1, &r2| {
         a[r1][col]
@@ -297,11 +320,7 @@ pub(crate) fn smallest_pivot(a: &mut [Vec<f64>]) -> f64 {
         }
         a.swap(col, pivot_row);
         for row in (col + 1)..n {
-            let factor = a[row][col] / a[col][col];
-            let (upper, lower) = a.split_at_mut(row);
-            for (k, value) in lower[0].iter_mut().enumerate().take(n).skip(col) {
-                *value -= factor * upper[col][k];
-            }
+            eliminate_row(a, col, row, n);
         }
     }
     smallest
@@ -342,11 +361,7 @@ pub(crate) fn null_direction(a: &mut [Vec<f64>]) -> Option<Vec<f64>> {
         }
         a.swap(col, pivot_row);
         for row in (col + 1)..n {
-            let factor = a[row][col] / a[col][col];
-            let (upper, lower) = a.split_at_mut(row);
-            for (k, value) in lower[0].iter_mut().enumerate().take(n).skip(col) {
-                *value -= factor * upper[col][k];
-            }
+            eliminate_row(a, col, row, n);
         }
     }
     None
@@ -465,11 +480,7 @@ pub(crate) fn solve_linear(a: &mut [Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
         a.swap(col, pivot_row);
         x.swap(col, pivot_row);
         for row in (col + 1)..n {
-            let factor = a[row][col] / a[col][col];
-            let (upper, lower) = a.split_at_mut(row);
-            for (k, value) in lower[0].iter_mut().enumerate().take(n).skip(col) {
-                *value -= factor * upper[col][k];
-            }
+            let factor = eliminate_row(a, col, row, n);
             x[row] -= factor * x[col];
         }
     }

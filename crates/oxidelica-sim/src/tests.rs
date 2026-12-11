@@ -536,6 +536,57 @@ fn the_banded_solver_agrees_with_the_dense_one() {
 }
 
 #[test]
+fn eliminating_a_row_clears_its_pivot_and_leaves_the_columns_behind_it() {
+    // Numbers chosen so that every value here is exact in binary and
+    // the assertions can be equalities rather than tolerances.
+    let mut a = vec![
+        vec![2.0, 4.0, 6.0],
+        vec![5.0, 1.0, 1.0],
+        vec![9.0, -18.0, 2.0],
+    ];
+
+    // Row 1 against the pivot on the diagonal of column 0.
+    let factor = eliminate_row(&mut a, 0, 1, 3);
+    assert_eq!(factor, 2.5);
+    assert_eq!(a[1], vec![0.0, -9.0, -14.0]);
+    // The pivot row itself is not touched.
+    assert_eq!(a[0], vec![2.0, 4.0, 6.0]);
+
+    // Row 2 against the pivot of column 1, which is now -9.0. The
+    // sweep starts at that column, so what sits to the left of it is
+    // left alone: those entries are the record of the elimination
+    // already done, and nothing downstream reads them.
+    let factor = eliminate_row(&mut a, 1, 2, 3);
+    assert_eq!(factor, 2.0);
+    assert_eq!(a[2], vec![9.0, 0.0, 30.0]);
+
+    // And `n` bounds the sweep: with n = 2 the last column keeps its
+    // value, which is what lets the one caller that takes `n` from a
+    // right-hand side pass a matrix wider than the system.
+    let mut wide = vec![vec![1.0, 1.0, 1.0], vec![2.0, 3.0, 8.0]];
+    let factor = eliminate_row(&mut wide, 0, 1, 2);
+    assert_eq!(factor, 2.0);
+    assert_eq!(wide[1], vec![0.0, 1.0, 8.0]);
+
+    // The start of the sweep needs a case of its own, and the case
+    // above is not one: there the entry to the left was already zero,
+    // so sweeping it would have subtracted a multiple of zero and the
+    // assertion could not tell the two apart. Watching the start go
+    // red is what said so. Here the entry to the left is not zero -
+    // which the callers never arrange, but the step promises to leave
+    // it alone regardless, and that promise is the whole reason they
+    // may skip those columns rather than pay for them.
+    let mut behind = vec![
+        vec![5.0, 2.0, 1.0],
+        vec![7.0, 4.0, 2.0],
+        vec![3.0, 8.0, 6.0],
+    ];
+    let factor = eliminate_row(&mut behind, 1, 2, 3);
+    assert_eq!(factor, 2.0);
+    assert_eq!(behind[2], vec![3.0, 0.0, 2.0]);
+}
+
+#[test]
 fn the_pivot_row_is_the_largest_magnitude_at_or_below_the_diagonal() {
     // The search the four eliminations here share. It picks by
     // magnitude, so a large negative beats a small positive.
