@@ -1422,23 +1422,35 @@ struct Reduction {
     n_alg: usize,
 }
 
-/// Which unknowns nothing gives a value to, or which equations have
-/// nothing left to determine.
+/// Which unknowns of the block each algebraic equation names: one row
+/// per equation, in the order the equations are given, holding indices
+/// into `unknowns`.
 ///
-/// The counts alone say a model is unbalanced; they do not say what is
-/// missing, and a list of every unknown in the model - thousands of
-/// them - says no more than the count did. The matching that index
-/// reduction already uses answers it: run it over the equations there
-/// are, and whatever is left unmatched is what the model is short of.
-/// Naming those few is what turns one wording of a refusal into the
-/// several illnesses standing behind it.
-fn unbalanced_because(algebraic_eqs: &[(Expr, Expr)], unknowns: &[String]) -> String {
+/// This is what the matching reads, and it was built twice in this file
+/// in the same nineteen lines - once for the refusal that names what a
+/// model is short of, once for the matching index reduction runs - so a
+/// change to what counts as naming an unknown had two places to be made
+/// and nothing connecting them.
+///
+/// Two properties of a row are quiet and both are load-bearing. The row
+/// is sorted and each unknown appears once, and `try_match` takes the
+/// first unknown of a row it can have: the order is therefore what
+/// decides which unknown an equation is matched to, which is why
+/// `order_by_solve_cost` exists to put a row in a different order on
+/// purpose. And a name that is not an unknown of this block is dropped
+/// rather than refused, because a row is about this block's unknowns and
+/// a parameter or a state is neither.
+///
+/// An equation naming none of them keeps its row, empty. The rows are
+/// addressed by equation number throughout, so a row left out would
+/// silently shift every equation after it onto another's unknowns.
+fn incidence_of(algebraic_eqs: &[(Expr, Expr)], unknowns: &[String]) -> Vec<Vec<usize>> {
     let var_index: HashMap<&str, usize> = unknowns
         .iter()
         .enumerate()
         .map(|(i, n)| (n.as_str(), i))
         .collect();
-    let eq_vars: Vec<Vec<usize>> = algebraic_eqs
+    algebraic_eqs
         .iter()
         .map(|(lhs, rhs)| {
             let mut refs = Vec::new();
@@ -1452,7 +1464,64 @@ fn unbalanced_because(algebraic_eqs: &[(Expr, Expr)], unknowns: &[String]) -> St
             vars.dedup();
             vars
         })
-        .collect();
+        .collect()
+}
+
+#[cfg(test)]
+mod incidence_tests {
+    use super::incidence_of;
+    use oxidelica_parser::{BinOp, Expr};
+    use std::sync::Arc;
+
+    fn plus(l: Expr, r: Expr) -> Expr {
+        Expr::Bin(BinOp::Add, Arc::new(l), Arc::new(r))
+    }
+
+    fn named(n: &str) -> Expr {
+        Expr::Ref(n.to_string())
+    }
+
+    /// The four properties the matching leans on, asserted on the
+    /// builder rather than through a matching, because two callers were
+    /// routed onto it in one step and a matching reads a wrong row as a
+    /// different answer rather than as a fault.
+    ///
+    /// The unknowns are deliberately given out of alphabetical order, so
+    /// that a row sorted by index cannot be mistaken for a row sorted by
+    /// name or left in the order the equation wrote it: `a = b` is
+    /// written a before b and comes back as b before a, which is `[0,
+    /// 1]`. Watched: without the sort the first row reads `[1, 0]`, and
+    /// without the dedup the second reads `[0, 0]`.
+    #[test]
+    fn a_row_per_equation_sorted_by_index_each_unknown_once_and_strangers_dropped() {
+        let unknowns = vec!["b".to_string(), "a".to_string()];
+        let equations = vec![
+            (named("a"), named("b")),
+            (plus(named("b"), named("b")), named("p")),
+            (Expr::Number(1.0), Expr::Number(2.0)),
+            (named("p"), named("p")),
+        ];
+        assert_eq!(
+            incidence_of(&equations, &unknowns),
+            vec![vec![0, 1], vec![0], Vec::new(), Vec::new()],
+            "a row per equation in order; sorted by index; one entry per \
+             unknown; and `p`, which is no unknown of the block, dropped"
+        );
+    }
+}
+
+/// Which unknowns nothing gives a value to, or which equations have
+/// nothing left to determine.
+///
+/// The counts alone say a model is unbalanced; they do not say what is
+/// missing, and a list of every unknown in the model - thousands of
+/// them - says no more than the count did. The matching that index
+/// reduction already uses answers it: run it over the equations there
+/// are, and whatever is left unmatched is what the model is short of.
+/// Naming those few is what turns one wording of a refusal into the
+/// several illnesses standing behind it.
+fn unbalanced_because(algebraic_eqs: &[(Expr, Expr)], unknowns: &[String]) -> String {
+    let eq_vars = incidence_of(algebraic_eqs, unknowns);
     let mut matched_eq: Vec<Option<usize>> = vec![None; unknowns.len()];
     let mut unmatched_eqs: Vec<usize> = Vec::new();
     for eq in 0..algebraic_eqs.len() {
@@ -3199,26 +3268,7 @@ fn reduce_index_once(
     let reads_kept = eq_reads_enabled();
     let mut last_failed: Option<usize> = None;
     let (matched_eq, eq_vars, n_alg) = loop {
-        let var_index: HashMap<&str, usize> = unknowns
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.as_str(), i))
-            .collect();
-        let eq_vars: Vec<Vec<usize>> = algebraic_eqs
-            .iter()
-            .map(|(lhs, rhs)| {
-                let mut refs = Vec::new();
-                lhs.collect_refs(&mut refs);
-                rhs.collect_refs(&mut refs);
-                let mut vars: Vec<usize> = refs
-                    .iter()
-                    .filter_map(|r| var_index.get(r).copied())
-                    .collect();
-                vars.sort_unstable();
-                vars.dedup();
-                vars
-            })
-            .collect();
+        let eq_vars = incidence_of(&algebraic_eqs, &unknowns);
 
         // Cheapest-to-solve unknown first. The matching is otherwise
         // indifferent about which unknown an equation takes, and the
