@@ -1571,3 +1571,56 @@ fn borrowed_if_branch_differentiates_as_the_copy_did() {
     std::env::remove_var("OXIDELICA_NO_ABS_BORROW");
     assert_eq!(borrowed, copied);
 }
+
+/// A chain of `n` states whose rates read only themselves and their two
+/// neighbours, which is a Jacobian reaching one step either side of the
+/// diagonal and no further.
+fn tridiagonal_chain(n: usize) -> String {
+    let mut source = String::from("model Chain ");
+    for i in 1..=n {
+        source.push_str(&format!("Real x{i}(start = {i}.0); "));
+    }
+    source.push_str("equation ");
+    for i in 1..=n {
+        source.push_str(&format!("der(x{i}) = -2 * x{i}"));
+        if i > 1 {
+            source.push_str(&format!(" + x{}", i - 1));
+        }
+        if i < n {
+            source.push_str(&format!(" + x{}", i + 1));
+        }
+        source.push_str("; ");
+    }
+    source.push_str("end Chain;");
+    source
+}
+
+/// Eliminating a Jacobian as a band costs `n*b^2` where the full matrix
+/// costs `n^3`, so the compiler keeps a band only where it is narrow
+/// enough to pay for itself: `4 * (band + 1) < states`. A chain whose
+/// rates read only their neighbours has a band of one whatever its
+/// length, so the whole of the rule is the count of states, and the
+/// count where it turns over can be worked out by hand - `4 * 2 = 8`,
+/// and the comparison is strict, so eight states are the last that do
+/// not pay and nine the first that do.
+///
+/// Six mutations of that one expression survived the suite before this
+/// test: the two sides of the comparison, its boundary, and all three
+/// ways of mistaking the arithmetic. Each of them lets the band be kept
+/// at eight states, which is the half the pair below watches.
+#[test]
+fn a_jacobian_is_kept_as_a_band_only_where_the_band_pays() {
+    let band = |n: usize| {
+        let model = parse_model(&tridiagonal_chain(n)).unwrap();
+        let compiled = compile(&model).unwrap();
+        assert_eq!(
+            compiled.states.len(),
+            n,
+            "a chain of {n} should give {n} states, not {:?}",
+            compiled.states
+        );
+        compiled.jacobian_band
+    };
+    assert_eq!(band(8), None, "eight states do not pay for a band of one");
+    assert_eq!(band(9), Some(1), "nine states do");
+}
