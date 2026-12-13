@@ -1851,3 +1851,31 @@ fn a_pinned_discrete_is_not_overruled_by_its_own_definition() {
     let loose = mass("");
     assert!((loose - 40.0).abs() < 1e-9, "unpinned m = {loose}");
 }
+
+/// An equation that already stands its unknown alone on one side
+/// needs no slope taken. Asked through the linear solve it is refused,
+/// because taking a slope means differentiating a body nothing has a
+/// rule for - and the refusal is about the body rather than about the
+/// unknown, which stands by itself and linearly by inspection. This is
+/// the shape a water tank is built out of, a mass on a density read
+/// from a table; here a walked body answers with three numbers and the
+/// second of them is the mass. Without the reading the mass begins at
+/// the zero a silence means, and the block over `c` has no step to
+/// take from there - so the model stops running rather than coming out
+/// wrong, which is how this was found.
+#[test]
+fn a_start_is_read_where_the_unknown_stands_alone_beside_a_call() {
+    let model = parse_model(
+        "model M function three input Real x; output Real[3] y; protected Real t; \
+         algorithm t := x; y := {0, 0, 0}; \
+         while t > 1 loop t := t / 2; y := {y[1] + 1, y[2] + 2, y[3] + 3}; end while; \
+         end three; \
+         Real c(start = 16.0); Real m; \
+         equation m = three(c)[2]; der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 8.0).abs() < 1e-9, "m = {m}");
+}
