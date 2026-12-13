@@ -1824,3 +1824,30 @@ fn an_identity_is_held_to_a_tolerance_of_its_own_size_with_a_floor() {
     assert!(refusal.contains("does not hold"), "{refusal}");
     assert!(refusal.contains("a = b"), "{refusal}");
 }
+
+/// `fixed = true` on a discrete says what the variable was before the
+/// first event, which is a different statement from a guess at a value
+/// the equations settle - so its definition does not overrule it while
+/// starts are being read, and the reading is not sent round a second
+/// time on its account. The same model written twice, one attribute
+/// apart, says it: pinned, the mass is read from the declared 1 and
+/// comes out at 20; unpinned, the definition's 2 replaces the 1 and
+/// the second pass reads 40.
+#[test]
+fn a_pinned_discrete_is_not_overruled_by_its_own_definition() {
+    let mass = |pin: &str| {
+        let model = parse_model(&format!(
+            "model M Integer phase(start = 1{pin}); Real c(start = 2.0); Real f; Real m; \
+             equation f = 10 * c; m = f * phase; phase = if f > 5 then 2 else 1; \
+             der(m) = 0; end M;"
+        ))
+        .unwrap();
+        let compiled = compile(&model).unwrap();
+        let index = compiled.states.iter().position(|had| had == "m").unwrap();
+        compiled.initial[index]
+    };
+    let pinned = mass(", fixed = true");
+    assert!((pinned - 20.0).abs() < 1e-9, "pinned m = {pinned}");
+    let loose = mass("");
+    assert!((loose - 40.0).abs() < 1e-9, "unpinned m = {loose}");
+}
