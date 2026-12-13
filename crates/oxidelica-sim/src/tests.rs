@@ -1880,6 +1880,30 @@ fn a_start_is_read_where_the_unknown_stands_alone_beside_a_call() {
     assert!((m - 8.0).abs() < 1e-9, "m = {m}");
 }
 
+/// A start written on a type is not the model speaking, so it is held
+/// out of what is stated and put back only where the equations have
+/// said all they can. Put back over a name they already read, it is a
+/// wrong answer wearing the clothes of a start. The density here is
+/// read as 5 from `d = c + 3` while its type says 1, and the mass
+/// waits on that density and on a temperature nothing but the type
+/// speaks for - so the mass is read a round after the density, which
+/// is the only place the two readings can differ. Written over, the
+/// mass begins at 12 rather than 52 and the block it stands in settles
+/// somewhere else entirely, at `d = 1` and `c = -2`.
+#[test]
+fn a_type_start_is_not_written_over_a_value_the_equations_read() {
+    let model = parse_model(
+        "model M type Density = Real(start = 1.0); type Temp = Real(start = 2.0); \
+         parameter Real V = 10; Real c(start = 2.0); Density d; Temp T; Real m; \
+         equation d = c + 3.0; T * T = 4.0; m = V * d + T; der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 52.0).abs() < 1e-9, "m = {m}");
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
