@@ -1679,3 +1679,22 @@ fn a_definition_that_overrules_a_start_sends_the_reading_round_again() {
     let m = compiled.initial[index];
     assert!((m - 40.0).abs() < 1e-9, "m = {m}");
 }
+
+/// A name written twice in the equation that gives its start is still
+/// one unknown. `f + f = c` mentions nothing the model has not valued
+/// except `f`, and it mentions it twice; counted as two, the equation
+/// is thrown out as though it held two unknowns, `f` keeps the zero a
+/// silence means, and the mass read from it keeps one too. Read as
+/// one, the equation says what `f` is and the mass follows.
+#[test]
+fn a_name_written_twice_in_one_equation_is_still_one_unknown() {
+    let model = parse_model(
+        "model M Real c(start = 7.0); Real f; Real m; \
+         equation f + f = c; m = f * 2; der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 7.0).abs() < 1e-9, "m = {m}");
+}
