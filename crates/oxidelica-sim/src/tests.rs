@@ -1904,6 +1904,41 @@ fn a_type_start_is_not_written_over_a_value_the_equations_read() {
     assert!((m - 52.0).abs() < 1e-9, "m = {m}");
 }
 
+/// A name index reduction demotes no longer integrates from its own
+/// start - it is solved from the constraints - so a `fixed = true` on
+/// it is an initial condition the constraints have to agree with, and
+/// the compiler says so when they do not. The pin is lifted from a
+/// discrete-valued name, whose declared start speaks for `pre(v)`
+/// rather than for `v`, and that exemption is the whole of what is
+/// held here: it must answer for the name being asked about and for no
+/// other. Asked about any name other than its own, it lifts the pin
+/// from every continuous name in a model that holds one discrete, and
+/// what comes back is not a refusal but `x` at 4 under a declaration
+/// fixing it at 2.
+#[test]
+fn the_pin_on_a_demoted_name_is_lifted_only_for_that_name() {
+    let refusal = |held: &str, says: &str| {
+        let model = parse_model(&format!(
+            "model M Real x(start = 2.0, fixed = true); Real y(start = 1.0, fixed = true); \
+             Real v; {held} \
+             equation der(y) = v; der(x) = -3; x + y = 5; {says} end M;"
+        ))
+        .unwrap();
+        compile(&model).unwrap_err().to_string()
+    };
+    // Whether the model holds a discrete at all is nothing to do with
+    // the pin on `x`, so both shapes owe the same refusal.
+    for (held, says) in [("Boolean b;", "b = y > 100;"), ("", "")] {
+        let refusal = refusal(held, says);
+        assert!(
+            refusal.contains("`x`")
+                && refusal.contains("fixed at 2")
+                && refusal.contains("require 4"),
+            "with {held:?}: {refusal}"
+        );
+    }
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
