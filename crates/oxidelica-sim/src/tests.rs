@@ -1939,6 +1939,31 @@ fn the_pin_on_a_demoted_name_is_lifted_only_for_that_name() {
     }
 }
 
+/// The reading stops when a round has learned nothing, and a round
+/// that read a discrete has learned something even where it read no
+/// start. Here the two discretes are written backwards, so the first
+/// round reads only the one that stands on nothing, and the density
+/// the chain wants waits on the other. Counted as a round that learned
+/// nothing, the reading goes straight to the round where starts
+/// written on types come back, the density is handed its type's 1
+/// before the equations are asked again, and the mass begins at 10
+/// instead of 50 - the equations' own answer lost to a declaration
+/// that was never meant to speak for it.
+#[test]
+fn a_round_that_read_a_discrete_has_not_read_nothing() {
+    let model = parse_model(
+        "model M type Dens = Real(start = 1.0); parameter Real V = 10; \
+         Boolean b1; Boolean b2; Real c(start = 0.0); Dens d; Real m; \
+         equation b2 = b1 and V > 5; b1 = V > 5; \
+         d = c + (if b2 then 5.0 else 7.0); m = V * d; der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 50.0).abs() < 1e-9, "m = {m}");
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
