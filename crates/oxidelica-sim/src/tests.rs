@@ -1655,3 +1655,27 @@ fn a_chain_written_backwards_is_read_over_several_rounds() {
     let m = compiled.initial[index];
     assert!((m - 2000.0).abs() < 1e-9, "m = {m}");
 }
+
+/// A discrete's definition may contradict the start its declaration
+/// wrote, and whatever was read before the definition could be asked
+/// was read from the value the declaration gave. Here `m = f * phase`
+/// is readable in the first round, where `phase` still stands at the 1
+/// it was declared with, and the definition `phase = if f > 15 then 2
+/// else 1` becomes readable only in the second, once `f` has a value.
+/// So the reading starts over from the declarations with the
+/// definition's word in place of the start it overruled, and `m`
+/// begins at 40 rather than at the 20 a single pass leaves it at
+/// (`OXPROBE_READ_START=f,m` prints both passes).
+#[test]
+fn a_definition_that_overrules_a_start_sends_the_reading_round_again() {
+    let model = parse_model(
+        "model M Integer phase(start = 1); Real c(start = 2.0); Real f; Real m; \
+         equation f = 10 * c; m = f * phase; phase = if f > 15 then 2 else 1; \
+         der(m) = 0; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let index = compiled.states.iter().position(|had| had == "m").unwrap();
+    let m = compiled.initial[index];
+    assert!((m - 40.0).abs() < 1e-9, "m = {m}");
+}
