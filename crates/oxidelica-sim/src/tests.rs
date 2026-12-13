@@ -1698,3 +1698,38 @@ fn a_name_written_twice_in_one_equation_is_still_one_unknown() {
     let m = compiled.initial[index];
     assert!((m - 7.0).abs() < 1e-9, "m = {m}");
 }
+
+/// The reach that reads a silent state's start walks a chain of silent
+/// names, and by default it will not step through an equation holding
+/// a call: that step is where a library's pipes got into an initial
+/// residual costing minutes and refused all the same. Here
+/// `fV = V * 2 + sqrt(4)` is the step, so `V` stays outside the reach,
+/// nothing reads it, and the mass keeps the zero a silence means.
+/// Asked for the whole chain, the same model crosses the call and
+/// reads `V = 36`, `fV = 74` and the mass at 74000. The zero is the
+/// boundary rather than an answer, and this is the key that moves it.
+#[test]
+fn the_chain_steps_through_a_call_only_when_it_is_asked_to() {
+    let model = parse_model(
+        "model M parameter Real d = 1000; Real p(start = 4.0); \
+         Real V; Real fV; Real m; \
+         equation V = p * 9; fV = V * 2 + sqrt(4); m = fV * d; \
+         der(m) = 0; end M;",
+    )
+    .unwrap();
+    let mass = |asked: bool| {
+        SILENT_CHAIN_HERE.with(|on| on.set(asked));
+        let compiled = compile(&model);
+        SILENT_CHAIN_HERE.with(|on| on.set(false));
+        let compiled = compiled.unwrap();
+        let index = compiled.states.iter().position(|had| had == "m").unwrap();
+        compiled.initial[index]
+    };
+    let kept = mass(false);
+    assert_eq!(
+        kept, 0.0,
+        "the reach is not supposed to step through the call"
+    );
+    let crossed = mass(true);
+    assert!((crossed - 74000.0).abs() < 1e-9, "m = {crossed}");
+}
