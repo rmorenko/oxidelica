@@ -1733,3 +1733,38 @@ fn the_chain_steps_through_a_call_only_when_it_is_asked_to() {
     let crossed = mass(true);
     assert!((crossed - 74000.0).abs() < 1e-9, "m = {crossed}");
 }
+
+/// The chain starts from the states nothing speaks for, and from
+/// nowhere else. A state with a start of its own is not a place to
+/// start walking from: its start is already what the model said, and
+/// the names around it are reached only if some silent state's own
+/// chain reaches them. Here `h` starts at 5 and `z = h + w * d` stands
+/// beside the chain without being part of it, so `w` is outside the
+/// reach and the mass stays at the zero a silence means. Widen the
+/// frontier - by starting from a state that has a start, by calling
+/// every continuous name silent, or by letting a name already seen
+/// back in - and `w` is read, which is how this model tells the three
+/// apart. Asked for the whole chain the call is crossed and the mass
+/// reads 128000.
+#[test]
+fn the_chain_starts_only_from_the_states_nothing_speaks_for() {
+    let model = parse_model(
+        "model M parameter Real d = 1000; Real c(start = 7.0); Real h(start = 5.0); \
+         Real w; Real z; Real fV; Real m; \
+         equation der(h) = 0; der(m) = 0; m = fV * d; fV = w * 2 + sqrt(4); \
+         w = c * 9; z = h + w * d; end M;",
+    )
+    .unwrap();
+    let mass = |asked: bool| {
+        SILENT_CHAIN_HERE.with(|on| on.set(asked));
+        let compiled = compile(&model);
+        SILENT_CHAIN_HERE.with(|on| on.set(false));
+        let compiled = compiled.unwrap();
+        let index = compiled.states.iter().position(|had| had == "m").unwrap();
+        compiled.initial[index]
+    };
+    let kept = mass(false);
+    assert_eq!(kept, 0.0, "the reach is not supposed to start from `h`");
+    let crossed = mass(true);
+    assert!((crossed - 128000.0).abs() < 1e-9, "m = {crossed}");
+}
