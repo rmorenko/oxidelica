@@ -1768,3 +1768,59 @@ fn the_chain_starts_only_from_the_states_nothing_speaks_for() {
     let crossed = mass(true);
     assert!((crossed - 128000.0).abs() < 1e-9, "m = {crossed}");
 }
+
+/// Once a still name has been folded into the parameters, an equation
+/// left with nothing but parameters in it is an identity: it is
+/// checked and dropped. An equation naming `time` is not that, however
+/// few names it has - it holds at the instant the check is made and
+/// says nothing about the next one - so it stays an equation, and a
+/// model that wrote one has an equation too many and is refused by
+/// name rather than quietly run without it. The refusal is owed from
+/// either side, `time` on the left and `time` on the right being the
+/// same statement written twice.
+#[test]
+fn an_equation_naming_time_is_not_an_identity_to_be_dropped() {
+    for body in ["time = p", "p = time"] {
+        let model = parse_model(&format!(
+            "model T parameter Real p = 0; Real v; Real x(start = 1); \
+             equation v = p + 6; der(v) = 0; der(x) = -x + v; {body}; end T;"
+        ))
+        .unwrap();
+        let refusal = compile(&model).unwrap_err().to_string();
+        assert!(refusal.contains("unbalanced"), "{body}: {refusal}");
+        assert!(refusal.contains(body), "{body}: {refusal}");
+    }
+}
+
+/// An identity is held to a tolerance of its own size, with a floor
+/// under it. Two parameters a thousandth apart at a thousand million
+/// are the same number as far as anything the run will do with them,
+/// and two that differ by a millionth of a millionth are the same
+/// number however small they are. A tolerance read as the size alone
+/// refuses the second, and one read as the floor alone refuses the
+/// first. What is not forgiven is a difference that is neither: the
+/// model is refused and the refusal quotes the equation.
+#[test]
+fn an_identity_is_held_to_a_tolerance_of_its_own_size_with_a_floor() {
+    let model = |a: &str, b: &str| {
+        parse_model(&format!(
+            "model T parameter Real a = {a}; parameter Real b = {b}; \
+             Real v; Real x(start = 1); \
+             equation v = 6; der(v) = 0; der(x) = -x + v; a = b; end T;"
+        ))
+        .unwrap()
+    };
+    for (a, b) in [("1e9", "1e9 + 0.001"), ("0", "1e-12")] {
+        let compiled = compile(&model(a, b))
+            .unwrap_or_else(|refused| panic!("{a} = {b} was refused: {refused}"));
+        let index = compiled.states.iter().position(|had| had == "x").unwrap();
+        assert!(
+            (compiled.initial[index] - 1.0).abs() < 1e-9,
+            "x = {}",
+            compiled.initial[index]
+        );
+    }
+    let refusal = compile(&model("0", "1")).unwrap_err().to_string();
+    assert!(refusal.contains("does not hold"), "{refusal}");
+    assert!(refusal.contains("a = b"), "{refusal}");
+}
