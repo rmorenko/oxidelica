@@ -1879,3 +1879,89 @@ fn a_start_is_read_where_the_unknown_stands_alone_beside_a_call() {
     let m = compiled.initial[index];
     assert!((m - 8.0).abs() < 1e-9, "m = {m}");
 }
+
+/// A node of the overconstrained graph is a record the connections
+/// treat as one, and the connector holding it is a frame. A frame
+/// every member of which is still - its position and its orientation
+/// both held equal to parameters - is still as a whole, and its
+/// members become numbers before the matching sees them; a frame only
+/// partly still is left alone, because half a frame folded hands index
+/// reduction half a fact about where the frame is. Both halves are
+/// here: `b1`'s frame is named under `der` member by member and keeps
+/// none of its members as unknowns, while `b2`'s, reachable only
+/// through the graph and not through any equation, keeps all of them.
+#[test]
+fn a_frame_whose_members_are_all_still_folds_as_one() {
+    let model = parse_model(
+        "model M connector Frame Real r_0[3]; Real R; flow Real fo[3]; end Frame; \
+         model Part Frame frame_a; parameter Real p = 2; \
+         equation frame_a.r_0 = {p, p, p}; frame_a.R = p; end Part; \
+         Part b1; Part b2; Real s(start = 1); \
+         equation Connections.root(b1.frame_a.R); \
+         Connections.branch(b1.frame_a.R, b2.frame_a.R); \
+         der(s) = -s + der(b1.frame_a.r_0[1]) + der(b1.frame_a.r_0[2]) \
+                  + der(b1.frame_a.r_0[3]) + der(b1.frame_a.R) + b1.frame_a.R; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let unknown = |name: &str| compiled.algebraics.iter().any(|had| had == name);
+    for member in [
+        "b1.frame_a.R",
+        "b1.frame_a.r_0[1]",
+        "b1.frame_a.r_0[2]",
+        "b1.frame_a.r_0[3]",
+    ] {
+        assert!(
+            !unknown(member),
+            "{member} stayed an unknown, among {:?}",
+            compiled.algebraics
+        );
+    }
+    for member in ["b2.frame_a.R", "b2.frame_a.r_0[1]"] {
+        assert!(
+            unknown(member),
+            "{member} was folded, among {:?}",
+            compiled.algebraics
+        );
+    }
+    let index = compiled.states.iter().position(|had| had == "s").unwrap();
+    let s = compiled.initial[index];
+    assert!((s - 1.0).abs() < 1e-9, "s = {s}");
+}
+
+/// The other half of the same rule. Here one member of each frame -
+/// the third component of the position - is held to a state rather
+/// than to a parameter, so the frames are still in part and still as a
+/// whole in neither. Everything that folded on its own is unfolded
+/// again, and every member stays an unknown: half a frame folded hands
+/// index reduction half a fact about where the frame is, which is
+/// worse than none.
+#[test]
+fn a_frame_still_only_in_part_is_not_folded_at_all() {
+    let model = parse_model(
+        "model M connector Frame Real r_0[3]; Real R; flow Real fo[3]; end Frame; \
+         model Part Frame frame_a; parameter Real p = 2; Real w; \
+         equation frame_a.r_0 = {p, p, w}; frame_a.R = p; end Part; \
+         Part b1; Part b2; Real s(start = 1); \
+         equation Connections.root(b1.frame_a.R); \
+         Connections.branch(b1.frame_a.R, b2.frame_a.R); \
+         b1.w = s; b2.w = s; \
+         der(s) = -s + der(b1.frame_a.r_0[1]) + der(b1.frame_a.r_0[2]) \
+                  + der(b1.frame_a.R) + b1.frame_a.R; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let unknown = |name: &str| compiled.algebraics.iter().any(|had| had == name);
+    for member in [
+        "b1.frame_a.R",
+        "b1.frame_a.r_0[1]",
+        "b1.frame_a.r_0[2]",
+        "b1.frame_a.r_0[3]",
+    ] {
+        assert!(
+            unknown(member),
+            "{member} was folded out of a frame that is still only in part, among {:?}",
+            compiled.algebraics
+        );
+    }
+}
