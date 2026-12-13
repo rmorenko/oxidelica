@@ -1964,6 +1964,30 @@ fn a_round_that_read_a_discrete_has_not_read_nothing() {
     assert!((m - 50.0).abs() < 1e-9, "m = {m}");
 }
 
+/// A name held equal to parameters does not move, and folding it to a
+/// number before the matching sees it is what keeps index reduction
+/// from weighing a candidate that was never going anywhere. A name an
+/// undecided `if` writes is still only for the mode being compiled,
+/// though: the other mode writes it something else, and a name folded
+/// here would be an unknown there - a table that changes columns
+/// mid-run. So such a name is put back among the unknowns while its
+/// still neighbour, which no branch writes, folds as before. Both
+/// halves are here, and the value of `s` is the same either way, so
+/// what the fold is for is visible in the unknowns and nowhere else.
+#[test]
+fn a_name_an_undecided_branch_writes_is_no_longer_still() {
+    let model = parse_model(
+        "model M parameter Real p = 3; Real s(start = 1); Real x; Real y; \
+         equation y = p; der(s) = -s + der(y) + x; \
+         if s > 0 then x = 7; else x = 8; end if; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let unknown = |name: &str| compiled.algebraics.iter().any(|had| had == name);
+    assert!(unknown("x"), "algebraics: {:?}", compiled.algebraics);
+    assert!(!unknown("y"), "algebraics: {:?}", compiled.algebraics);
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
