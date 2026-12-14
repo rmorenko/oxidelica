@@ -1988,6 +1988,34 @@ fn a_name_an_undecided_branch_writes_is_no_longer_still() {
     assert!(!unknown("y"), "algebraics: {:?}", compiled.algebraics);
 }
 
+/// Every relation on `time` becomes a clock of the compiler's own, and
+/// index reduction weighs the definitions it reads through those
+/// clocks. A clock stands ahead of the point being compiled for by
+/// construction, so before its threshold it holds what the run's table
+/// starts it at - false for one that turns true. Read the other way,
+/// the constraint here reads as the one on `y` rather than the one on
+/// `x`, the wrong name is taken out of the running as a state, and
+/// what comes back is a block whose equations do not mention the
+/// unknown left in it.
+#[test]
+fn a_clock_index_reduction_reads_stands_before_its_threshold() {
+    let model = parse_model(
+        "model M Real x(start = 1); Real y(start = 2); Real v; \
+         equation der(x) = v; der(y) = -v; \
+         (if time > 1 then 0 else 1) * x + (if time > 1 then 1 else 0) * y = 3; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    assert!(
+        compiled.algebraics.iter().any(|had| had == "x"),
+        "algebraics: {:?}",
+        compiled.algebraics
+    );
+    let index = compiled.states.iter().position(|had| had == "y").unwrap();
+    let y = compiled.initial[index];
+    assert!((y - 2.0).abs() < 1e-9, "y = {y}");
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
