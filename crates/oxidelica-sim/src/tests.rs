@@ -2016,6 +2016,56 @@ fn a_clock_index_reduction_reads_stands_before_its_threshold() {
     assert!((y - 2.0).abs() < 1e-9, "y = {y}");
 }
 
+/// An equality between the same field of two nodes of the
+/// overconstrained graph is folded to one name before index reduction.
+/// Left standing, every alias of one reference angle is a candidate
+/// state of its own, and a sensor in series with a machine spent five
+/// reductions on its plugs' angles while the rotor's angles were left
+/// with no rows. The name folded away is still a variable the model
+/// declared, so it keeps its column reading the other's slot - which
+/// is why the fold is invisible in the output and has to be read off
+/// the unknowns the plan was built from.
+#[test]
+fn an_equality_between_two_graph_nodes_is_folded_to_one_name() {
+    let model = parse_model(
+        "model M connector Node Real R; end Node; connector Other Real Q; end Other; \
+         model Part Node n; end Part; model Side Other m; end Side; \
+         Part b1; Part b2; Part b3; Side c; Real s(start = 1); \
+         equation Connections.root(b1.n); Connections.branch(b1.n, b2.n); \
+         b1.n.R = b2.n.R; b2.n.R = b3.n.R; b1.n.R = c.m.Q; b1.n.R = 3; \
+         der(s) = -s + b1.n.R; end M;",
+    )
+    .unwrap();
+    let compiled = compile(&model).unwrap();
+    let unknown = |name: &str| compiled.algebraics.iter().any(|had| had == name);
+    let plan = || format!("algebraics: {:?}", compiled.algebraics);
+    // `b3` is a node of the graph only because an equality of the same
+    // field made it one, and the three angles come down to its name.
+    assert!(unknown("b3.n.R"), "{}", plan());
+    assert!(!unknown("b1.n.R"), "{}", plan());
+    assert!(!unknown("b2.n.R"), "{}", plan());
+    // `c` holds a field of another name, so no equality makes it a node
+    // and its own unknown stands.
+    assert!(unknown("c.m.Q"), "{}", plan());
+    // And every name folded away still has a column of its own, reading
+    // the slot of the name it was folded into. Which name that is has to
+    // be said outright: a fold that picked the other end would leave the
+    // same four columns and the same two unknowns, and only the slots
+    // behind the columns tell the two apart.
+    let slot = |name: &str| {
+        compiled
+            .output_algebraics
+            .iter()
+            .find(|(had, _)| had == name)
+            .map(|&(_, slot)| slot)
+    };
+    let columns = || format!("columns: {:?}", compiled.output_algebraics);
+    assert!(slot("b3.n.R").is_some(), "{}", columns());
+    assert_eq!(slot("b1.n.R"), slot("b3.n.R"), "{}", columns());
+    assert_eq!(slot("b2.n.R"), slot("b3.n.R"), "{}", columns());
+    assert_ne!(slot("c.m.Q"), slot("b3.n.R"), "{}", columns());
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
