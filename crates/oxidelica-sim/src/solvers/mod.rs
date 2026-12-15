@@ -1428,6 +1428,62 @@ impl CompiledModel {
         None
     }
 
+    /// One torn block solved by Newton from the guess it is handed, or
+    /// a refusal naming what stopped it.
+    ///
+    /// The block's unknowns are its torn ones. Everything else in it
+    /// follows explicitly from those, so an iterate becomes a residual
+    /// by writing the torn values into their slots, running the inner
+    /// assignments in order, and evaluating what is left. Both sides of
+    /// each remaining equation are kept rather than their difference:
+    /// how large a residual has to be before it means anything is a
+    /// question about the numbers it was subtracted from, and both the
+    /// convergence test and `on_arithmetic_floor` ask it of them.
+    ///
+    /// The body is a prologue of closures, one loop and an epilogue,
+    /// and knowing which is which is most of finding anything in here.
+    ///
+    /// The prologue binds what the loop and its exits ask over and
+    /// over. `residual_parts` and `residual` evaluate the block;
+    /// `loudness` says how large the arithmetic behind each row got;
+    /// `on_arithmetic_floor` decides whether what is left of a residual
+    /// is that arithmetic rather than a distance from the solution;
+    /// `start_stalled` refuses a start block re-entered too often at
+    /// the same floor; `determined` builds the Jacobian again to ask
+    /// whether the point the block landed on was the only one it could
+    /// have landed on; and `unvalidated_door` is `determined` wearing
+    /// the refusal owed where the acceptance was not validated. They
+    /// are closures and not methods because each reads the same four
+    /// things - the torn block, its inner assignments, its residuals
+    /// and `t`.
+    ///
+    /// The loop is `budget` turns, sixty of them, and one turn runs in
+    /// this order. The residual at the current point. The retreat where
+    /// it is not a number, which halves the last step rather than
+    /// calling the block diverged, and the refusal where that retreat
+    /// is exhausted. The separate refusal for iteration zero, where the
+    /// block never had a finite point to step from at all and
+    /// [`Self::trace_not_a_number`] is asked which assignment lost it.
+    /// The convergence test and the accepting exit. The
+    /// finite-difference Jacobian, a column at a time, each column
+    /// grown until it answers and then read again from twice as far, so
+    /// that a coefficient below what the residual can resolve is told
+    /// from one that is genuinely zero at this point. The linear solve,
+    /// and four things tried where it comes back with nothing - the
+    /// columns put in one unit, a secant column, a retreat along the
+    /// last step, the loud-row ladder - each behind a key of its own.
+    /// The refusal where even those return no step. The full step, and
+    /// the three things that may shorten it: circling, a rescued solve,
+    /// a secant turn. The damped line search. And the new point, kept
+    /// with the footing it was stepped from, because a step over the
+    /// edge of a domain is taken again from there rather than thrown
+    /// away.
+    ///
+    /// The epilogue is the budget running out, which is not divergence:
+    /// a block standing on the arithmetic floor is accepted there and
+    /// leaves through the same two doors as a converged one, and only a
+    /// block that is neither converged nor on the floor is refused as
+    /// unconverged.
     fn solve_implicit_block_from(
         &self,
         t: f64,
