@@ -8474,6 +8474,203 @@ fn fold_what_is_still(
     }
 }
 
+/// Read until nothing more can be read, and not past a few
+/// rounds. One equation's answer is what makes the next one
+/// readable: a temperature gives an enthalpy, the enthalpy and
+/// a mass give a total, and a single pass gets whichever of
+/// the three comes first and leaves the rest at zero. Each
+/// round costs a walk over every equation, so the rounds are
+/// capped: the chains this is for are three or four links, and
+/// a model with a chain as deep pays the walk once per link.
+/// Twice over: first with the starts written on types left out,
+/// so that the model's own starts speak for whatever they
+/// determine; then with the type starts nothing read put back,
+/// so that a start the equations cannot determine is still the
+/// start it always was. A resistor's `T_heatPort` has only its
+/// type's 288.15 to go on, and the resistance read from it is
+/// what keeps `v = R_actual * i` from being blind to `i`.
+/// Twice where a definition disagreed with its declaration. The
+/// first pass reads with the declared start standing, because
+/// the reading of a medium's other starts leans on it; but what
+/// it read before the definition could be asked was read with
+/// the wrong phase - the pipe's masses in round 0, its phase in
+/// round 1. So when a definition said something else, the
+/// reading starts over from the declarations with the
+/// definitions' word in place of the starts they overruled.
+/// A model whose definitions all agree pays nothing.
+#[expect(clippy::too_many_arguments)]
+fn read_what_the_equations_say<'a>(
+    model: &Model,
+    ctx: &EvalCtx<'_>,
+    programs: &HashMap<String, ClassDef>,
+    algebraic_eqs: &'a [(Expr, Expr)],
+    defined_discretes: &[(&'a str, &Expr)],
+    wanted_names: &std::collections::HashSet<&str>,
+    taken_as_stated: &dyn Fn(&oxidelica_parser::Component) -> bool,
+    read_starts: &mut HashMap<&'a str, f64>,
+    read_discretes: &mut HashMap<&'a str, f64>,
+    stated: &mut HashMap<String, f64>,
+) {
+    let mut named: Vec<&str> = Vec::new();
+    let stated_before = match defined_discretes.is_empty() {
+        true => HashMap::new(),
+        false => stated.clone(),
+    };
+    for pass in 0..2 {
+        let mut round = 0;
+        while round < 8 {
+            let discretes_before = read_discretes.len();
+            for (name, definition) in defined_discretes {
+                if read_discretes.contains_key(name) {
+                    continue;
+                }
+                // A relation that stands exactly on its knee does not
+                // say which side the variable is on: an ideal diode's
+                // `off = s < 0` with `s` starting at zero reads false,
+                // and the declaration's `off(start = true)` is the very
+                // thing written to break that tie. Read from there, the
+                // two rectifier bridges began conducting and stopped
+                // running. So the declared start stands where the
+                // definition is undecided.
+                let mut relations = Vec::new();
+                collect_relations(definition, &mut relations);
+                let on_a_knee = relations.iter().any(|relation| {
+                    let at = eval(relation, &at_the_start(stated, programs));
+                    matches!(at, Ok(value) if value == 0.0)
+                });
+                if on_a_knee {
+                    continue;
+                }
+                let value = eval(definition, &at_the_start(stated, programs));
+                if let Ok(value) = value {
+                    if value.is_finite() {
+                        read_discretes.insert(name, value);
+                        stated.insert(name.to_string(), value);
+                    }
+                }
+            }
+            if round == 4 {
+                for component in &model.components {
+                    if taken_as_stated(component) || stated.contains_key(&component.name) {
+                        continue;
+                    }
+                    if let Some(Ok(value)) = component.start.as_ref().map(|expr| eval(expr, ctx)) {
+                        stated.insert(component.name.clone(), value);
+                    }
+                }
+            }
+            let learned_before = read_starts.len();
+            for (lhs, rhs) in algebraic_eqs {
+                names_as_written(lhs, rhs, &mut named);
+                let mut wanted: Option<&str> = None;
+                let mut alone = true;
+                for other in &named {
+                    if stated.contains_key(*other) {
+                        continue;
+                    }
+                    match wanted {
+                        Some(first) if first == *other => {}
+                        Some(_) => {
+                            alone = false;
+                            break;
+                        }
+                        None => wanted = Some(other),
+                    }
+                }
+                let (true, Some(name)) = (alone, wanted) else {
+                    continue;
+                };
+                // Whether the name is one whose start is *used* is a
+                // separate question from whether reading it is worth
+                // the pass: a temperature nothing iterates on is what
+                // makes the enthalpy readable, and the enthalpy is
+                // what makes the total readable. So the question
+                // asked is the wider one - is this name within reach
+                // of something that wants a start - and the answer is
+                // a lookup in a set worked out once above, which is
+                // what keeps the solving off every name in the model.
+                if !wanted_names.contains(name) || read_starts.contains_key(name) {
+                    continue;
+                }
+                // An equation that already stands the name alone on
+                // one side needs no slope taken: `d = waterBaseProp_pT
+                // (p, T, 0)[9]` says what `d` is outright, and the
+                // other side, which mentions nothing unvalued, is a
+                // number. Asked through the linear solver it is
+                // refused, because taking a slope means
+                // differentiating a medium call nothing has a rule
+                // for - and the refusal is about the function rather
+                // than about the unknown, which stands by itself and
+                // linearly by inspection.
+                //
+                // This is the shape the water tank is built out of:
+                // a mass `m = V*d` on a density read from a table, so
+                // the mass began at zero, and a start of zero for a
+                // mass asks the tables for a density no water has.
+                let isolated = |side: &Expr, other: &Expr| -> Option<Expr> {
+                    if std::env::var_os("OXIDELICA_NO_READ_ISOLATED").is_some() {
+                        return None;
+                    }
+                    let Expr::Ref(alone) = side else { return None };
+                    if alone != name {
+                        return None;
+                    }
+                    let mut over = Vec::new();
+                    other.collect_refs(&mut over);
+                    if over.contains(&name) {
+                        return None;
+                    }
+                    Some(other.clone())
+                };
+                let solved = match crate::symbolic::solve_linear_known(lhs, rhs, name, stated) {
+                    Some(solved) => solved,
+                    None => match isolated(lhs, rhs).or_else(|| isolated(rhs, lhs)) {
+                        Some(alone) => alone,
+                        None => continue,
+                    },
+                };
+                let value = eval(&solved, &at_the_start(stated, programs));
+                if let Ok(value) = value {
+                    if value.is_finite() {
+                        if let Some(f) = std::env::var_os("OXPROBE_READ_START") {
+                            if f.to_string_lossy().split(',').any(|f| name.contains(f)) {
+                                eprintln!(
+                                    "read-start-probe: pass {pass} round {round} {name} = {value} from {} = {}",
+                                    lhs.describe(),
+                                    rhs.describe()
+                                );
+                            }
+                        }
+                        read_starts.insert(name, value);
+                        stated.insert(name.to_string(), value);
+                    }
+                }
+            }
+            if read_starts.len() == learned_before && read_discretes.len() == discretes_before {
+                // A first half that has learned all it can goes on to
+                // the second rather than spending its rounds idle.
+                match round < 4 {
+                    true => round = 4,
+                    false => break,
+                }
+                continue;
+            }
+            round += 1;
+        }
+        let overruled = read_discretes
+            .iter()
+            .any(|(name, value)| stated_before.get(*name).is_some_and(|start| start != value));
+        if pass > 0 || !overruled {
+            break;
+        }
+        read_starts.clear();
+        *stated = stated_before.clone();
+        for (name, value) in &*read_discretes {
+            stated.insert(name.to_string(), *value);
+        }
+    }
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -9509,7 +9706,6 @@ pub(crate) fn compile_at(
         // onwards. The equation says what the mass starts from; the
         // silence of the declaration says nothing, and zero is not
         // what it says.
-        let mut named: Vec<&str> = Vec::new();
         let wanted_names = names_worth_a_start(
             model,
             &resumed,
@@ -9523,190 +9719,18 @@ pub(crate) fn compile_at(
             &stages,
             type_starts_stated,
         );
-        // Read until nothing more can be read, and not past a few
-        // rounds. One equation's answer is what makes the next one
-        // readable: a temperature gives an enthalpy, the enthalpy and
-        // a mass give a total, and a single pass gets whichever of
-        // the three comes first and leaves the rest at zero. Each
-        // round costs a walk over every equation, so the rounds are
-        // capped: the chains this is for are three or four links, and
-        // a model with a chain as deep pays the walk once per link.
-        // Twice over: first with the starts written on types left out,
-        // so that the model's own starts speak for whatever they
-        // determine; then with the type starts nothing read put back,
-        // so that a start the equations cannot determine is still the
-        // start it always was. A resistor's `T_heatPort` has only its
-        // type's 288.15 to go on, and the resistance read from it is
-        // what keeps `v = R_actual * i` from being blind to `i`.
-        // Twice where a definition disagreed with its declaration. The
-        // first pass reads with the declared start standing, because
-        // the reading of a medium's other starts leans on it; but what
-        // it read before the definition could be asked was read with
-        // the wrong phase - the pipe's masses in round 0, its phase in
-        // round 1. So when a definition said something else, the
-        // reading starts over from the declarations with the
-        // definitions' word in place of the starts they overruled.
-        // A model whose definitions all agree pays nothing.
-        let stated_before = match defined_discretes.is_empty() {
-            true => HashMap::new(),
-            false => stated.clone(),
-        };
-        for pass in 0..2 {
-            let mut round = 0;
-            while round < 8 {
-                let discretes_before = read_discretes.len();
-                for (name, definition) in &defined_discretes {
-                    if read_discretes.contains_key(name) {
-                        continue;
-                    }
-                    // A relation that stands exactly on its knee does not
-                    // say which side the variable is on: an ideal diode's
-                    // `off = s < 0` with `s` starting at zero reads false,
-                    // and the declaration's `off(start = true)` is the very
-                    // thing written to break that tie. Read from there, the
-                    // two rectifier bridges began conducting and stopped
-                    // running. So the declared start stands where the
-                    // definition is undecided.
-                    let mut relations = Vec::new();
-                    collect_relations(definition, &mut relations);
-                    let on_a_knee = relations.iter().any(|relation| {
-                        let at = eval(relation, &at_the_start(&stated, &programs));
-                        matches!(at, Ok(value) if value == 0.0)
-                    });
-                    if on_a_knee {
-                        continue;
-                    }
-                    let value = eval(definition, &at_the_start(&stated, &programs));
-                    if let Ok(value) = value {
-                        if value.is_finite() {
-                            read_discretes.insert(name, value);
-                            stated.insert(name.to_string(), value);
-                        }
-                    }
-                }
-                if round == 4 {
-                    for component in &model.components {
-                        if taken_as_stated(component) || stated.contains_key(&component.name) {
-                            continue;
-                        }
-                        if let Some(Ok(value)) =
-                            component.start.as_ref().map(|expr| eval(expr, &ctx))
-                        {
-                            stated.insert(component.name.clone(), value);
-                        }
-                    }
-                }
-                let learned_before = read_starts.len();
-                for (lhs, rhs) in &algebraic_eqs {
-                    names_as_written(lhs, rhs, &mut named);
-                    let mut wanted: Option<&str> = None;
-                    let mut alone = true;
-                    for other in &named {
-                        if stated.contains_key(*other) {
-                            continue;
-                        }
-                        match wanted {
-                            Some(first) if first == *other => {}
-                            Some(_) => {
-                                alone = false;
-                                break;
-                            }
-                            None => wanted = Some(other),
-                        }
-                    }
-                    let (true, Some(name)) = (alone, wanted) else {
-                        continue;
-                    };
-                    // Whether the name is one whose start is *used* is a
-                    // separate question from whether reading it is worth
-                    // the pass: a temperature nothing iterates on is what
-                    // makes the enthalpy readable, and the enthalpy is
-                    // what makes the total readable. So the question
-                    // asked is the wider one - is this name within reach
-                    // of something that wants a start - and the answer is
-                    // a lookup in a set worked out once above, which is
-                    // what keeps the solving off every name in the model.
-                    if !wanted_names.contains(name) || read_starts.contains_key(name) {
-                        continue;
-                    }
-                    // An equation that already stands the name alone on
-                    // one side needs no slope taken: `d = waterBaseProp_pT
-                    // (p, T, 0)[9]` says what `d` is outright, and the
-                    // other side, which mentions nothing unvalued, is a
-                    // number. Asked through the linear solver it is
-                    // refused, because taking a slope means
-                    // differentiating a medium call nothing has a rule
-                    // for - and the refusal is about the function rather
-                    // than about the unknown, which stands by itself and
-                    // linearly by inspection.
-                    //
-                    // This is the shape the water tank is built out of:
-                    // a mass `m = V*d` on a density read from a table, so
-                    // the mass began at zero, and a start of zero for a
-                    // mass asks the tables for a density no water has.
-                    let isolated = |side: &Expr, other: &Expr| -> Option<Expr> {
-                        if std::env::var_os("OXIDELICA_NO_READ_ISOLATED").is_some() {
-                            return None;
-                        }
-                        let Expr::Ref(alone) = side else { return None };
-                        if alone != name {
-                            return None;
-                        }
-                        let mut over = Vec::new();
-                        other.collect_refs(&mut over);
-                        if over.contains(&name) {
-                            return None;
-                        }
-                        Some(other.clone())
-                    };
-                    let solved = match crate::symbolic::solve_linear_known(lhs, rhs, name, &stated)
-                    {
-                        Some(solved) => solved,
-                        None => match isolated(lhs, rhs).or_else(|| isolated(rhs, lhs)) {
-                            Some(alone) => alone,
-                            None => continue,
-                        },
-                    };
-                    let value = eval(&solved, &at_the_start(&stated, &programs));
-                    if let Ok(value) = value {
-                        if value.is_finite() {
-                            if let Some(f) = std::env::var_os("OXPROBE_READ_START") {
-                                if f.to_string_lossy().split(',').any(|f| name.contains(f)) {
-                                    eprintln!(
-                                        "read-start-probe: pass {pass} round {round} {name} = {value} from {} = {}",
-                                        lhs.describe(),
-                                        rhs.describe()
-                                    );
-                                }
-                            }
-                            read_starts.insert(name, value);
-                            stated.insert(name.to_string(), value);
-                        }
-                    }
-                }
-                if read_starts.len() == learned_before && read_discretes.len() == discretes_before {
-                    // A first half that has learned all it can goes on to
-                    // the second rather than spending its rounds idle.
-                    match round < 4 {
-                        true => round = 4,
-                        false => break,
-                    }
-                    continue;
-                }
-                round += 1;
-            }
-            let overruled = read_discretes
-                .iter()
-                .any(|(name, value)| stated_before.get(*name).is_some_and(|start| start != value));
-            if pass > 0 || !overruled {
-                break;
-            }
-            read_starts.clear();
-            stated = stated_before.clone();
-            for (name, value) in &read_discretes {
-                stated.insert(name.to_string(), *value);
-            }
-        }
+        read_what_the_equations_say(
+            model,
+            &ctx,
+            &programs,
+            &algebraic_eqs,
+            &defined_discretes,
+            &wanted_names,
+            &taken_as_stated,
+            &mut read_starts,
+            &mut read_discretes,
+            &mut stated,
+        );
     }
     let algebraic_start: Vec<f64> = ordered_algs
         .iter()
