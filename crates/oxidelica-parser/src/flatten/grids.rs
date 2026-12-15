@@ -5,7 +5,7 @@
 //! one-dimensional kind, whose rows are an abscissa and its outputs,
 //! is next door in `tables`.
 
-use super::tables::*;
+use super::table_rules::*;
 use super::*;
 
 /// The Hermite basis written in powers of the fraction: row `a` is

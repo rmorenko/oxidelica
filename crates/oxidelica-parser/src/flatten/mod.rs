@@ -57,6 +57,7 @@ mod shapes;
 mod statements;
 mod strings;
 mod table_files;
+mod table_rules;
 mod tables;
 #[cfg(test)]
 mod tests;
