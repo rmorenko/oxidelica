@@ -8870,6 +8870,60 @@ fn fold_aliases_of_the_graph(
     folded
 }
 
+/// A coefficient a parameter set to exactly zero: `L * der(i) = v`
+/// with `L = 0` is the library saying the branch is shorted, and
+/// dividing by it would hand the solver an infinity instead. The
+/// term goes to zero, which leaves the algebraic relation `0 = v`
+/// the model meant.
+fn quench_zero_coefficients(
+    equations: Vec<EquationItem>,
+    model: &Model,
+    params: &HashMap<String, f64>,
+) -> Vec<EquationItem> {
+    // Which parameters are elements of an array, as the flattener
+    // recorded when it expanded them - not as their names read.
+    let elements: std::collections::HashSet<&str> = model
+        .components
+        .iter()
+        .filter(|c| c.element_of_an_array && !spare_no_elements())
+        .map(|c| c.name.as_str())
+        .collect();
+    let quenched = equations
+        .iter()
+        .map(|item| EquationItem {
+            lhs: quench_zero_der(&item.lhs, params, &elements),
+            rhs: quench_zero_der(&item.rhs, params, &elements),
+            origin: item.origin.clone(),
+        })
+        .collect::<Vec<_>>();
+    // A zero can also arrive through a variable: a transistor's
+    // `cbc` is defined from its transit time and its junction
+    // capacitance, both zero on the NOR gates' card, and the
+    // equations that scale `der(vbc)` by it name `cbc` and not the
+    // parameters. Quenched, the relation is the algebraic one the
+    // card meant, `0 = rhs`, and not a derivative of zero.
+    let zeros = if quench_zero_variables() {
+        zero_variables(&quenched, params)
+    } else {
+        Default::default()
+    };
+    if zeros.is_empty() {
+        quenched
+    } else {
+        quenched
+            .iter()
+            .map(|item| {
+                let any = quench_zero_variable_terms();
+                EquationItem {
+                    lhs: quench_zero_var(&item.lhs, &zeros, any),
+                    rhs: quench_zero_var(&item.rhs, &zeros, any),
+                    origin: item.origin.clone(),
+                }
+            })
+            .collect::<Vec<_>>()
+    }
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -9333,54 +9387,8 @@ pub(crate) fn compile_at(
         .filter(|c| c.variability == Variability::Continuous && !discretes.contains(&c.name))
         .map(|c| c.name.as_str())
         .collect();
-    // A coefficient a parameter set to exactly zero: `L * der(i) = v`
-    // with `L = 0` is the library saying the branch is shorted, and
-    // dividing by it would hand the solver an infinity instead. The
-    // term goes to zero, which leaves the algebraic relation `0 = v`
-    // the model meant.
     let equations = if quench_zero_derivatives() {
-        // Which parameters are elements of an array, as the flattener
-        // recorded when it expanded them - not as their names read.
-        let elements: std::collections::HashSet<&str> = model
-            .components
-            .iter()
-            .filter(|c| c.element_of_an_array && !spare_no_elements())
-            .map(|c| c.name.as_str())
-            .collect();
-        let quenched = equations
-            .iter()
-            .map(|item| EquationItem {
-                lhs: quench_zero_der(&item.lhs, &params, &elements),
-                rhs: quench_zero_der(&item.rhs, &params, &elements),
-                origin: item.origin.clone(),
-            })
-            .collect::<Vec<_>>();
-        // A zero can also arrive through a variable: a transistor's
-        // `cbc` is defined from its transit time and its junction
-        // capacitance, both zero on the NOR gates' card, and the
-        // equations that scale `der(vbc)` by it name `cbc` and not the
-        // parameters. Quenched, the relation is the algebraic one the
-        // card meant, `0 = rhs`, and not a derivative of zero.
-        let zeros = if quench_zero_variables() {
-            zero_variables(&quenched, &params)
-        } else {
-            Default::default()
-        };
-        if zeros.is_empty() {
-            quenched
-        } else {
-            quenched
-                .iter()
-                .map(|item| {
-                    let any = quench_zero_variable_terms();
-                    EquationItem {
-                        lhs: quench_zero_var(&item.lhs, &zeros, any),
-                        rhs: quench_zero_var(&item.rhs, &zeros, any),
-                        origin: item.origin.clone(),
-                    }
-                })
-                .collect::<Vec<_>>()
-        }
+        quench_zero_coefficients(equations, model, &params)
     } else {
         equations
     };
