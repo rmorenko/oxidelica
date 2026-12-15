@@ -2066,6 +2066,64 @@ fn an_equality_between_two_graph_nodes_is_folded_to_one_name() {
     assert_ne!(slot("c.m.Q"), slot("b3.n.R"), "{}", columns());
 }
 
+/// Where `x = y` stands bare between two continuous names and only `x`
+/// has its derivative stated by an equation of its own, `der(y)` is
+/// written as `der(x)`, so that a frame bolted to a body does not become
+/// a second state of the body's own position. The answer is the same
+/// either way - the two names are equal - and what moves is which of them
+/// the run carries, so that is what is read.
+///
+/// Two things about this test are not the obvious thing. The phase is
+/// behind `OXIDELICA_DER_ALIAS_REP`, which is read through a cache held
+/// per thread, so setting the variable and compiling again on this thread
+/// would read back whatever this thread cached the first time; the half
+/// that wants it set is therefore compiled on a thread of its own, where
+/// the cache is cold. And the phase had no test at all until this one:
+/// the sweep of probe models gave byte-identical output with the switch
+/// off and on, which is how it was noticed that nothing reached it.
+#[test]
+fn der_of_an_alias_is_written_as_der_of_the_one_name() {
+    const SOURCE: &str = "model M Real x(start = 1); Real y; Real z; \
+                          equation x = y; der(x) = -x; z = der(y) + 1; end M;";
+    fn read() -> (Vec<String>, Vec<f64>) {
+        let model = parse_model(SOURCE).unwrap();
+        let compiled = compile(&model).unwrap();
+        (compiled.states.clone(), compiled.initial.clone())
+    }
+    let (standing, standing_start) = read();
+    std::env::set_var("OXIDELICA_DER_ALIAS_REP", "1");
+    let (replaced, replaced_start) = std::thread::spawn(read).join().unwrap();
+    std::env::remove_var("OXIDELICA_DER_ALIAS_REP");
+
+    assert!(
+        standing.iter().any(|had| had == "y"),
+        "states: {standing:?}"
+    );
+    assert!(
+        !standing.iter().any(|had| had == "x"),
+        "states: {standing:?}"
+    );
+    assert!(
+        replaced.iter().any(|had| had == "x"),
+        "states: {replaced:?}"
+    );
+    assert!(
+        !replaced.iter().any(|had| had == "y"),
+        "states: {replaced:?}"
+    );
+
+    // And the number the run begins at is the same one either way, which
+    // is what says the phase chose a different name and not a different
+    // answer.
+    for (states, start) in [(&standing, &standing_start), (&replaced, &replaced_start)] {
+        let at = start[states
+            .iter()
+            .position(|had| had == "x" || had == "y")
+            .unwrap()];
+        assert!((at - 1.0).abs() < 1e-9, "states {states:?} begin at {at}");
+    }
+}
+
 /// A node of the overconstrained graph is a record the connections
 /// treat as one, and the connector holding it is a frame. A frame
 /// every member of which is still - its position and its orientation
