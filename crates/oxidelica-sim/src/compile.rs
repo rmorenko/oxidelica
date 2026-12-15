@@ -3182,6 +3182,35 @@ mod start_divisor_tests {
     }
 }
 
+/// One walk of index reduction, which is to say one without a retreat -
+/// retreating is [`reduce_index`]'s business above it.
+///
+/// Each turn of the walk matches the algebraic equations against the
+/// unknowns of the block. A matching that covers every unknown is the
+/// answer, and the walk ends on it. Where an equation cannot be
+/// matched, that equation and the singular subset the failed matching
+/// walked through are what the next turn works on: a member of the
+/// subset is differentiated, a state it constrains is demoted to a
+/// dummy unknown standing for its derivative, and the enlarged system
+/// is matched again. [`MAX_INDEX_REDUCTIONS`] bounds the turns, and the
+/// refusal at that bound names the equation that still could not be
+/// matched.
+///
+/// The body is four nested stretches, none of them short, and knowing
+/// which is which is most of finding anything in here. The outer `loop`
+/// is the walk itself, one turn per reduction. Inside it a second
+/// `loop` runs the turn twice at most: once where a supply may reach
+/// only an empty column, and again along alternating paths if the
+/// first pass reached nothing - that second pass is what `path_mode`
+/// says and [`alternating_path_enabled`] is what allows it. Inside
+/// that, a `for` over [`attempt_order`] tries the members of the
+/// singular subset one at a time. And one member's attempt is a closure
+/// called where it stands, so that a `return` inside it means "this
+/// member supplied no definition, try the next" without leaving either
+/// loop; the `match` below the closure reads that answer. The attempt
+/// is where the work is - the candidates, the settling fixpoint, the
+/// implicit rule, the differentiated constraint and the dummy - and
+/// each of its phases carries a paragraph of its own.
 #[expect(clippy::too_many_arguments)]
 fn reduce_index_once(
     mut states: Vec<String>,
