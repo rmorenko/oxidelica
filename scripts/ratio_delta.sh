@@ -6,12 +6,31 @@
 # The ratio band in library_floor.sh holds one print against a
 # constant; this holds a print against the print before it. Only the
 # models both prints ran are summed, so a model won or lost changes the
-# set and not the sums - those are named apart. The sum is the quiet
-# number (five green runner prints spread about 8.3%); one model is
-# loud (its p99 is about 2x), so per model only a doubling is named,
-# and only above OUTLIER_MS in the previous print, where a doubling is
-# not a few milliseconds of weather. It prints and never fails on a
-# delta: it is an observer, not a judge.
+# set and not the sums - those are named apart. It prints and never
+# fails on a delta: it is an observer, not a judge.
+#
+# Neither of its numbers is quiet, and both readings below were
+# written before a pair measured them. The sum was given here as
+# spreading about 8.3% over five green runner prints; two prints whose
+# compiled code is identical - 6c445674 and a5ee694b, which adds one
+# file the module tree does not declare - came out 36% apart in the
+# flattening sum and 34% in the running one, three and a half hours
+# apart on 15 December (the library-main artifacts of runs
+# 49609961496 and 49654401458). And a doubling was given as more than
+# weather, which is why OUTLIER_MS keeps the cheap models out of it:
+# across that same identical-code pair, 30 models doubled their
+# flattening and 12 their running, none halved, and every factor sat
+# between 2.00 and 2.50. The threshold does not keep weather out, it
+# selects for it - a model of twenty milliseconds escapes a machine
+# slowing under sustained load and a model of twenty seconds cannot,
+# so the models over OUTLIER_MS are exactly the ones exposed. Read a
+# doubling as a model worth timing again under --only, never as
+# something the change did.
+#
+# What survived the same pair is the quotient: 1.340 over 1.362 is
+# 0.984, so a third of common slowdown came out as a percent and a
+# half. That is the band's whole argument, measured at a perturbation
+# six times the one it was designed against.
 set -euo pipefail
 
 if [[ $# -ne 2 || ! -s "$1" || ! -s "$2" ]]; then

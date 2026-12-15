@@ -281,8 +281,18 @@ library_floor() {
 # flattening and 4.5% in running (spans 165 and 92 ms at middles of
 # 4280 / 4061, drift5..drift8, one sitting, one binary, one shape).
 # Under that the line judges nothing. The doubling per model in
-# ratio_delta.sh is the only check above every measured noise and is
-# not cut down.
+# ratio_delta.sh was called here the only check above every measured
+# noise, and a pair has since said otherwise: across two prints whose
+# compiled code is identical, 30 models doubled their flattening and
+# 12 their running, none halved (6c445674 against a5ee694b, the
+# library-main artifacts of runs 49609961496 and 49654401458, 15
+# December). The noise those spans of 7.7% and 4.5% measured is one
+# machine's own walk; what a doubling meets is a machine slowing under
+# sustained load, where a dear model is the most exposed thing in the
+# print rather than the least. It is kept, and read as a model worth
+# timing again rather than as a verdict. The checks above the noise
+# are the quotients - the band here and the delta guard - because a
+# slowdown common to both halves divides out of them.
 #
 # Advisory: it never touches the exit status of the step. The store is
 # not seeded by hand; the first green library step seeds it with its
