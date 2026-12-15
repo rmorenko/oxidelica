@@ -7963,6 +7963,196 @@ mod the_discrete_this_defines_tests {
     }
 }
 
+/// The matching, as a reading of starts has to see it.
+///
+/// Three facts that index one another and are therefore never useful
+/// apart: an equation is found by its position, the unknown the
+/// matching gave it is found by the same position, and the name of that
+/// unknown is found by what the position holds.
+struct Matching<'a> {
+    /// Both sides of every equation of the algebraic layer.
+    algebraic_eqs: &'a [(Expr, Expr)],
+    /// For each equation, the unknown the matching gave it.
+    matched_var: &'a [usize],
+    /// The unknowns, numbered as the matching numbers them.
+    unknowns: &'a [String],
+}
+
+/// Whose start is worth the solving. The torn variables, because a
+/// block iterates from theirs; the silent states, because theirs is
+/// where the run begins; and whatever stands between the two along an
+/// equation, because a temperature nothing iterates on is what makes an
+/// enthalpy readable and the enthalpy is what makes the total readable.
+///
+/// The reach is grown from the wanted names rather than from the whole
+/// model, and the growth is by naming alone - no solving, no
+/// evaluation. That order is the whole cost of this: asking every name
+/// in a model of ten thousand equations to be solved for took the
+/// corpus from eleven minutes to twenty-five, and asking only the names
+/// within reach of one that wants an answer costs a walk.
+fn names_worth_a_start<'a>(
+    model: &'a Model,
+    resumed: &dyn Fn(&str) -> Option<f64>,
+    states: &'a [String],
+    matched: &Matching<'a>,
+    ordered_algs: &'a [String],
+    stages: &[PlanStage],
+    type_starts_stated: bool,
+) -> std::collections::HashSet<&'a str> {
+    let Matching {
+        algebraic_eqs,
+        matched_var,
+        unknowns,
+    } = *matched;
+    let mut named: Vec<&str> = Vec::new();
+    let mut wanted_names: std::collections::HashSet<&str> = stages
+        .iter()
+        .flat_map(|stage| match stage {
+            PlanStage::Implicit { torn, .. } => torn.as_slice(),
+            PlanStage::Explicit { .. } => &[],
+        })
+        .map(|&var| ordered_algs[var].as_str())
+        .collect();
+    for state in states {
+        if std::env::var_os("OXIDELICA_NO_READ_STATE_START").is_some() {
+            break;
+        }
+        let silent = model
+            .components
+            .iter()
+            .find(|c| &c.name == state)
+            .is_none_or(|c| c.start.is_none());
+        if silent && resumed(state).is_none() {
+            wanted_names.insert(state.as_str());
+        }
+    }
+    // As far as one equation reaches, and no further. A name two
+    // equations away from anything wanting a start is not what
+    // this is for, and each round of growth is a walk over every
+    // equation in the model: measured with the growth unbounded,
+    // the corpus went from eleven minutes to eighteen.
+    {
+        let mut grown: Vec<&str> = Vec::new();
+        for (lhs, rhs) in algebraic_eqs {
+            names_as_written(lhs, rhs, &mut named);
+            if named.iter().any(|name| wanted_names.contains(name)) {
+                grown.extend(named.iter().copied());
+            }
+        }
+        wanted_names.extend(grown.iter().copied());
+        // One step further, but only from a name the reach took in
+        // whose start is its type's. Such a start is put in at
+        // round 4 for whatever is still unread, and from then on it
+        // reads other starts as though the model had said it: a
+        // moist-air volume's `R_s` stood at `CPNOM = 1000`, its
+        // `u = h - R_s*T` came out 208 kJ/kg low, and the silent
+        // energy `U = m*u` began the run there, where the block
+        // over `p`, `T` and `phi` has no step to take. The equation
+        // that gives `R_s` its value reads `X_liquid` and
+        // `X_steam`, one equation further than the reach went, so
+        // they are taken in too. Growing every name twice reads
+        // the same, and pays a second walk from all of them.
+        // `OXIDELICA_NO_GROW_FROM_TYPE_START=1` keeps the old reach.
+        if std::env::var_os("OXIDELICA_NO_GROW_FROM_TYPE_START").is_none() {
+            let typed: std::collections::HashSet<&str> = match type_starts_stated {
+                true => std::collections::HashSet::new(),
+                false => model
+                    .components
+                    .iter()
+                    .filter(|c| c.start_from_type)
+                    .map(|c| c.name.as_str())
+                    .collect(),
+            };
+            let from: std::collections::HashSet<&str> = grown
+                .iter()
+                .copied()
+                .filter(|name| typed.contains(name))
+                .collect();
+            let mut again: Vec<&str> = Vec::new();
+            let own_only = std::env::var_os("OXPROBE_GROW_ANY_EQUATION").is_none();
+            for (index, (lhs, rhs)) in algebraic_eqs.iter().enumerate() {
+                if own_only {
+                    let Some(&var) = matched_var.get(index) else {
+                        continue;
+                    };
+                    if !unknowns
+                        .get(var)
+                        .is_some_and(|name| from.contains(name.as_str()))
+                    {
+                        continue;
+                    }
+                    names_as_written(lhs, rhs, &mut named);
+                    again.extend(named.iter().copied());
+                    continue;
+                }
+                names_as_written(lhs, rhs, &mut named);
+                if named.iter().any(|name| from.contains(name)) {
+                    again.extend(named.iter().copied());
+                }
+            }
+            wanted_names.extend(again);
+        }
+        // A state with no start is read through a chain of names
+        // with no start either, up to four equations deep: an open
+        // tank's mass waits on `fluidVolume`, which waits on `V`,
+        // which a level says. One equation of reach left the mass
+        // at no value at all. The chain is off unless
+        // `OXIDELICA_SILENT_CHAIN` asks for it: the reach it buys
+        // also lets pipes into an initial residual that costs
+        // minutes and is refused all the same.
+        //
+        // A narrower reach is on by default: the same chain, but
+        // only through equations of plain arithmetic, with no call
+        // in them. A swept volume's mass waits on `fluidVolume`,
+        // `V`, the flange's position and the mass's own `s` - four
+        // links of sums and products, none of which asks a medium
+        // anything - and without them the mass began at zero and
+        // the gas's temperature was walked to infinity from
+        // `d = p / (R_s T)` (`TestSweptVolume`, docs/ANALYSIS.md,
+        // shift 597). A link through a call is where the pipes'
+        // dear residual came from, so it stays behind the switch.
+        // `OXIDELICA_NO_ARITHMETIC_CHAIN=1` keeps the old reach.
+        let whole_chain = crate::silent_chain_enabled();
+        if whole_chain || crate::arithmetic_chain_enabled() {
+            let silent: std::collections::HashSet<&str> = model
+                .components
+                .iter()
+                .filter(|c| c.start.is_none() && c.variability == Variability::Continuous)
+                .map(|c| c.name.as_str())
+                .collect();
+            let mut frontier: std::collections::HashSet<&str> = states
+                .iter()
+                .map(String::as_str)
+                .filter(|state| silent.contains(state) && resumed(state).is_none())
+                .collect();
+            let mut seen: std::collections::HashSet<&str> = frontier.clone();
+            for _ in 0..4 {
+                if frontier.is_empty() {
+                    break;
+                }
+                let mut next: std::collections::HashSet<&str> = std::collections::HashSet::new();
+                for (lhs, rhs) in algebraic_eqs {
+                    names_as_written(lhs, rhs, &mut named);
+                    if !named.iter().any(|name| frontier.contains(name)) {
+                        continue;
+                    }
+                    if !whole_chain && (calls_anything(lhs) || calls_anything(rhs)) {
+                        continue;
+                    }
+                    for name in named.iter().copied() {
+                        if silent.contains(name) && seen.insert(name) {
+                            next.insert(name);
+                        }
+                    }
+                }
+                wanted_names.extend(next.iter().copied());
+                frontier = next;
+            }
+        }
+    }
+    wanted_names
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -9307,166 +9497,19 @@ pub(crate) fn compile_at(
         // silence of the declaration says nothing, and zero is not
         // what it says.
         let mut named: Vec<&str> = Vec::new();
-        // Whose start is worth the solving. The torn variables,
-        // because a block iterates from theirs; the silent states,
-        // because theirs is where the run begins; and whatever stands
-        // between the two along an equation, because a temperature
-        // nothing iterates on is what makes an enthalpy readable and
-        // the enthalpy is what makes the total readable.
-        //
-        // The reach is grown from the wanted names rather than from
-        // the whole model, and the growth is by naming alone - no
-        // solving, no evaluation. That order is the whole cost of
-        // this: asking every name in a model of ten thousand
-        // equations to be solved for took the corpus from eleven
-        // minutes to twenty-five, and asking only the names within
-        // reach of one that wants an answer costs a walk.
-        let mut wanted_names: std::collections::HashSet<&str> = stages
-            .iter()
-            .flat_map(|stage| match stage {
-                PlanStage::Implicit { torn, .. } => torn.as_slice(),
-                PlanStage::Explicit { .. } => &[],
-            })
-            .map(|&var| ordered_algs[var].as_str())
-            .collect();
-        for state in &states {
-            if std::env::var_os("OXIDELICA_NO_READ_STATE_START").is_some() {
-                break;
-            }
-            let silent = model
-                .components
-                .iter()
-                .find(|c| &c.name == state)
-                .is_none_or(|c| c.start.is_none());
-            if silent && resumed(state).is_none() {
-                wanted_names.insert(state.as_str());
-            }
-        }
-        // As far as one equation reaches, and no further. A name two
-        // equations away from anything wanting a start is not what
-        // this is for, and each round of growth is a walk over every
-        // equation in the model: measured with the growth unbounded,
-        // the corpus went from eleven minutes to eighteen.
-        {
-            let mut grown: Vec<&str> = Vec::new();
-            for (lhs, rhs) in &algebraic_eqs {
-                names_as_written(lhs, rhs, &mut named);
-                if named.iter().any(|name| wanted_names.contains(name)) {
-                    grown.extend(named.iter().copied());
-                }
-            }
-            wanted_names.extend(grown.iter().copied());
-            // One step further, but only from a name the reach took in
-            // whose start is its type's. Such a start is put in at
-            // round 4 for whatever is still unread, and from then on it
-            // reads other starts as though the model had said it: a
-            // moist-air volume's `R_s` stood at `CPNOM = 1000`, its
-            // `u = h - R_s*T` came out 208 kJ/kg low, and the silent
-            // energy `U = m*u` began the run there, where the block
-            // over `p`, `T` and `phi` has no step to take. The equation
-            // that gives `R_s` its value reads `X_liquid` and
-            // `X_steam`, one equation further than the reach went, so
-            // they are taken in too. Growing every name twice reads
-            // the same, and pays a second walk from all of them.
-            // `OXIDELICA_NO_GROW_FROM_TYPE_START=1` keeps the old reach.
-            if std::env::var_os("OXIDELICA_NO_GROW_FROM_TYPE_START").is_none() {
-                let typed: std::collections::HashSet<&str> = match type_starts_stated {
-                    true => std::collections::HashSet::new(),
-                    false => model
-                        .components
-                        .iter()
-                        .filter(|c| c.start_from_type)
-                        .map(|c| c.name.as_str())
-                        .collect(),
-                };
-                let from: std::collections::HashSet<&str> = grown
-                    .iter()
-                    .copied()
-                    .filter(|name| typed.contains(name))
-                    .collect();
-                let mut again: Vec<&str> = Vec::new();
-                let own_only = std::env::var_os("OXPROBE_GROW_ANY_EQUATION").is_none();
-                for (index, (lhs, rhs)) in algebraic_eqs.iter().enumerate() {
-                    if own_only {
-                        let Some(&var) = matched_var.get(index) else {
-                            continue;
-                        };
-                        if !unknowns
-                            .get(var)
-                            .is_some_and(|name| from.contains(name.as_str()))
-                        {
-                            continue;
-                        }
-                        names_as_written(lhs, rhs, &mut named);
-                        again.extend(named.iter().copied());
-                        continue;
-                    }
-                    names_as_written(lhs, rhs, &mut named);
-                    if named.iter().any(|name| from.contains(name)) {
-                        again.extend(named.iter().copied());
-                    }
-                }
-                wanted_names.extend(again);
-            }
-            // A state with no start is read through a chain of names
-            // with no start either, up to four equations deep: an open
-            // tank's mass waits on `fluidVolume`, which waits on `V`,
-            // which a level says. One equation of reach left the mass
-            // at no value at all. The chain is off unless
-            // `OXIDELICA_SILENT_CHAIN` asks for it: the reach it buys
-            // also lets pipes into an initial residual that costs
-            // minutes and is refused all the same.
-            //
-            // A narrower reach is on by default: the same chain, but
-            // only through equations of plain arithmetic, with no call
-            // in them. A swept volume's mass waits on `fluidVolume`,
-            // `V`, the flange's position and the mass's own `s` - four
-            // links of sums and products, none of which asks a medium
-            // anything - and without them the mass began at zero and
-            // the gas's temperature was walked to infinity from
-            // `d = p / (R_s T)` (`TestSweptVolume`, docs/ANALYSIS.md,
-            // shift 597). A link through a call is where the pipes'
-            // dear residual came from, so it stays behind the switch.
-            // `OXIDELICA_NO_ARITHMETIC_CHAIN=1` keeps the old reach.
-            let whole_chain = crate::silent_chain_enabled();
-            if whole_chain || crate::arithmetic_chain_enabled() {
-                let silent: std::collections::HashSet<&str> = model
-                    .components
-                    .iter()
-                    .filter(|c| c.start.is_none() && c.variability == Variability::Continuous)
-                    .map(|c| c.name.as_str())
-                    .collect();
-                let mut frontier: std::collections::HashSet<&str> = states
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|state| silent.contains(state) && resumed(state).is_none())
-                    .collect();
-                let mut seen: std::collections::HashSet<&str> = frontier.clone();
-                for _ in 0..4 {
-                    if frontier.is_empty() {
-                        break;
-                    }
-                    let mut next: std::collections::HashSet<&str> =
-                        std::collections::HashSet::new();
-                    for (lhs, rhs) in &algebraic_eqs {
-                        names_as_written(lhs, rhs, &mut named);
-                        if !named.iter().any(|name| frontier.contains(name)) {
-                            continue;
-                        }
-                        if !whole_chain && (calls_anything(lhs) || calls_anything(rhs)) {
-                            continue;
-                        }
-                        for name in named.iter().copied() {
-                            if silent.contains(name) && seen.insert(name) {
-                                next.insert(name);
-                            }
-                        }
-                    }
-                    wanted_names.extend(next.iter().copied());
-                    frontier = next;
-                }
-            }
-        }
+        let wanted_names = names_worth_a_start(
+            model,
+            &resumed,
+            &states,
+            &Matching {
+                algebraic_eqs: &algebraic_eqs,
+                matched_var: &matched_var,
+                unknowns: &unknowns,
+            },
+            &ordered_algs,
+            &stages,
+            type_starts_stated,
+        );
         // Read until nothing more can be read, and not past a few
         // rounds. One equation's answer is what makes the next one
         // readable: a temperature gives an enthalpy, the enthalpy and
