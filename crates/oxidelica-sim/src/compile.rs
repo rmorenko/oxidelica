@@ -8671,6 +8671,90 @@ fn read_what_the_equations_say<'a>(
     }
 }
 
+/// A probe, `OXIDELICA_DER_ALIAS_REP`: where `a = b` stands bare between
+/// two continuous names and only one of a class of such names has its
+/// derivative stated by an equation of its own, `der` of any other member
+/// is written as `der` of that one. A power balance writing
+/// `der(frame_b.r_0)` of a frame bolted to a body otherwise makes the
+/// frame's position a second state of the body's own position.
+fn replace_der_of_an_alias(equations: Vec<EquationItem>, continuous: &[&str]) -> Vec<EquationItem> {
+    let mut parent: HashMap<String, String> = HashMap::new();
+    fn root(parent: &HashMap<String, String>, x: &str) -> String {
+        let mut at = x.to_string();
+        while let Some(up) = parent.get(&at) {
+            at = up.clone();
+        }
+        at
+    }
+    for item in &equations {
+        if let (Expr::Ref(a), Expr::Ref(b)) = (&item.lhs, &item.rhs) {
+            if continuous.contains(&a.as_str()) && continuous.contains(&b.as_str()) {
+                let (ra, rb) = (root(&parent, a), root(&parent, b));
+                if ra != rb {
+                    parent.insert(ra, rb);
+                }
+            }
+        }
+    }
+    let stated: Vec<&str> = equations
+        .iter()
+        .filter_map(|item| {
+            item.lhs
+                .as_der_of()
+                .filter(|_| !item.rhs.contains_der())
+                .or_else(|| item.rhs.as_der_of().filter(|_| !item.lhs.contains_der()))
+        })
+        .collect();
+    let mut stated_of: HashMap<String, Vec<String>> = HashMap::new();
+    for s in &stated {
+        if parent.contains_key(*s) || parent.values().any(|v| v == s) {
+            let r = root(&parent, s);
+            let list = stated_of.entry(r).or_default();
+            if !list.iter().any(|x| x == s) {
+                list.push(s.to_string());
+            }
+        }
+    }
+    let rep: HashMap<String, String> = stated_of
+        .into_iter()
+        .map(|(r, mut list)| {
+            list.sort();
+            (r, list.remove(0))
+        })
+        .collect();
+    if rep.is_empty() {
+        equations
+    } else {
+        fn swap(
+            expr: &Expr,
+            parent: &HashMap<String, String>,
+            rep: &HashMap<String, String>,
+        ) -> Expr {
+            if let Some(v) = expr.as_der_of() {
+                if let Some(to) = rep.get(&root(parent, v)) {
+                    return Expr::Call("der".into(), vec![Expr::Ref(to.clone())]);
+                }
+            }
+            expr.map_children(&mut |child| swap(child, parent, rep))
+        }
+        equations
+            .iter()
+            .map(|item| {
+                // The equation stating the representative keeps
+                // its own `der`.
+                if item.lhs.as_der_of().is_some() || item.rhs.as_der_of().is_some() {
+                    return item.clone();
+                }
+                EquationItem {
+                    lhs: swap(&item.lhs, &parent, &rep),
+                    rhs: swap(&item.rhs, &parent, &rep),
+                    origin: item.origin.clone(),
+                }
+            })
+            .collect::<Vec<_>>()
+    }
+}
+
 /// Compile a model, either from its declared start (`resume` absent) or
 /// as a continuation from mid-run.
 ///
@@ -9196,89 +9280,8 @@ pub(crate) fn compile_at(
     } else {
         equations
     };
-    // A second probe, `OXIDELICA_DER_ALIAS_REP`: where `a = b` stands
-    // bare between two continuous names and only one of a class of
-    // such names has its derivative stated by an equation of its own,
-    // `der` of any other member is written as `der` of that one. A
-    // power balance writing `der(frame_b.r_0)` of a frame bolted to a
-    // body otherwise makes the frame's position a second state of the
-    // body's own position.
     let equations = if crate::walk::switch_set("OXIDELICA_DER_ALIAS_REP") {
-        let mut parent: HashMap<String, String> = HashMap::new();
-        fn root(parent: &HashMap<String, String>, x: &str) -> String {
-            let mut at = x.to_string();
-            while let Some(up) = parent.get(&at) {
-                at = up.clone();
-            }
-            at
-        }
-        for item in &equations {
-            if let (Expr::Ref(a), Expr::Ref(b)) = (&item.lhs, &item.rhs) {
-                if continuous.contains(&a.as_str()) && continuous.contains(&b.as_str()) {
-                    let (ra, rb) = (root(&parent, a), root(&parent, b));
-                    if ra != rb {
-                        parent.insert(ra, rb);
-                    }
-                }
-            }
-        }
-        let stated: Vec<&str> = equations
-            .iter()
-            .filter_map(|item| {
-                item.lhs
-                    .as_der_of()
-                    .filter(|_| !item.rhs.contains_der())
-                    .or_else(|| item.rhs.as_der_of().filter(|_| !item.lhs.contains_der()))
-            })
-            .collect();
-        let mut stated_of: HashMap<String, Vec<String>> = HashMap::new();
-        for s in &stated {
-            if parent.contains_key(*s) || parent.values().any(|v| v == s) {
-                let r = root(&parent, s);
-                let list = stated_of.entry(r).or_default();
-                if !list.iter().any(|x| x == s) {
-                    list.push(s.to_string());
-                }
-            }
-        }
-        let rep: HashMap<String, String> = stated_of
-            .into_iter()
-            .map(|(r, mut list)| {
-                list.sort();
-                (r, list.remove(0))
-            })
-            .collect();
-        if rep.is_empty() {
-            equations
-        } else {
-            fn swap(
-                expr: &Expr,
-                parent: &HashMap<String, String>,
-                rep: &HashMap<String, String>,
-            ) -> Expr {
-                if let Some(v) = expr.as_der_of() {
-                    if let Some(to) = rep.get(&root(parent, v)) {
-                        return Expr::Call("der".into(), vec![Expr::Ref(to.clone())]);
-                    }
-                }
-                expr.map_children(&mut |child| swap(child, parent, rep))
-            }
-            equations
-                .iter()
-                .map(|item| {
-                    // The equation stating the representative keeps
-                    // its own `der`.
-                    if item.lhs.as_der_of().is_some() || item.rhs.as_der_of().is_some() {
-                        return item.clone();
-                    }
-                    EquationItem {
-                        lhs: swap(&item.lhs, &parent, &rep),
-                        rhs: swap(&item.rhs, &parent, &rep),
-                        origin: item.origin.clone(),
-                    }
-                })
-                .collect::<Vec<_>>()
-        }
+        replace_der_of_an_alias(equations, &continuous)
     } else {
         equations
     };
