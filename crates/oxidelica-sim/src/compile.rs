@@ -10512,13 +10512,6 @@ fn what_the_run_watches(
     out
 }
 
-/// Symbolic time-differentiation of an expression.
-///
-/// `d(state)/dt` substitutes the state's defining right-hand side;
-/// parameters and literals differentiate to zero; `time` to one.
-/// Differentiating through an algebraic unknown or a non-smooth
-/// function is reported as an error (dummy derivatives arrive with the
-/// full M3).
 /// Whether a declaration's annotation asks for its value to be left
 /// out of the results: `annotation(HideResult = true)`.
 pub(crate) fn asks_to_hide(annotations: &[Expr]) -> bool {
