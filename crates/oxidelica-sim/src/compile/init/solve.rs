@@ -17,9 +17,8 @@ use crate::compile::reduce::matching::{
 };
 use crate::compile::solve::closed_form::without_row;
 // The ceilings and switches of the initialisation stay with the other
-// limits, and what the derivatives of one run worked out is a table of
-// the present compile.
-use crate::compile::{
+// limits.
+use crate::compile::limits::{
     fixed_start_tolerance, init_domain_halving_off, steady_on_balances_off, steady_on_computed,
     swapped_row_skip_off, INIT_DOMAIN_HALVINGS, INIT_SCALED_FALL, INIT_SCALED_ITERATIONS,
     INIT_STEADY_HALVINGS,

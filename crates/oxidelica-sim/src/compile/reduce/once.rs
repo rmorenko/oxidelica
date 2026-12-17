@@ -21,13 +21,15 @@ use crate::compile::reduce::ties::{
 };
 use crate::compile::reduce::victim::choose_the_victim;
 use crate::compile::sort::equations::derivative_name;
-// The ceilings and the one switch of the limits stay where the limits
-// are, and the tables the present compile keeps are read by stages that
-// are not this one.
+// The two ceilings and the one switch this stage works under stand with
+// the other limits.
+use crate::compile::limits::{max_constraint_nodes, when_still_open, MAX_INDEX_REDUCTIONS};
 use crate::compile::reduce::matching::worked_once::WorkedOnce;
+// The tables the present compile keeps are read by stages that are not
+// this one.
 use crate::compile::{
-    max_constraint_nodes, when_still_open, CARRIED_SHAPES, CARRIED_SOLVED, EVER_GROUNDED,
-    MAX_INDEX_REDUCTIONS, REFUSED_VICTIMS, RETREAT_TO, UNWRITTEN, WHEN_STILL,
+    CARRIED_SHAPES, CARRIED_SOLVED, EVER_GROUNDED, REFUSED_VICTIMS, RETREAT_TO, UNWRITTEN,
+    WHEN_STILL,
 };
 use crate::*;
 

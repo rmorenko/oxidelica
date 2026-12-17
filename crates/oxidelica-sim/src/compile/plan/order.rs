@@ -4,9 +4,9 @@
 //! the one name it holds.
 
 use crate::compile::plan::derivatives::{values_at_starts, Starts};
-// The probe this calls behind an environment switch belongs with the
-// other probes, so it is read where it still lives.
-use crate::compile::probe_mode_conditions;
+// The probe this calls behind an environment switch is read where the
+// other switches are.
+use crate::compile::limits::probe_mode_conditions;
 use crate::compile::solve::closed_form::reciprocal_solution;
 use crate::*;
 

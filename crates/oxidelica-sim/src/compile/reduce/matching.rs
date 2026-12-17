@@ -8,10 +8,12 @@
 //! the blocks: three test modules have to end the file.
 
 use crate::compile::names::names_as_written;
-// Two tables the present compile keeps and the ceiling on how many
-// members a singular set may be tried against, read here but declared
-// where their other readers can see them.
-use crate::compile::{CARRIED_SHAPES, CARRIED_SOLVED, MAX_SINGULAR_ATTEMPTS};
+// How many members of a singular set may be tried against stands with
+// the other ceilings.
+use crate::compile::limits::MAX_SINGULAR_ATTEMPTS;
+// Two tables the present compile keeps, read here but declared where
+// their other readers can see them.
+use crate::compile::{CARRIED_SHAPES, CARRIED_SOLVED};
 use crate::*;
 use worked_once::WorkedOnce;
 
