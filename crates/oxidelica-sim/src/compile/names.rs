@@ -84,9 +84,10 @@ pub(in crate::compile) fn slots_read_by_name<'a>(
 #[cfg(test)]
 mod equation_name_tests {
     use super::{names_as_written, names_once, names_once_each, slots_read_by_name};
-    // `names_read` is the fifth function this module asserts about and it
-    // belongs to another band of the file, so it is read where it still lives.
-    use crate::compile::names_read;
+    // `names_read` is the fifth function this module asserts about, and it
+    // reads a table of slots rather than an equation, so it lives with the
+    // parameters whose values that table holds.
+    use crate::compile::params::evaluate::names_read;
     use crate::SlotTable;
     use oxidelica_parser::{BinOp, Expr};
     use std::collections::{HashMap, HashSet};

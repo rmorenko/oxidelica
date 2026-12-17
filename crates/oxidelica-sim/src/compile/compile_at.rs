@@ -16,6 +16,10 @@ use crate::compile::fold::zeros::{
 use crate::compile::init::newton::dependents_of_found;
 use crate::compile::modes::settle::{check_references, settle_modes};
 use crate::compile::names::{names_as_written, names_once, names_once_each, slots_read_by_name};
+use crate::compile::params::evaluate::{
+    bound_asserts, der_linear_open, distribute_der, divisors_of, evaluate_parameters, names_read,
+    with_transport_equations,
+};
 use crate::compile::plan::derivatives::{
     at_the_start, jacobian_structure, substitute_derivatives_with, Starts, Worked,
 };
@@ -26,13 +30,10 @@ use crate::compile::reduce::matching::{
 };
 use crate::compile::reduce::once::reduce_index;
 use crate::compile::sort::equations::{derivative_name, split_equations, unknowns_of};
-// What the parameters come to, the two tables the present compile keeps
-// and the one predicate of the Newton answer that belongs to no module
-// of the map are read where they still live.
-use crate::compile::{
-    bound_asserts, calls_anything, der_linear_open, distribute_der, divisors_of,
-    evaluate_parameters, names_read, with_transport_equations, STATE_SELECT, WHEN_STILL,
-};
+// The two tables the present compile keeps and the one predicate of the
+// Newton answer that belongs to no module of the map are read where they
+// still live.
+use crate::compile::{calls_anything, STATE_SELECT, WHEN_STILL};
 use crate::*;
 
 // The three narrowings of the still fold each end the same way: take

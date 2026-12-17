@@ -1327,7 +1327,13 @@ fn a_refusal_can_be_asked_where_it_was_made() {
         .unwrap();
     let loud = stdout(&loud) + &stderr(&loud);
     assert!(loud.contains("`nowhere`"), "{loud}");
-    assert!(loud.contains("compile.rs:"), "no place given: {loud}");
+    // The place is the file the refusal is raised in, so it follows that
+    // code when the code is moved. This named `compile.rs` until the
+    // evaluation of parameters was carried into a module of its own.
+    assert!(
+        loud.contains("params/evaluate.rs:"),
+        "no place given: {loud}"
+    );
 }
 
 /// `--refused` names each model that did not flatten with what stopped
