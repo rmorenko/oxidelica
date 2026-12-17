@@ -377,38 +377,6 @@ thread_local! {
         std::cell::RefCell::new(HashMap::new());
 }
 
-impl CompiledModel {
-    /// How many evaluations one Jacobian costs: the number of column
-    /// groups, which for a banded structure is far below the number of
-    /// states. Reported by the CLI, and what the colouring is for.
-    pub fn jacobian_cost(&self) -> usize {
-        self.jacobian_groups.len()
-    }
-
-    /// Human-readable summary of the algebraic evaluation plan:
-    /// one line per stage (explicit assignment or implicit block).
-    pub fn plan_summary(&self) -> Vec<String> {
-        self.stages
-            .iter()
-            .map(|stage| match stage {
-                AlgStage::Explicit { var, .. } => {
-                    format!("explicit: {}", self.algebraics[*var])
-                }
-                AlgStage::Implicit { vars, torn, .. } => {
-                    let names: Vec<&str> =
-                        vars.iter().map(|&i| self.algebraics[i].as_str()).collect();
-                    format!(
-                        "implicit block of {} (iterating on {}): {}",
-                        vars.len(),
-                        torn.len(),
-                        names.join(", ")
-                    )
-                }
-            })
-            .collect()
-    }
-}
-
 #[cfg(test)]
 mod implied_row_tests {
     // This module asserts about two bands at once, so it stays behind and
@@ -518,18 +486,6 @@ mod attempt_order_tests {
         assert_eq!(order[0], 0, "the equation stumbled on stays first");
         assert_eq!(order[1], answer);
     }
-}
-
-/// Whether an expression calls a function anywhere inside it, which is
-/// what the arithmetic chain of silent starts declines to read through.
-fn calls_anything(expr: &Expr) -> bool {
-    let mut found = false;
-    expr.for_each(&mut |node| {
-        if matches!(node, Expr::Call(..)) {
-            found = true;
-        }
-    });
-    found
 }
 
 #[cfg(test)]

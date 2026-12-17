@@ -1,6 +1,9 @@
 //! The whole of a compile, stage by stage: reading what the equations
 //! say, folding what stands still, pairing the structure, reducing the
-//! index and handing the result to the plan.
+//! index and handing the result to the plan. What the finished model
+//! reports about that work - what one Jacobian costs and what the plan
+//! came to, line by line - is here as well, because this is the stage
+//! that fills the fields those read.
 //!
 //! Moved out of `compile.rs` unchanged, apart from the order of the
 //! blocks: two test modules have to end the file.
@@ -30,10 +33,9 @@ use crate::compile::reduce::matching::{
 };
 use crate::compile::reduce::once::reduce_index;
 use crate::compile::sort::equations::{derivative_name, split_equations, unknowns_of};
-// The two tables the present compile keeps and the one predicate of the
-// Newton answer that belongs to no module of the map are read where they
-// still live.
-use crate::compile::{calls_anything, STATE_SELECT, WHEN_STILL};
+// The two tables the present compile keeps are read where their other
+// readers can see them.
+use crate::compile::{STATE_SELECT, WHEN_STILL};
 use crate::*;
 
 // The three narrowings of the still fold each end the same way: take
@@ -2563,6 +2565,50 @@ pub(crate) fn compile_at(
         compiled.check_block_regularity()?;
     }
     Ok(compiled)
+}
+
+/// Whether an expression calls a function anywhere inside it, which is
+/// what the arithmetic chain of silent starts declines to read through.
+fn calls_anything(expr: &Expr) -> bool {
+    let mut found = false;
+    expr.for_each(&mut |node| {
+        if matches!(node, Expr::Call(..)) {
+            found = true;
+        }
+    });
+    found
+}
+
+impl CompiledModel {
+    /// How many evaluations one Jacobian costs: the number of column
+    /// groups, which for a banded structure is far below the number of
+    /// states. Reported by the CLI, and what the colouring is for.
+    pub fn jacobian_cost(&self) -> usize {
+        self.jacobian_groups.len()
+    }
+
+    /// Human-readable summary of the algebraic evaluation plan:
+    /// one line per stage (explicit assignment or implicit block).
+    pub fn plan_summary(&self) -> Vec<String> {
+        self.stages
+            .iter()
+            .map(|stage| match stage {
+                AlgStage::Explicit { var, .. } => {
+                    format!("explicit: {}", self.algebraics[*var])
+                }
+                AlgStage::Implicit { vars, torn, .. } => {
+                    let names: Vec<&str> =
+                        vars.iter().map(|&i| self.algebraics[i].as_str()).collect();
+                    format!(
+                        "implicit block of {} (iterating on {}): {}",
+                        vars.len(),
+                        torn.len(),
+                        names.join(", ")
+                    )
+                }
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
