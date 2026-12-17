@@ -1,7 +1,7 @@
 //! The event indicators a run watches, and the collection of the
 //! relations they are made of.
 //!
-//! Band 14 of the seam map, moved out of `compile.rs` unchanged.
+//! Moved out of `compile.rs` unchanged.
 
 use crate::*;
 
