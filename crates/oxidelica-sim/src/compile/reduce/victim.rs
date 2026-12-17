@@ -14,7 +14,8 @@ use crate::compile::reduce::ties::{
 };
 // Two switches of the retreat and the two tables it keeps, read here but
 // belonging with the matching that sets them.
-use crate::compile::{probing_victims, retreat_enabled, REFUSED_VICTIMS, RETREAT_TO};
+use crate::compile::reduce::matching::{probing_victims, retreat_enabled};
+use crate::compile::{REFUSED_VICTIMS, RETREAT_TO};
 use crate::*;
 
 /// Which state a constraint demotes.

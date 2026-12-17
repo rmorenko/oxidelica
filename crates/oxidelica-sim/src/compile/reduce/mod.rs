@@ -2,5 +2,6 @@
 //! a state to demote, and deciding which state that is.
 
 pub(super) mod matching;
+pub(super) mod once;
 pub(super) mod ties;
 pub(super) mod victim;
