@@ -2,3 +2,4 @@
 //! and the readings of the model it needs to say what it refused.
 
 pub(super) mod newton;
+pub(super) mod solve;
