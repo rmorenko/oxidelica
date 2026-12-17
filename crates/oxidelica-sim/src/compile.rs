@@ -6,6 +6,7 @@ use crate::*;
 use worked_once::WorkedOnce;
 
 mod discrete;
+mod entry;
 mod events;
 mod fold;
 mod init;
@@ -18,6 +19,8 @@ mod sort;
 
 // Re-exported under the names the rest of the crate already uses, so
 // that moving the band out of this file moves no path anywhere else.
+pub use entry::{compile, compile_with_state_swap};
+
 use discrete::layer::{
     discrete_layer, half_pairs_unread, state_select_always_kept, state_select_decides,
     state_select_of, values_at_this_point,
@@ -54,20 +57,6 @@ use reduce::ties::{
 use solve::closed_form::without_row;
 pub(crate) use sort::equations::derivative_name;
 use sort::equations::{split_equations, unknowns_of};
-
-/// Compile a parsed flat model into an executable form.
-pub fn compile(model: &Model) -> Result<CompiledModel, SimError> {
-    compile_at(model, None, false)
-}
-
-/// Compile with the state swap on: a variable the model prefers as a
-/// state and whose derivative no equation names is made a candidate by
-/// an equation `x$sw = der(x)` of its own. Asked for only as a second
-/// attempt at a model whose run refused, so a model that runs as it is
-/// never meets it.
-pub fn compile_with_state_swap(model: &Model) -> Result<CompiledModel, SimError> {
-    compile_at(model, None, true)
-}
 
 /// What an `if` inside a torn block branches on.
 ///
