@@ -6,11 +6,13 @@ use crate::*;
 use worked_once::WorkedOnce;
 
 mod events;
+mod solve;
 
 // Re-exported under the names the rest of the crate already uses, so
 // that moving the band out of this file moves no path anywhere else.
 use events::indicators::what_the_run_watches;
 pub(crate) use events::indicators::{asks_to_hide, collect_relations, names_time};
+use solve::closed_form::{reciprocal_solution, without_row};
 
 /// Replace every `der(x)` with the right-hand side of that state, and
 /// every `der(y)` of a name that is not a state with the derivative
@@ -12271,15 +12273,6 @@ struct NewtonAnswer {
     jacobian: Vec<Vec<f64>>,
 }
 
-/// A list with the entries at `skip` left out, or the whole of it.
-fn without_row<T: Clone>(all: &[T], skip: &[usize]) -> Vec<T> {
-    all.iter()
-        .enumerate()
-        .filter(|(index, _)| !skip.contains(index))
-        .map(|(_, item)| item.clone())
-        .collect()
-}
-
 /// The model with every parameter that stands on one the
 /// initialisation finds written out as its binding, or `None` where no
 /// parameter does. Bindings are followed through each other, so a
@@ -12426,25 +12419,6 @@ impl CompiledModel {
             })
             .collect()
     }
-}
-
-/// The reciprocal solution, behind the switch that lets one binary
-/// produce both numbers.
-///
-/// Two numbers are comparable only if the same binary produced them,
-/// so the rule that widens what can be solved is asked for rather
-/// than compiled in, and a corpus run with the switch set is the
-/// before to the run without it.
-fn reciprocal_solution(
-    lhs: &Expr,
-    rhs: &Expr,
-    name: &str,
-    known: &HashMap<String, f64>,
-) -> Option<Expr> {
-    if std::env::var_os("OXIDELICA_NO_RECIPROCAL").is_some() {
-        return None;
-    }
-    crate::symbolic::solve_reciprocal_known(lhs, rhs, name, known)
 }
 
 /// Whether the branch each undecided `if` takes is printed with the
