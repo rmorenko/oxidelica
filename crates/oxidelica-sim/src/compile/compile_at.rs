@@ -9,12 +9,12 @@
 //! blocks: two test modules have to end the file.
 
 use crate::compile::discrete::layer::{discrete_layer, half_pairs_unread, values_at_this_point};
-use crate::compile::events::indicators::{
-    asks_to_hide, collect_relations, names_time, what_the_run_watches,
-};
 use crate::compile::fold::zeros::{
     all_are_parameters, quench_zero_der, quench_zero_derivatives, quench_zero_var,
     quench_zero_variable_terms, quench_zero_variables, spare_no_elements, zero_variables,
+};
+use crate::compile::indicators::{
+    asks_to_hide, collect_relations, names_time, what_the_run_watches,
 };
 use crate::compile::init::newton::dependents_of_found;
 use crate::compile::modes::settle::{check_references, settle_modes};

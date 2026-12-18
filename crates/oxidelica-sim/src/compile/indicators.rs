@@ -1,7 +1,10 @@
 //! The event indicators a run watches, and the collection of the
 //! relations they are made of.
 //!
-//! Moved out of `compile.rs` unchanged.
+//! Moved out of `compile.rs` unchanged. It first stood alone in a
+//! directory named `events`, which gave the crate a second module of
+//! that name beside `src/events.rs`; it was lifted to stand beside the
+//! other stages of a compile, and nothing in it changed on the way.
 
 use crate::*;
 

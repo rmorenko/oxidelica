@@ -7,8 +7,8 @@ use crate::*;
 mod compile_at;
 mod discrete;
 mod entry;
-mod events;
 mod fold;
+mod indicators;
 mod init;
 mod limits;
 mod modes;
@@ -25,7 +25,7 @@ pub use entry::{compile, compile_with_state_swap};
 pub use limits::{lower_the_ceiling_here, refuse_when_still_here, CeilingGuard, WhenStillGuard};
 
 pub(crate) use compile_at::compile_at;
-pub(crate) use events::indicators::names_time;
+pub(crate) use indicators::names_time;
 pub(crate) use init::newton::expression_text;
 // Asked for by one test of the crate root and by nothing else, so the
 // name is carried out of the module only where that test exists.

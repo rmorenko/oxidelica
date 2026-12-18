@@ -5,8 +5,8 @@
 //! Moved out of `compile.rs` unchanged, apart from the visibility of
 //! seven names.
 
-use crate::compile::events::indicators::names_time;
 use crate::compile::fold::zeros::all_are_parameters;
+use crate::compile::indicators::names_time;
 use crate::compile::names::names_as_written;
 use crate::compile::plan::derivatives::at_the_start;
 use crate::*;

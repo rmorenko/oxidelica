@@ -4,7 +4,7 @@
 //!
 //! Moved out of `compile.rs` unchanged.
 
-use crate::compile::events::indicators::names_time;
+use crate::compile::indicators::names_time;
 use crate::compile::init::newton::{
     expression_text, parameter_conditions_open, redundant_init_off, surplus_init_open, NewtonAnswer,
 };

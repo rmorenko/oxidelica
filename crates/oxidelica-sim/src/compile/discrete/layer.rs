@@ -5,7 +5,7 @@
 //! Moved out of `compile.rs` unchanged, apart from the visibility of
 //! the six names the rest of the planning reads.
 
-use crate::compile::events::indicators::collect_relations;
+use crate::compile::indicators::collect_relations;
 // Two tables of the model being compiled that several stages read, so they
 // stay where every reader can see them rather than travelling with one.
 use crate::compile::{STATE_SELECT, UNWRITTEN};
