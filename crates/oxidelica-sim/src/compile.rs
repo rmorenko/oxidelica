@@ -32,23 +32,9 @@ pub(crate) use init::newton::expression_text;
 #[cfg(test)]
 pub(crate) use reduce::matching::assignment_lines;
 pub(crate) use reduce::matching::{partial_sensitivity, SelectionRecord};
-use reduce::matching::{CarriedShapes, CarriedSolve};
 pub(crate) use sort::equations::derivative_name;
 
 thread_local! {
-    /// The shapes worked out by one walk, kept for the walks a retreat
-    /// starts again. Every walk begins from the same equations, so an
-    /// index below the count they began with (the first field) names
-    /// the same equation in each - unless a walk put a hidden
-    /// constraint in its place, and the indices it replaced (the last
-    /// field, cleared as each walk begins) are neither kept nor read.
-    static CARRIED_SHAPES: std::cell::RefCell<CarriedShapes> =
-        std::cell::RefCell::new((0, HashMap::new(), Vec::new()));
-    /// What an equation solves for, by equation and name, kept for the
-    /// walks a retreat starts again on the same terms as the shapes
-    /// above: only below their count and never for a replaced index.
-    static CARRIED_SOLVED: std::cell::RefCell<HashMap<(usize, String), CarriedSolve>> =
-        std::cell::RefCell::new(HashMap::new());
     /// The victims refused to the walk, by the reduction that took them.
     static REFUSED_VICTIMS: std::cell::RefCell<Vec<(usize, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };

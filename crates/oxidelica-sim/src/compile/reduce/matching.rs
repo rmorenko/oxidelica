@@ -5,15 +5,13 @@
 //!
 //! Moved out of `compile.rs` unchanged, apart from the visibility of
 //! thirty names and of six items of the nested module, and the order of
-//! the blocks: three test modules have to end the file.
+//! the blocks: three test modules have to end the file. The two tables
+//! a retreat reads again followed later, to stand beside their types.
 
 use crate::compile::names::names_as_written;
 // How many members of a singular set may be tried against stands with
 // the other ceilings.
 use crate::compile::limits::MAX_SINGULAR_ATTEMPTS;
-// Two tables the present compile keeps, read here but declared where
-// their other readers can see them.
-use crate::compile::{CARRIED_SHAPES, CARRIED_SOLVED};
 use crate::*;
 use worked_once::WorkedOnce;
 
@@ -761,6 +759,27 @@ fn carried_shapes_enabled() -> bool {
 
 /// An equation solved for a name and folded, or `None` where it cannot be.
 pub(in crate::compile) type CarriedSolve = Option<std::sync::Arc<Expr>>;
+
+// The two tables stand beside the types they hold. Declared in
+// `compile.rs`, they made that file read this module for the types
+// while this module read that file for the tables, which was the one
+// cycle between the modules of a compile.
+thread_local! {
+    /// The shapes worked out by one walk, kept for the walks a retreat
+    /// starts again. Every walk begins from the same equations, so an
+    /// index below the count they began with (the first field) names
+    /// the same equation in each - unless a walk put a hidden
+    /// constraint in its place, and the indices it replaced (the last
+    /// field, cleared as each walk begins) are neither kept nor read.
+    pub(in crate::compile) static CARRIED_SHAPES: std::cell::RefCell<CarriedShapes> =
+        std::cell::RefCell::new((0, HashMap::new(), Vec::new()));
+    /// What an equation solves for, by equation and name, kept for the
+    /// walks a retreat starts again on the same terms as the shapes
+    /// above: only below their count and never for a replaced index.
+    pub(in crate::compile) static CARRIED_SOLVED:
+        std::cell::RefCell<HashMap<(usize, String), CarriedSolve>> =
+        std::cell::RefCell::new(HashMap::new());
+}
 
 /// An equation solved for a name, from an earlier walk of the same
 /// reduction where it holds the same equation, else worked out and

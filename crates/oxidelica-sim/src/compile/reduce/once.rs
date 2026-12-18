@@ -12,7 +12,7 @@ use crate::compile::reduce::matching::{
     eq_reads_enabled, for_the_theorem, highest_derivative_order, implicit_enabled,
     implicit_ring_kept, implied_row_refused, incidence_of, match_order_enabled,
     order_by_solve_cost, probing_victims, repeat_member_enabled, try_match, EqRead, Reduction,
-    SelectionRecord, MAX_REDUCED_ORDER, MAX_RETREATS,
+    SelectionRecord, CARRIED_SHAPES, CARRIED_SOLVED, MAX_REDUCED_ORDER, MAX_RETREATS,
 };
 use crate::compile::reduce::ties::{
     constant_candidates, dependent_row_check, dummy_once, fold_keeps_unknowns, held_row,
@@ -27,10 +27,7 @@ use crate::compile::limits::{max_constraint_nodes, when_still_open, MAX_INDEX_RE
 use crate::compile::reduce::matching::worked_once::WorkedOnce;
 // The tables the present compile keeps are read by stages that are not
 // this one.
-use crate::compile::{
-    CARRIED_SHAPES, CARRIED_SOLVED, EVER_GROUNDED, REFUSED_VICTIMS, RETREAT_TO, UNWRITTEN,
-    WHEN_STILL,
-};
+use crate::compile::{EVER_GROUNDED, REFUSED_VICTIMS, RETREAT_TO, UNWRITTEN, WHEN_STILL};
 use crate::*;
 
 /// Match every equation to an unknown, reducing the index where that
