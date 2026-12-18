@@ -84,10 +84,6 @@ pub(in crate::compile) fn slots_read_by_name<'a>(
 #[cfg(test)]
 mod equation_name_tests {
     use super::{names_as_written, names_once, names_once_each, slots_read_by_name};
-    // `names_read` is the fifth function this module asserts about, and it
-    // reads a table of slots rather than an equation, so it lives with the
-    // parameters whose values that table holds.
-    use crate::compile::params::evaluate::names_read;
     use crate::SlotTable;
     use oxidelica_parser::{BinOp, Expr};
     use std::collections::{HashMap, HashSet};
@@ -169,30 +165,6 @@ mod equation_name_tests {
             named,
             vec!["a", "b", "c", "c"],
             "the second equation alone, and nothing of the first"
-        );
-    }
-
-    /// Order is behaviour here, not taste. `names_read` answers the same
-    /// shape for a check and keeps the order written; this one is left in
-    /// the order its caller sorted the names into. A refusal walking the
-    /// reads and blaming the first faulty one blames a different name out
-    /// of each, which is why the two were not merged.
-    #[test]
-    fn the_slots_come_back_sorted_where_names_read_keeps_the_order_written() {
-        let mut table = SlotTable::new(HashMap::new());
-        for name in ["b", "a"] {
-            table.slot(name);
-        }
-        let expr = plus("b", "a");
-        assert_eq!(
-            slots_read_by_name(&table, names_once(&expr), &HashSet::new()),
-            vec![("a".to_string(), 1), ("b".to_string(), 0)],
-            "sorted: a first, though b was written first"
-        );
-        assert_eq!(
-            names_read(&table, &expr),
-            vec![("b".to_string(), 0), ("a".to_string(), 1)],
-            "the order written: b first - the other answer, on purpose"
         );
     }
 

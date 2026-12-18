@@ -675,3 +675,51 @@ pub(in crate::compile) fn distribute_der(expr: &Expr, params: &HashMap<String, f
     }
     expr.map_children(&mut |child| distribute_der(child, params))
 }
+
+#[cfg(test)]
+mod names_read_tests {
+    // This test compares `names_read` with `slots_read_by_name`, its
+    // namesake in `names.rs`. It stood among that file's tests until the
+    // evaluation of parameters was moved here, and from then on it was
+    // the one import running from `names` back into this module, so in
+    // the test build the two modules read each other. Here it reads in
+    // the direction the code itself already does.
+    use super::names_read;
+    use crate::compile::names::{names_once, slots_read_by_name};
+    use crate::SlotTable;
+    use oxidelica_parser::{BinOp, Expr};
+    use std::collections::{HashMap, HashSet};
+    use std::sync::Arc;
+
+    fn plus(l: &str, r: &str) -> Expr {
+        Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Ref(l.to_string())),
+            Arc::new(Expr::Ref(r.to_string())),
+        )
+    }
+
+    /// Order is behaviour here, not taste. `names_read` answers the same
+    /// shape for a check and keeps the order written; `slots_read_by_name`
+    /// is left in the order its caller sorted the names into. A refusal
+    /// walking the reads and blaming the first faulty one blames a
+    /// different name out of each, which is why the two were not merged.
+    #[test]
+    fn the_slots_come_back_sorted_where_names_read_keeps_the_order_written() {
+        let mut table = SlotTable::new(HashMap::new());
+        for name in ["b", "a"] {
+            table.slot(name);
+        }
+        let expr = plus("b", "a");
+        assert_eq!(
+            slots_read_by_name(&table, names_once(&expr), &HashSet::new()),
+            vec![("a".to_string(), 1), ("b".to_string(), 0)],
+            "sorted: a first, though b was written first"
+        );
+        assert_eq!(
+            names_read(&table, &expr),
+            vec![("b".to_string(), 0), ("a".to_string(), 1)],
+            "the order written: b first - the other answer, on purpose"
+        );
+    }
+}
