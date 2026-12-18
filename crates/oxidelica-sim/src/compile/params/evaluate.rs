@@ -11,12 +11,6 @@ use crate::compile::names::names_as_written;
 use crate::compile::plan::derivatives::at_the_start;
 use crate::*;
 
-/// Work out the value of every parameter and constant.
-///
-/// One may be written in terms of another, in any order, so they are
-/// evaluated in passes: each pass settles whatever it can, and a pass
-/// that settles nothing means what is left refers to itself or to
-/// something that is not there.
 /// The two boundary equations of every `spatialDistribution`.
 ///
 /// Which end is the inflow depends on the direction, and so does which
@@ -175,6 +169,12 @@ pub(in crate::compile) fn divisors_of(expr: &Expr, table: &SlotTable) -> Vec<(St
 /// them, and the ordinary equations that turned out to define one.
 type Parameters = (HashMap<String, f64>, Vec<usize>, Vec<usize>, Vec<String>);
 
+/// Work out the value of every parameter and constant.
+///
+/// One may be written in terms of another, in any order, so they are
+/// evaluated in passes: each pass settles whatever it can, and a pass
+/// that settles nothing means what is left refers to itself or to
+/// something that is not there.
 pub(in crate::compile) fn evaluate_parameters(
     model: &Model,
     programs: &HashMap<String, ClassDef>,
