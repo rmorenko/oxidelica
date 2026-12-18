@@ -6,7 +6,8 @@
 //! Moved out of `compile.rs` unchanged, apart from the visibility of
 //! thirty names and of six items of the nested module, and the order of
 //! the blocks: three test modules have to end the file. The two tables
-//! a retreat reads again followed later, to stand beside their types.
+//! a retreat reads again followed later, to stand beside their types,
+//! and so did a fourth test module, the one about the order of attempts.
 
 use crate::compile::names::names_as_written;
 // How many members of a singular set may be tried against stands with
@@ -1261,5 +1262,33 @@ mod theorem_tests {
             r("q"),
         );
         assert!(for_the_theorem(&cubic, &r("x"), "q", &zero));
+    }
+}
+
+#[cfg(test)]
+mod attempt_order_tests {
+    // This module asserts about the order the walk tries members in and
+    // the ceiling on how many it may try. It stands with the order, which
+    // already reads the ceiling. Left in compile.rs, it was that file
+    // reading down into the stages below it, a direction nothing else
+    // there takes.
+    use super::attempt_order;
+    use crate::compile::limits::MAX_SINGULAR_ATTEMPTS;
+
+    /// Forty aliases walked before the one member that is not an alias:
+    /// in the order of the indices it falls past the ceiling and is
+    /// never tried, which is how the planar loops were refused with the
+    /// answer in their own subset. Tried after the rest, the aliases
+    /// leave it the second place.
+    #[test]
+    fn an_alias_does_not_crowd_the_answer_past_the_ceiling() {
+        let n = 42;
+        let visited = vec![true; n];
+        let matched_eq: Vec<Option<usize>> = (0..n).map(Some).collect();
+        let answer = n - 1;
+        let order = attempt_order(0, &visited, &matched_eq, |e| e != answer);
+        assert_eq!(order.len(), MAX_SINGULAR_ATTEMPTS);
+        assert_eq!(order[0], 0, "the equation stumbled on stays first");
+        assert_eq!(order[1], answer);
     }
 }

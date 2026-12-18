@@ -4,7 +4,8 @@
 //!
 //! Moved out of `compile.rs` unchanged, apart from the visibility of two
 //! names and the order of the blocks: four test modules have to end the
-//! file.
+//! file. A fifth, about the rows the equalities already give, followed
+//! later from `compile.rs`.
 
 use crate::compile::names::{names_as_written, names_once_each};
 use crate::compile::reduce::matching::{
@@ -1893,5 +1894,95 @@ mod start_divisor_tests {
             divisor_is_no_zero_at_the_start(&no_division, &valued, &mut cache, 0.0),
             "a candidate that divides by nothing was never asked"
         );
+    }
+}
+
+#[cfg(test)]
+mod implied_row_tests {
+    // This module asserts about two stages at once, the matching and
+    // this one. It stands here because this stage already reads the
+    // matching, so the test reads in the direction the code does. Left
+    // in compile.rs, it made that file read this stage while this stage
+    // reads the tables kept there, and the two closed a cycle in the
+    // test build.
+    use super::row_follows_from_aliases;
+    use crate::compile::reduce::matching::implied_row_said;
+    use crate::*;
+    use oxidelica_parser::BinOp;
+
+    /// The rule is on unless the switch says `0`; `=0` is the one
+    /// spelling that must not read as on, and `=1`, which the opt-in
+    /// era wrote, keeps meaning on.
+    #[test]
+    fn the_implied_row_is_on_unless_the_switch_says_zero() {
+        assert!(implied_row_said(None));
+        assert!(implied_row_said(Some("1")));
+        assert!(implied_row_said(Some("")));
+        assert!(!implied_row_said(Some("0")));
+    }
+
+    fn r(name: &str) -> Expr {
+        Expr::Ref(name.to_string())
+    }
+
+    fn sub(a: &str, b: &str) -> Expr {
+        Expr::Bin(
+            BinOp::Sub,
+            std::sync::Arc::new(r(a)),
+            std::sync::Arc::new(r(b)),
+        )
+    }
+
+    /// The transformer's fourth copy: an earlier reduction left
+    /// `w2 - w1 = 0`, the component wrote `w2 = der(g2)`, and the alias
+    /// differentiated again gives `der(g2) - w1`. That row is already in
+    /// the system and must not be taken for a new one. A row that joins
+    /// two classes the equalities keep apart, or a row of another shape,
+    /// is not claimed to follow.
+    #[test]
+    fn a_row_the_equalities_already_give_is_recognised_and_nothing_else_is() {
+        let system = vec![
+            (sub("w2", "w1"), Expr::Number(0.0)),
+            (r("w2"), r("der(g2)")),
+            (r("w3"), r("der(g3)")),
+            (
+                r("v"),
+                Expr::Bin(
+                    BinOp::Mul,
+                    std::sync::Arc::new(r("w1")),
+                    std::sync::Arc::new(r("L")),
+                ),
+            ),
+        ];
+        assert!(row_follows_from_aliases(&sub("der(g2)", "w1"), &system));
+        assert!(row_follows_from_aliases(&sub("w1", "der(g2)"), &system));
+        assert!(!row_follows_from_aliases(&sub("der(g3)", "w1"), &system));
+        assert!(!row_follows_from_aliases(&sub("v", "w1"), &system));
+        let product = Expr::Bin(
+            BinOp::Mul,
+            std::sync::Arc::new(r("w1")),
+            std::sync::Arc::new(r("w2")),
+        );
+        assert!(!row_follows_from_aliases(&product, &system));
+    }
+
+    /// The ladder `PointGravityWithPointMasses2` climbed under the
+    /// switch: the order is read from a minted name and from a written
+    /// call alike, and from deep inside a row, not only from its top.
+    #[test]
+    fn the_order_of_a_derivative_is_read_from_names_and_calls() {
+        use crate::compile::reduce::matching::highest_derivative_order as order;
+        assert_eq!(order(&r("x")), 0);
+        assert_eq!(order(&r("der(der(x))")), 2);
+        let call = |e: Expr| Expr::Call("der".to_string(), vec![e]);
+        assert_eq!(order(&call(r("der(der(x))"))), 3);
+        let rung = sub("der(der(a))", "der(der(der(der(r))))");
+        assert_eq!(order(&rung), 4);
+        let deep = Expr::Bin(
+            BinOp::Mul,
+            std::sync::Arc::new(r("mu")),
+            std::sync::Arc::new(call(call(Expr::Neg(std::sync::Arc::new(r("y")))))),
+        );
+        assert_eq!(order(&deep), 2);
     }
 }
