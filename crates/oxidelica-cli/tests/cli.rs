@@ -1329,9 +1329,11 @@ fn a_refusal_can_be_asked_where_it_was_made() {
     assert!(loud.contains("`nowhere`"), "{loud}");
     // The place is the file the refusal is raised in, so it follows that
     // code when the code is moved. This named `compile.rs` until the
-    // evaluation of parameters was carried into a module of its own.
+    // evaluation of parameters was carried into a module of its own. The
+    // path is the one the compiler was given, so Windows writes it with
+    // backslashes, and the separators are made one before it is asked for.
     assert!(
-        loud.contains("params/evaluate.rs:"),
+        loud.replace('\\', "/").contains("params/evaluate.rs:"),
         "no place given: {loud}"
     );
 }
