@@ -99907,3 +99907,10 @@ measurable. A slope memo is a candidate for one model so far, not a measured win
 EngineV6 are carved out and were not probed.
 
 NOT MEASURED ON HEAVY: nothing entered the compiler. The floors do not move.
+
+Across the 54 non-heavy MultiBody examples the slope repeats add up to 1.33 s, almost all of it
+in Engine1a and MovingActuatedDrive. Over the whole main set (1026 models, 986 flatten, 858
+run, unchanged under the probe) `solve_shape` was called 678244 times with 331067 distinct
+keys, and the repeats took 32.68 s of a run half of 1871 s: 1.7%, an upper bound since the key
+also matches across models. That is under the drift of a run half, so the slope memo does not
+pay either, and the line's remaining share in these two checks is not repetition.
