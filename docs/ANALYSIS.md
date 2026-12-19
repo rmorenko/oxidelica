@@ -99836,3 +99836,48 @@ Measured on one heavy model only, TWOBIT under `--with-heavy --only`, off then o
 (`/tmp/m818h/twobit_off.txt` and `twobit_on.txt`): counters equal to the byte, run 64070 ms
 to 63254 ms. The rest of the heavy basket was not measured; nothing in the change can add
 work there, but its price there is not known.
+
+## Shift m821: a divisor's verdict remembered by its tree
+
+Index reduction asks, on every attempt, whether a division's denominator reads zero at the
+start (`divisor_is_no_zero_at_the_start`, `compile/reduce/once.rs`). The answer was worked
+out afresh each time: the denominator evaluated against the map of start values, through a
+`HashMap<String, f64>` lookup per name. The profile of shift m820 put 11 to 14% of
+PlanarFourbar's run half and 6 to 10% of Engine1a's under that one function, and most of it
+was the same denominator evaluated against the same values again.
+
+The table `denominator_reads`, born inside `reduce_index_once` and keyed by the address of
+the denominator's tree, already held the names each denominator reads. It now holds one slot
+more: the bits of the time and of every value read, and the verdict they gave. When the bits
+are the same, the verdict is returned; when any value has moved, the denominator is
+evaluated again and the slot overwritten. An evaluation without bodies reads only those
+names and the time, so the verdict is a function of the key and no answer can change. There
+is one slot per denominator, so nothing is evicted, no trees are shared and no type of any
+table changes. `OXIDELICA_NO_DIVISOR_MEMO=1` restores the old walk and stays in the tree.
+
+The unit test `a_remembered_divisor_is_asked_again_when_its_values_move` asks one division
+under a zero, then a one, then a zero again, and expects three different answers from one
+remembered entry; with the key broken to ignore the values it fails.
+
+### What it was judged on
+
+Measured in shift m820 on one binary with the switch (`/tmp/m820/oxm1`, md5
+ce7bc08639da7470aa1aa89efe4d51ab), the figures in `park/m820_profile.md`:
+
+- Triples under `--only`, off, on, off, run half: PlanarFourbar 9207 / 8571 / 9079 ms (6.3%
+  under the mean of its offs) and again 9246 / 8284 / 9211 ms (10.2%); Engine1a 11498 /
+  10745 / 11417 ms (6.2%) and 11657 / 10765 / 11520 ms (7.1%). In all four the on run lies
+  under both offs. The controls BranchingPipes1 and IMC_Transformer stayed in their noise.
+  The work, reduction, symbolic and rewrites lines are equal to the digit in every run.
+- The corpus pair, off then on (`/tmp/m820/c_off.txt` and `c_on.txt`): lists of 1844 lines
+  equal line for line, 986 flattened and 858 run in both halves, victims 0, wins 0, counters
+  equal to the digit. The run half went 1801 s to 1782 s.
+- The witnesses of `scripts/victim_witness.sh` print the same fourteen lines on and off.
+
+After the patch went into the tree (shift m821, `/tmp/m821/ox1`, md5
+46eaf4a7691a121327ed995773910ea3), one run of each model under `--only` gave the reference
+counters exactly: PlanarFourbar 193 passes, 454509 equations, 1216893 candidates, 500488
+simplify, 64078445 nodes; Engine1a 195, 580516, 1542351, 661940, 112303007.
+
+NOT MEASURED ON HEAVY: the daily scheduled run judges it, and the switch names the culprit if
+that run turns red. The floors do not move: nothing was won and nothing lost.

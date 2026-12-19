@@ -410,6 +410,13 @@ fn valued_at_the_start(
     valued
 }
 
+/// What is known of each denominator, keyed by the address of its tree:
+/// the tree itself (which keeps the address from being reused), the names
+/// it reads, and the last verdict with the bits of the time and the values
+/// it was given under.
+type DenominatorReads =
+    super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>, Option<(Vec<u64>, bool)>)>;
+
 /// Whether a candidate definition may be kept, read by its divisor at
 /// the start.
 ///
@@ -431,29 +438,44 @@ fn valued_at_the_start(
 fn divisor_is_no_zero_at_the_start(
     expr: &std::sync::Arc<Expr>,
     valued: &HashMap<String, f64>,
-    denominator_reads: &mut super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>)>,
+    denominator_reads: &mut DenominatorReads,
     at_time: f64,
 ) -> bool {
     let Expr::Bin(oxidelica_parser::BinOp::Div, _, den) = expr.as_ref() else {
         return true;
     };
     let key = std::sync::Arc::as_ptr(den) as usize;
-    let refs = &denominator_reads
-        .entry(key)
-        .or_insert_with(|| {
-            let mut all = Vec::new();
-            den.collect_refs(&mut all);
-            (
-                std::sync::Arc::clone(den),
-                all.into_iter().map(str::to_string).collect(),
-            )
-        })
-        .1;
-    if !refs.iter().all(|r| valued.contains_key(r.as_str())) {
-        return true;
+    let refs = denominator_reads.entry(key).or_insert_with(|| {
+        let mut all = Vec::new();
+        den.collect_refs(&mut all);
+        (
+            std::sync::Arc::clone(den),
+            all.into_iter().map(str::to_string).collect(),
+            None,
+        )
+    });
+    let mut bits = Vec::with_capacity(refs.1.len() + 1);
+    bits.push(at_time.to_bits());
+    for r in &refs.1 {
+        match valued.get(r.as_str()) {
+            Some(v) => bits.push(v.to_bits()),
+            None => return true,
+        }
+    }
+    let memo = std::env::var_os("OXIDELICA_NO_DIVISOR_MEMO").is_none();
+    if memo {
+        if let Some((seen, verdict)) = &refs.2 {
+            if *seen == bits {
+                return *verdict;
+            }
+        }
     }
     let at = eval(den, &EvalCtx::without_bodies(valued, at_time));
-    !matches!(at, Ok(value) if value.abs() < 1e-12)
+    let verdict = !matches!(at, Ok(value) if value.abs() < 1e-12);
+    if memo {
+        refs.2 = Some((bits, verdict));
+    }
+    verdict
 }
 
 /// One walk of index reduction, which is to say one without a retreat -
@@ -573,8 +595,7 @@ fn reduce_index_once(
     // the entry holds the `Arc`, so the address cannot be reused. Only
     // the list of names is kept; the value is asked afresh each time,
     // because what is valued moves between reductions.
-    let mut denominator_reads: super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>)> =
-        Default::default();
+    let mut denominator_reads: DenominatorReads = Default::default();
     let reads_kept = eq_reads_enabled();
     let mut last_failed: Option<usize> = None;
     let (matched_eq, eq_vars, n_alg) = loop {
@@ -1864,6 +1885,27 @@ mod start_divisor_tests {
             None,
             "a candidate reading an unvalued name earns nothing"
         );
+    }
+
+    /// The verdict on a divisor is remembered by the divisor's tree, and
+    /// it must be asked again when the values it reads have moved: the
+    /// same denominator read zero under one reduction and one under the
+    /// next is two answers, never the first one twice.
+    #[test]
+    fn a_remembered_divisor_is_asked_again_when_its_values_move() {
+        let mut cache = crate::compile::reduce::fx::FxMap::default();
+        let by_x = bin(BinOp::Div, "one", "x");
+        let zero = HashMap::from([("x".to_string(), 0.0), ("one".to_string(), 1.0)]);
+        let one = HashMap::from([("x".to_string(), 1.0), ("one".to_string(), 1.0)]);
+        assert!(!divisor_is_no_zero_at_the_start(
+            &by_x, &zero, &mut cache, 0.0
+        ));
+        assert!(divisor_is_no_zero_at_the_start(
+            &by_x, &one, &mut cache, 0.0
+        ));
+        assert!(!divisor_is_no_zero_at_the_start(
+            &by_x, &zero, &mut cache, 0.0
+        ));
     }
 
     /// A divisor the starts read as zero takes its definition with it.
