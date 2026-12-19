@@ -99914,3 +99914,39 @@ run, unchanged under the probe) `solve_shape` was called 678244 times with 33106
 keys, and the repeats took 32.68 s of a run half of 1871 s: 1.7%, an upper bound since the key
 also matches across models. That is under the drift of a run half, so the slope memo does not
 pay either, and the line's remaining share in these two checks is not repetition.
+
+## Shift m823: a slope remembered while the parameters stand
+
+The question was where the repeats of reduction's slope live, and whether a table of them has
+an owner inside `reduce/`. A probe build (not in the tree, files under /tmp/m823) printed the
+parameter table at the door of `reduce_index` and marked every walk and every reduction.
+
+`reduce_index` runs twice per model: once from the check of how far a model gets, and once
+more when the run resumes at 0.005 s and compiles again. The parameter table is rebuilt between
+the two (another address) and equal entry for entry (Engine1a 1008 entries, MovingActuatedDrive
+318). The repeats live between the two calls and not inside one:
+
+| model               | repeats, whole model | inside one `reduce_index` | inside one reduction |
+| ------------------- | -------------------- | ------------------------- | -------------------- |
+| Engine1a            | 1.22 s               | 0.01 s                    | 0.00 s               |
+| MovingActuatedDrive | 1.21 s               | 0.00 s                    | 0.00 s               |
+
+So the owner is not one reduction but one parameter table. A patch was built and parked
+(park/m823_slope_memo.patch, not merged): the answers of `solve_shape` and `reduction_solve`
+are kept under a structural hash of both sides and the name, the trees beside them and compared
+on a hit, the table opened at `reduce_index` and emptied whenever the parameters differ in a
+single bit. `OXIDELICA_NO_SLOPE_MEMO=1` restores the old path.
+
+Triples off / on / off with one binary (md5 25c7c1bd, run half in seconds): Engine1a 11.02 /
+10.04 / 11.18, MovingActuatedDrive 6.08 / 5.00 / 6.69, PlanarFourbar as the price control 8.60
+/ 8.94 / 8.75. Engine1a lands inside the forecast of 0.9 to 1.3 s saved. On PlanarFourbar,
+which has no repeats, the key costs about 0.27 s against an off spread of 0.14 s. Two earlier
+keys that wrote the equation out through `Debug` cost 0.45 s there and were dropped. Reduction
+counters were equal to the digit in every half.
+
+The corpus pair (same binary, /tmp/m823/pair4_off.txt and pair4_on.txt): 986 flatten and 858
+run in both, runnable 867 / 809, the run lists equal line for line (1844 lines), no victims.
+The run half went 1851 to 1860 s, inside the drift of a pair, as expected for a saving of a
+few seconds. The victim witnesses gave 14 lines on and off, equal to /tmp/m820.
+
+NOT MEASURED ON HEAVY. Nothing entered the compiler and the floors do not move.
