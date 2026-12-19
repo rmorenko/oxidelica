@@ -6,7 +6,8 @@
 //! that fills the fields those read.
 //!
 //! Moved out of `compile.rs` unchanged, apart from the order of the
-//! blocks: two test modules have to end the file.
+//! blocks: two test modules have to end the file. A third followed
+//! later, for what one Jacobian costs, which no test had read.
 
 use crate::compile::discrete::layer::{discrete_layer, half_pairs_unread, values_at_this_point};
 use crate::compile::fold::zeros::{
@@ -2758,5 +2759,31 @@ mod the_discrete_this_defines_tests {
             Expr::Number(2.0),
         );
         assert!(the_discrete_this_defines(&sum, &discretes()).is_none());
+    }
+}
+
+#[cfg(test)]
+mod jacobian_cost_tests {
+    use crate::compile::compile;
+    use oxidelica_parser::parse_model;
+
+    /// Ten states in a chain, each reading only its two neighbours, give a
+    /// tridiagonal Jacobian, and three groups of columns cover it: no two
+    /// columns of a group share a row. The cost is what the CLI reports
+    /// beside the number of states, and it is the reason the colouring
+    /// exists, so a colouring that fell back to one column per group, or a
+    /// report that stopped reading the groups, would both show here.
+    #[test]
+    fn a_chain_of_ten_states_costs_three_evaluations_per_jacobian() {
+        let model = parse_model(
+            "model Chain parameter Integer n = 10; Real T[n](each start = 0); \
+             equation der(T[1]) = 1 - 2*T[1] + T[2]; \
+             for i in 2:n-1 loop der(T[i]) = T[i-1] - 2*T[i] + T[i+1]; end for; \
+             der(T[n]) = T[n-1] - 2*T[n]; end Chain;",
+        )
+        .unwrap();
+        let compiled = compile(&model).unwrap();
+        assert_eq!(compiled.states.len(), 10);
+        assert_eq!(compiled.jacobian_cost(), 3);
     }
 }
