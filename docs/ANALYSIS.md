@@ -99881,3 +99881,29 @@ simplify, 64078445 nodes; Engine1a 195, 580516, 1542351, 661940, 112303007.
 
 NOT MEASURED ON HEAVY: the daily scheduled run judges it, and the switch names the culprit if
 that run turns red. The floors do not move: nothing was won and nothing lost.
+
+## Shift m822: the two row checks do not repeat enough to remember
+
+The question was whether `dependent_row_check` and `held_row`, both asked once per candidate in
+`reduce_index_once`, are asked the same thing twice often enough for a memo to pay. A probe
+build (not in the tree) hashed everything each verdict reads and counted. Files are under
+/tmp/m822; work counters matched the reference to the digit on both models.
+
+| model         | dependent-row calls | repeats | held-row simplify | repeats |
+| ------------- | ------------------- | ------- | ----------------- | ------- |
+| PlanarFourbar | 195                 | 27.7%   | 123891            | 26.8%   |
+| Engine1a      | 219                 | 6.8%    | 135328            | 6.1%    |
+
+Both are below the one third the order set as the threshold, on both models, so no memo was
+built. A dependent-row check is a fresh system almost every time it is asked: the system
+mutates between candidates.
+
+Sampling the run half named where `simplify` and `differentiate` actually go: mostly the slope
+inside `solve_linear_known` (from `reduction_solve`) and inside `matching::solve_shape`, both of
+which differentiate the residual and simplify it. Counted by (lhs, rhs, name), these do repeat
+on Engine1a, about 72% and 74% of 18715 and 17436 calls, worth 0.62 s each of a run half of
+about 12 s. On PlanarFourbar, DoublePendulum and GyroscopicEffects the repeats cost nothing
+measurable. A slope memo is a candidate for one model so far, not a measured win; Engine1b and
+EngineV6 are carved out and were not probed.
+
+NOT MEASURED ON HEAVY: nothing entered the compiler. The floors do not move.
