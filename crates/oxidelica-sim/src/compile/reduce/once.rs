@@ -173,8 +173,8 @@ pub(in crate::compile) fn row_follows_from_aliases(row: &Expr, system: &[(Expr, 
     let Some((a, b)) = pair(row) else {
         return false;
     };
-    let mut parent: HashMap<String, String> = HashMap::new();
-    fn find(parent: &mut HashMap<String, String>, x: &str) -> String {
+    let mut parent: super::fx::FxMap<String, String> = Default::default();
+    fn find(parent: &mut super::fx::FxMap<String, String>, x: &str) -> String {
         let mut at = x.to_string();
         while let Some(up) = parent.get(&at) {
             if up == &at {
@@ -256,9 +256,9 @@ fn already_the_model_s_own(
 fn grounded_candidates(
     names: &[&str],
     reads: &[Vec<String>],
-    unknown_set: &std::collections::HashSet<&str>,
-) -> std::collections::HashSet<String> {
-    let mut grounded: std::collections::HashSet<String> = std::collections::HashSet::new();
+    unknown_set: &super::fx::FxSet<&str>,
+) -> super::fx::FxSet<String> {
+    let mut grounded: super::fx::FxSet<String> = Default::default();
     loop {
         let mut grew = false;
         for (name, refs) in names.iter().zip(reads) {
@@ -306,12 +306,12 @@ fn grounded_candidates(
 fn fold_the_candidates(
     candidates: &mut [(String, std::sync::Arc<Expr>, usize)],
     reads: &mut [Vec<String>],
-    grounded: &std::collections::HashSet<String>,
+    grounded: &super::fx::FxSet<String>,
     ever: &std::collections::HashSet<String>,
     params: &HashMap<String, f64>,
-    unknown_set: &std::collections::HashSet<&str>,
+    unknown_set: &super::fx::FxSet<&str>,
 ) {
-    let mut known: HashMap<String, f64> = HashMap::new();
+    let mut known: super::fx::FxMap<String, f64> = Default::default();
     let mut tried: Vec<usize> = vec![usize::MAX; candidates.len()];
     loop {
         let mut grew = false;
@@ -431,7 +431,7 @@ fn valued_at_the_start(
 fn divisor_is_no_zero_at_the_start(
     expr: &std::sync::Arc<Expr>,
     valued: &HashMap<String, f64>,
-    denominator_reads: &mut HashMap<usize, (std::sync::Arc<Expr>, Vec<String>)>,
+    denominator_reads: &mut super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>)>,
     at_time: f64,
 ) -> bool {
     let Expr::Bin(oxidelica_parser::BinOp::Div, _, den) = expr.as_ref() else {
@@ -566,13 +566,15 @@ fn reduce_index_once(
     // so the same tree comes back reduction after reduction; the entry
     // holds the `Arc`, which keeps the address from being reused and the
     // tree from changing under it, so an entry never goes stale.
-    let mut candidate_reads: HashMap<usize, (std::sync::Arc<Expr>, Vec<String>)> = HashMap::new();
+    let mut candidate_reads: super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>)> =
+        Default::default();
     // The names a dividing candidate's denominator reads, kept by the
     // denominator's own tree on the same terms as `candidate_reads`:
     // the entry holds the `Arc`, so the address cannot be reused. Only
     // the list of names is kept; the value is asked afresh each time,
     // because what is valued moves between reductions.
-    let mut denominator_reads: HashMap<usize, (std::sync::Arc<Expr>, Vec<String>)> = HashMap::new();
+    let mut denominator_reads: super::fx::FxMap<usize, (std::sync::Arc<Expr>, Vec<String>)> =
+        Default::default();
     let reads_kept = eq_reads_enabled();
     let mut last_failed: Option<usize> = None;
     let (matched_eq, eq_vars, n_alg) = loop {
@@ -873,7 +875,7 @@ fn reduce_index_once(
                         })
                         .collect();
                     if constant_candidates() {
-                        let unknown_set: std::collections::HashSet<&str> =
+                        let unknown_set: super::fx::FxSet<&str> =
                             unknowns.iter().map(String::as_str).collect();
                         let names: Vec<&str> = candidates
                             .iter()
@@ -956,7 +958,7 @@ fn reduce_index_once(
                         .iter()
                         .map(|names| names.iter().map(String::as_str).collect())
                         .collect();
-                    let settle_unknowns: std::collections::HashSet<&str> =
+                    let settle_unknowns: super::fx::FxSet<&str> =
                         unknowns.iter().map(String::as_str).collect();
                     let settle =
                         |grounded: &HashMap<String, (Expr, Expr)>,
@@ -1634,9 +1636,8 @@ mod already_the_model_s_own_tests {
 #[cfg(test)]
 mod grounded_candidates_tests {
     use super::grounded_candidates;
-    use std::collections::HashSet;
 
-    fn unknowns(names: &[&'static str]) -> HashSet<&'static str> {
+    fn unknowns(names: &[&'static str]) -> crate::compile::reduce::fx::FxSet<&'static str> {
         names.iter().copied().collect()
     }
 
@@ -1655,7 +1656,10 @@ mod grounded_candidates_tests {
             &reads(&[&["p", "q"]]),
             &unknowns(&["a", "b", "other"]),
         );
-        assert_eq!(grounded, HashSet::from(["a".to_string()]));
+        assert_eq!(
+            grounded,
+            crate::compile::reduce::fx::FxSet::from_iter(["a".to_string()])
+        );
     }
 
     /// A candidate reading an unknown that nothing grounds is not
@@ -1683,7 +1687,7 @@ mod grounded_candidates_tests {
         );
         assert_eq!(
             grounded,
-            HashSet::from(["a".to_string(), "b".to_string()]),
+            crate::compile::reduce::fx::FxSet::from_iter(["a".to_string(), "b".to_string()]),
             "grounding did not travel"
         );
     }
@@ -1729,10 +1733,10 @@ mod fold_the_candidates_tests {
         fold_the_candidates(
             &mut candidates,
             &mut named,
-            &HashSet::from(["a".to_string()]),
-            &HashSet::new(),
+            &crate::compile::reduce::fx::FxSet::from_iter(["a".to_string()]),
+            &Default::default(),
             &params,
-            &HashSet::new(),
+            &Default::default(),
         );
         assert_eq!(number(&candidates[0].1), Some(6.0));
         assert!(named[0].is_empty(), "the names outlived their candidate");
@@ -1753,10 +1757,10 @@ mod fold_the_candidates_tests {
         fold_the_candidates(
             &mut candidates,
             &mut named,
-            &HashSet::from(["here".to_string()]),
+            &crate::compile::reduce::fx::FxSet::from_iter(["here".to_string()]),
             &HashSet::from(["ever".to_string()]),
             &HashMap::from([("p".to_string(), 3.0)]),
-            &HashSet::new(),
+            &Default::default(),
         );
         assert_eq!(number(&candidates[0].1), Some(9.0), "grounded here");
         assert_eq!(number(&candidates[1].1), Some(9.0), "grounded ever");
@@ -1771,7 +1775,7 @@ mod fold_the_candidates_tests {
     #[test]
     fn a_zero_that_would_forget_an_unknown_is_not_taken_for_an_answer() {
         let params = HashMap::from([("n".to_string(), 0.0)]);
-        let grounded = HashSet::from(["v".to_string()]);
+        let grounded = crate::compile::reduce::fx::FxSet::from_iter(["v".to_string()]);
 
         let mut candidates = vec![("v".to_string(), mul("n", "i"), 0)];
         let mut named = reads(&[&["n", "i"]]);
@@ -1779,9 +1783,9 @@ mod fold_the_candidates_tests {
             &mut candidates,
             &mut named,
             &grounded,
-            &HashSet::new(),
+            &Default::default(),
             &params,
-            &HashSet::from(["i"]),
+            &crate::compile::reduce::fx::FxSet::from_iter(["i"]),
         );
         assert_eq!(
             number(&candidates[0].1),
@@ -1796,9 +1800,9 @@ mod fold_the_candidates_tests {
             &mut candidates,
             &mut named,
             &grounded,
-            &HashSet::new(),
+            &Default::default(),
             &params,
-            &HashSet::new(),
+            &Default::default(),
         );
         assert_eq!(
             number(&candidates[0].1),
@@ -1868,7 +1872,7 @@ mod start_divisor_tests {
     /// that reads something.
     #[test]
     fn only_a_divisor_the_starts_read_as_zero_loses_its_definition() {
-        let mut cache = HashMap::new();
+        let mut cache = crate::compile::reduce::fx::FxMap::default();
         let valued = HashMap::from([("zero".to_string(), 0.0), ("one".to_string(), 1.0)]);
 
         let by_zero = bin(BinOp::Div, "one", "zero");

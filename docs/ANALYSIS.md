@@ -99791,3 +99791,48 @@ step that no counter registers. It sees such a step once, since the next green p
 next base, while the band keeps seeing the level. It judges the main pass only, because the
 dear pass reads 1.154 on equal work across fourteen models. With no green print to compare
 against, it says not judged and stays green.
+
+## Shift m818h: a hasher of reduction's own
+
+Roman's word on decision 787 lifted the bar of 809 for one thing only: the hasher of the
+tables index reduction builds for itself, written in the crate and taken from no
+dependency. `compile/reduce/fx.rs` is the multiply-and-rotate of rustc's `FxHasher`, and
+it stands under the tables that live and die inside reduction: the matching's index of
+unknowns, the three tables of `WorkedOnce` and the two a retreat carries across walks, the
+union-find of the implied row, the grounded and folded candidates, and the two tables of
+names kept by a tree's address. A table handed in from outside (`params`, `start_env`,
+`state_rhs`) keeps `RandomState`, since changing it changes every caller.
+`OXIDELICA_STD_HASHER=1` puts SipHash back under the same tables, so both halves of the
+pair below are one binary (`/tmp/m818h/oxh1`, md5 f7750d352ebeb7e6520e9883a1cd9eeb, built
+from 5d350f84 with the change). Clippy asked afterwards for `as_chunks::<8>()` in place of
+`chunks_exact(8)`; the words fed to the hash are the same, but the committed tree is not
+the one that binary was built from, so the preflight's library step was run rather than
+substituted by this pair.
+
+Under `RandomState` the order of iteration differed in every process and the counters of a
+pair were still equal to the digit, so no lawful shift of a counter could come from the
+hasher: any shift would have been a victim. There is none.
+
+### The pair and the triples
+
+The corpus pair, off then on, one after the other (`/tmp/m818h/off.txt` and `on.txt`):
+the lists of models flattened (986) and run (858) are equal line for line, and the work,
+reduction, symbolic and rewrites lines are equal to the byte. The run half went 1900 s to
+1858 s (2.2% cheaper) and the flattening half 5169 s to 5062 s (2.1% cheaper). No A/A was
+taken on this desk today, so the size of the saving is not resolved by the pair; its sign
+agrees with the triples, which are the instrument for a price this small.
+
+The triples under `--only`, off, on, off, with equal counters in all three runs of each:
+PlanarFourbar ran 10134, 9770 and 10195 ms, which is 3.9% under the mean of its two off
+runs, and Engine1a ran 12852, 12363 and 12979 ms, 4.0% under. In both the on run sits
+outside the spread of its two offs (61 and 127 ms).
+
+The witnesses of `scripts/victim_witness.sh` print the same fourteen lines under both
+hashers, so the choice of victim moved nowhere either.
+
+### The heavy basket
+
+Measured on one heavy model only, TWOBIT under `--with-heavy --only`, off then on
+(`/tmp/m818h/twobit_off.txt` and `twobit_on.txt`): counters equal to the byte, run 64070 ms
+to 63254 ms. The rest of the heavy basket was not measured; nothing in the change can add
+work there, but its price there is not known.

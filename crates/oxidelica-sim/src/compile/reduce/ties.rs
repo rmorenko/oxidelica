@@ -291,8 +291,8 @@ pub(in crate::compile) fn fold_keeps_unknowns() -> bool {
 pub(in crate::compile) fn zero_forgets_an_unknown(
     value: f64,
     reads: &[String],
-    unknowns: &std::collections::HashSet<&str>,
-    known: &HashMap<String, f64>,
+    unknowns: &super::fx::FxSet<&str>,
+    known: &super::fx::FxMap<String, f64>,
 ) -> bool {
     value == 0.0
         && reads
@@ -606,9 +606,9 @@ mod tie_tests {
         // `V_m.im = (2/pi)*N.im*i` with `N.im` a zero parameter: the
         // winding current `i` is an unknown nothing has valued, so the
         // candidate keeps its definition rather than becoming 0.
-        let unknowns: std::collections::HashSet<&str> = ["i"].into_iter().collect();
+        let unknowns: crate::compile::reduce::fx::FxSet<&str> = ["i"].into_iter().collect();
         let reads = vec!["N.im".to_string(), "i".to_string()];
-        let mut known = HashMap::new();
+        let mut known = crate::compile::reduce::fx::FxMap::default();
         assert!(zero_forgets_an_unknown(0.0, &reads, &unknowns, &known));
         // A nonzero fold forgets nothing it was not already given.
         assert!(!zero_forgets_an_unknown(2.0, &reads, &unknowns, &known));
@@ -621,7 +621,7 @@ mod tie_tests {
             0.0,
             &only_params,
             &unknowns,
-            &HashMap::new()
+            &Default::default()
         ));
     }
 

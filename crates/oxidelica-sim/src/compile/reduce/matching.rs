@@ -100,7 +100,7 @@ pub(in crate::compile) fn incidence_of(
     algebraic_eqs: &[(Expr, Expr)],
     unknowns: &[String],
 ) -> Vec<Vec<usize>> {
-    let var_index: HashMap<&str, usize> = unknowns
+    let var_index: super::fx::FxMap<&str, usize> = unknowns
         .iter()
         .enumerate()
         .map(|(i, n)| (n.as_str(), i))
@@ -747,8 +747,11 @@ pub(in crate::compile) fn retreat_enabled() -> bool {
 /// What a reduction carries between its walks: the count of equations
 /// every walk begins with, the shapes by equation and name, and the
 /// indices the current walk replaced with a hidden constraint.
-pub(in crate::compile) type CarriedShapes =
-    (usize, HashMap<(usize, String), SolveShape>, Vec<usize>);
+pub(in crate::compile) type CarriedShapes = (
+    usize,
+    super::fx::FxMap<(usize, String), SolveShape>,
+    Vec<usize>,
+);
 
 /// Whether shapes are carried from one walk of a reduction to the walks
 /// a retreat starts again. The carried shape is the one `solve_shape`
@@ -773,13 +776,13 @@ thread_local! {
     /// constraint in its place, and the indices it replaced (the last
     /// field, cleared as each walk begins) are neither kept nor read.
     pub(in crate::compile) static CARRIED_SHAPES: std::cell::RefCell<CarriedShapes> =
-        std::cell::RefCell::new((0, HashMap::new(), Vec::new()));
+        std::cell::RefCell::new((0, Default::default(), Vec::new()));
     /// What an equation solves for, by equation and name, kept for the
     /// walks a retreat starts again on the same terms as the shapes
     /// above: only below their count and never for a replaced index.
     pub(in crate::compile) static CARRIED_SOLVED:
-        std::cell::RefCell<HashMap<(usize, String), CarriedSolve>> =
-        std::cell::RefCell::new(HashMap::new());
+        std::cell::RefCell<super::fx::FxMap<(usize, String), CarriedSolve>> =
+        std::cell::RefCell::new(Default::default());
 }
 
 /// An equation solved for a name, from an earlier walk of the same
@@ -849,7 +852,7 @@ pub(in crate::compile) fn eq_reads_enabled() -> bool {
 /// the rule is about.
 pub(in crate::compile) mod worked_once {
     use super::{CarriedSolve, EqRead, SolveShape, CARRIED_SHAPES, CARRIED_SOLVED};
-    use std::collections::HashMap;
+    use crate::compile::reduce::fx::FxMap as HashMap;
 
     #[derive(Default)]
     pub(in crate::compile) struct WorkedOnce {
