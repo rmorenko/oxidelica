@@ -1052,6 +1052,14 @@ pub(in crate::compile) type EqRead = (Option<(String, std::sync::Arc<Expr>)>, Ve
 /// Whether the candidate loop keeps what it read off an equation for
 /// the rest of the reduction. The answer is the same either way; the
 /// switch is kept so the two can be measured with one binary.
+/// Whether the reduction's membership tests read one set of the
+/// attempt's unknowns and the implicit loop reads the names the
+/// candidate loop kept. The answer is the same either way; the switch
+/// is kept so the two can be measured with one binary.
+pub(in crate::compile) fn impl_cache_enabled() -> bool {
+    std::env::var_os("OXIDELICA_NO_IMPL_CACHE").is_none()
+}
+
 pub(in crate::compile) fn eq_reads_enabled() -> bool {
     std::env::var_os("OXIDELICA_NO_EQ_READS").is_none()
 }

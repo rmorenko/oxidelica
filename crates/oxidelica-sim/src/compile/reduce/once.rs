@@ -10,8 +10,8 @@
 use crate::compile::names::{names_as_written, names_once_each};
 use crate::compile::reduce::matching::{
     alternating_path_enabled, alternating_path_names, attempt_order, carried_solve,
-    eq_reads_enabled, for_the_theorem, highest_derivative_order, implicit_enabled,
-    implicit_ring_kept, implied_row_refused, incidence_of, match_order_enabled,
+    eq_reads_enabled, for_the_theorem, highest_derivative_order, impl_cache_enabled,
+    implicit_enabled, implicit_ring_kept, implied_row_refused, incidence_of, match_order_enabled,
     order_by_solve_cost, probing_victims, repeat_member_enabled, try_match, EqRead, Reduction,
     SelectionRecord, CARRIED_SHAPES, CARRIED_SOLVED, MAX_REDUCED_ORDER, MAX_RETREATS,
 };
@@ -763,6 +763,18 @@ fn reduce_index_once(
                         attempt_supplied.push(eq);
                     }
 
+                    // One set of the attempt's unknowns, read by every
+                    // membership test below until the attempt mints a new
+                    // one. A linear scan per name was the implicit loop's
+                    // and the candidate loop's whole price (m827).
+                    // `OXIDELICA_NO_IMPL_CACHE=1` gives the scans back.
+                    let impl_cache = impl_cache_enabled();
+                    let attempt_unknowns: Option<super::fx::FxSet<&str>> =
+                        impl_cache.then(|| unknowns.iter().map(String::as_str).collect());
+                    let is_unknown = |name: &str| match &attempt_unknowns {
+                        Some(set) => set.contains(name),
+                        None => unknowns.iter().any(|u| u == name),
+                    };
                     let mut candidates: Vec<(String, std::sync::Arc<Expr>, usize)> = Vec::new();
                     // Counted here and handed over once: this loop is where
                     // the dearest reductions spend their time, and a
@@ -808,7 +820,7 @@ fn reduce_index_once(
                             &fresh
                         };
                         if let Some((name, folded)) = plain {
-                            if unknowns.contains(name) {
+                            if is_unknown(name) {
                                 candidates.push((
                                     name.clone(),
                                     std::sync::Arc::clone(folded),
@@ -817,7 +829,7 @@ fn reduce_index_once(
                             }
                         }
                         for name in named.iter().map(String::as_str) {
-                            if !unknowns.iter().any(|u| u == name) {
+                            if !is_unknown(name) {
                                 continue;
                             }
                             let answer = worked
@@ -1057,12 +1069,25 @@ fn reduce_index_once(
                             if index == eq {
                                 continue;
                             }
-                            let named = names_once_each(l, r);
+                            // The names were read off this equation by the
+                            // candidate loop above and are kept until it
+                            // changes; read afresh only where they were not.
+                            let fresh;
+                            let named: Vec<&str> = match (impl_cache && reads_kept)
+                                .then(|| worked.eq_reads.get(&index))
+                                .flatten()
+                            {
+                                Some((_, kept)) => kept.iter().map(String::as_str).collect(),
+                                None => {
+                                    fresh = names_once_each(l, r);
+                                    fresh.clone()
+                                }
+                            };
                             let unsettled: Vec<&str> = named
                                 .iter()
                                 .copied()
                                 .filter(|n| {
-                                    unknowns.iter().any(|u| u == *n)
+                                    is_unknown(n)
                                         && !dummies.contains_key(*n)
                                         && !settled.contains_key(*n)
                                 })
