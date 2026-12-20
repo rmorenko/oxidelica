@@ -99979,3 +99979,36 @@ witnesses give 14 lines, equal line for line to /tmp/m820/witness_on.txt.
 
 The floors do not move: the parked pair had no victims, equal run lists and 986 / 858 with
 runnable 867 / 809 on both halves. NOT MEASURED ON HEAVY; the scheduled run judges it.
+
+## Shift m828: one set of unknowns per attempt, and the implicit loop's names kept
+
+The implicit-function loop of `reduce_index_once` read every equation's
+names afresh, although the candidate loop had just read and kept the same
+list in `worked.eq_reads`, and every membership test in both loops scanned
+the unknowns linearly. Commit aa6ee051 builds one `FxSet` of the attempt's
+unknowns before the candidate loop and reads the kept names in the
+implicit loop; `OXIDELICA_NO_IMPL_CACHE=1` gives the old walk back.
+
+Five alternations of one binary (`/tmp/m827/oxi1`, md5 7aad1d61), run half,
+medians, files `/tmp/m828/alt_{e1a,pf,mad,uc}.txt`:
+
+| model               | on   | off   | saved        | on spread |
+| ------------------- | ---- | ----- | ------------ | --------- |
+| Engine1a            | 7.81 | 10.12 | 2.30 (22.8%) | 0.15      |
+| PlanarFourbar       | 7.24 | 8.79  | 1.55 (17.7%) | 0.17      |
+| MovingActuatedDrive | 5.20 | 5.44  | 0.24 (4.4%)  | 0.14      |
+| UniversalConstraint | 9.49 | 10.46 | 0.98 (9.3%)  | 0.12      |
+
+The reduction and symbolic counters take one value per model over all ten
+runs, equal to the controls of series m827 (Engine1a 617029 / 63382289,
+PlanarFourbar 495777 / 63919192, MovingActuatedDrive 263239 / 61806181), and
+`victim_witness.sh` printed its fourteen lines unchanged. The saving is
+above the estimate from inclusive samples (10-15% for Engine1a) because the
+shared set also replaced the candidate loop's own scans. Not measured on
+the heavy models.
+
+The second change of the map, the written starts gathered once per
+reduction instead of once per attempt, measured nothing above the spread
+of its runs once the first stood (Engine1a 7.87 against 7.86, PlanarFourbar
+7.15 against 7.19, `/tmp/m828/v/alt_*.txt`), and is parked rather than
+merged.
