@@ -100075,3 +100075,24 @@ reference of 1839 s. Not measured on the heavy models. The committed
 tree builds to a binary of another md5 (5fca2861) than the one measured:
 the difference is `cargo fmt` and test code only, which moves line numbers
 in the binary and nothing it computes.
+
+### The zero-sequence row, probed
+
+Three electrical machines refuse as `constrains no state`. Probed with
+`OXIDELICA_VICTIM_PROBE=1`, `SMPM_ResistiveBraking` and `ActuatorWithNoise`
+are one family and `IMC_DOL_CommonLeakage` another (a held-row refusal on
+the magnetic potentials). In the first two an open star holds the
+zero-sequence current `lszero.i` at zero. The first round of reductions
+demotes it, a later reduction may not take the rotor angle and the
+reduction starts again, and in the second round the start weights put
+`lszero.i` at 0 against 305 for `lssigma.i_[1]`, which is demoted
+instead. The star is then held a second time as `3*lszero.i = 0`, and its
+derivative is a row the system already holds. The tie rule that would drop
+the undetermined candidate is not asked, because only one candidate weighs
+zero. Forcing the right victim with `OXIDELICA_VICTIM_FORCE`, with no code
+changed, removes the wall in both. `SMPM_ResistiveBraking` then stops at a
+singular loop through its ideal switches. `ActuatorWithNoise` builds and
+runs to t = 0.000270 before a step-size underflow. So the rule is one link
+of each chain and does not make either model run alone. Files are in
+`/tmp/m830/p3_*.txt`. A small open star with a zero inductor runs and demotes
+the right current at once: the wall needs the retreat.
