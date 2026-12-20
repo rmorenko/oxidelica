@@ -100042,3 +100042,36 @@ reductions grounded, read in place instead of copied for every reduction,
 measured nothing above the spread of five alternations (Engine1a 7.92
 against 7.96 seconds, PlanarFourbar 7.24 against 7.22, `/tmp/m829/alt.txt`)
 with the counters equal to the controls, and is parked rather than merged.
+
+## Shift m830: the value maps on the fast hasher
+
+Every map from a name to its number that an expression is evaluated
+against now uses the reduction's `FxMap` (0e01ce06); the switch back is
+the existing `OXIDELICA_STD_HASHER`. Judged with two binaries, head
+1ef36a85 (`/tmp/m830/oxa`, md5 a15c39d1) and the change (`/tmp/m830/oxb`,
+md5 dd719788), five alternations of each on four models, forty runs of
+forty planned, files `/tmp/m830/a_*.txt`, summary `/tmp/m830/alt.txt`.
+Run half medians in milliseconds:
+
+| model               | head | change | saved |
+| ------------------- | ---- | ------ | ----- |
+| Engine1a            | 8009 | 7596   | 5.2%  |
+| PlanarFourbar       | 7460 | 6976   | 6.5%  |
+| MovingActuatedDrive | 5084 | 4890   | 3.8%  |
+| UniversalConstraint | 9642 | 9307   | 3.5%  |
+
+The reduction and symbolic counters equal the controls to the digit in
+all forty files, and `victim_witness.sh` printed its fourteen lines
+unchanged. Under the switch Engine1a gives 9921 ms and symbolic counters
+of 661940 / 112303007 on both binaries alike (`/tmp/m830/k_*_std.txt`):
+the switch is alive, and the counters move under SipHash with the head
+as well, so that is a property of the switch rather than of the change.
+
+One corpus run of the change (`/tmp/m830/c_on.txt`) matches the m824
+reference to the digit: 986 flatten and 858 run, runnable 867 and 809,
+reduction 4081 / 7427004 / 20463668, symbolic 23615538 / 2645642922,
+the run list md5 c361fa70. Its run half took 1789 s against the quiet
+reference of 1839 s. Not measured on the heavy models. The committed
+tree builds to a binary of another md5 (5fca2861) than the one measured:
+the difference is `cargo fmt` and test code only, which moves line numbers
+in the binary and nothing it computes.
