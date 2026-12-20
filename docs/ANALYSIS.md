@@ -100036,3 +100036,9 @@ removed, so the cache changed what the reduction costs and nothing it
 decides. The FOURBIT saving is the linear scan over the unknowns that the
 November chapters measured as the bearer of that model's growth. No
 regression on the basket; the scheduled heavy run will show the pass time.
+
+The last small table of the reduction map, the set of names earlier
+reductions grounded, read in place instead of copied for every reduction,
+measured nothing above the spread of five alternations (Engine1a 7.92
+against 7.96 seconds, PlanarFourbar 7.24 against 7.22, `/tmp/m829/alt.txt`)
+with the counters equal to the controls, and is parked rather than merged.
