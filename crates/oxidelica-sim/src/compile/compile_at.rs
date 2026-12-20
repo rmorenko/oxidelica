@@ -46,16 +46,16 @@ use crate::*;
 // name on a moded one, which is why what is barred as grounds is a set
 // of its own; the two frame narrowings bar nothing.
 fn what_still_folds_without(
-    folded: &HashMap<String, f64>,
+    folded: &crate::compile::FxMap<String, f64>,
     dropped: &std::collections::HashSet<String>,
     barred_as_grounds: &std::collections::HashSet<String>,
     equations: &[EquationItem],
-    params: &mut HashMap<String, f64>,
-) -> HashMap<String, f64> {
+    params: &mut crate::compile::FxMap<String, f64>,
+) -> crate::compile::FxMap<String, f64> {
     for name in folded.keys() {
         params.remove(name);
     }
-    let mut kept: HashMap<String, f64> = HashMap::new();
+    let mut kept: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     loop {
         let before = kept.len();
         for item in equations {
@@ -311,10 +311,10 @@ fn fold_what_is_still(
     equations: Vec<EquationItem>,
     continuous: &mut Vec<&str>,
     model: &Model,
-    params: &mut HashMap<String, f64>,
+    params: &mut crate::compile::FxMap<String, f64>,
     programs: &HashMap<String, ClassDef>,
 ) -> Result<Vec<EquationItem>, SimError> {
-    let mut folded: HashMap<String, f64> = HashMap::new();
+    let mut folded: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     loop {
         let before = folded.len();
         for item in &equations {
@@ -552,7 +552,7 @@ fn fold_what_is_still(
         Ok(equations)
     } else {
         continuous.retain(|c| !folded.contains_key(*c));
-        fn zero_der(expr: &Expr, folded: &HashMap<String, f64>) -> Expr {
+        fn zero_der(expr: &Expr, folded: &crate::compile::FxMap<String, f64>) -> Expr {
             if let Some(v) = expr.as_der_of() {
                 if folded.contains_key(v) {
                     return Expr::Number(0.0);
@@ -654,11 +654,11 @@ fn read_what_the_equations_say<'a>(
     taken_as_stated: &dyn Fn(&oxidelica_parser::Component) -> bool,
     read_starts: &mut HashMap<&'a str, f64>,
     read_discretes: &mut HashMap<&'a str, f64>,
-    stated: &mut HashMap<String, f64>,
+    stated: &mut crate::compile::FxMap<String, f64>,
 ) {
     let mut named: Vec<&str> = Vec::new();
     let stated_before = match defined_discretes.is_empty() {
-        true => HashMap::new(),
+        true => crate::compile::FxMap::default(),
         false => stated.clone(),
     };
     for pass in 0..2 {
@@ -1023,7 +1023,7 @@ fn fold_aliases_of_the_graph(
 fn quench_zero_coefficients(
     equations: Vec<EquationItem>,
     model: &Model,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> Vec<EquationItem> {
     // Which parameters are elements of an array, as the flattener
     // recorded when it expanded them - not as their names read.
@@ -1759,7 +1759,7 @@ pub(crate) fn compile_at(
                 .iter()
                 .cloned()
                 .zip(initial.iter().copied())
-                .collect::<HashMap<String, f64>>(),
+                .collect::<crate::compile::FxMap<String, f64>>(),
         },
     );
 
@@ -1819,7 +1819,7 @@ pub(crate) fn compile_at(
                 .collect(),
         };
     let mut read_discretes: HashMap<&str, f64> = HashMap::new();
-    let mut stated: HashMap<String, f64> = params.clone();
+    let mut stated: crate::compile::FxMap<String, f64> = params.clone();
     // A parameter already has its value in `params`, and that value is
     // what the model computes with; its `start` is what a declaration
     // says about where to begin if nothing gives it one. Written over
@@ -2624,7 +2624,7 @@ mod what_still_folds_without_tests {
         names.iter().map(|n| (*n).to_string()).collect()
     }
 
-    fn valued(pairs: &[(&str, f64)]) -> HashMap<String, f64> {
+    fn valued(pairs: &[(&str, f64)]) -> crate::compile::FxMap<String, f64> {
         pairs.iter().map(|(n, v)| ((*n).to_string(), *v)).collect()
     }
 

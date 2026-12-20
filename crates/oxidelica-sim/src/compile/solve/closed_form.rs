@@ -26,7 +26,7 @@ pub(in crate::compile) fn reciprocal_solution(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    known: &HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
 ) -> Option<Expr> {
     if std::env::var_os("OXIDELICA_NO_RECIPROCAL").is_some() {
         return None;

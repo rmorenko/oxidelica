@@ -2,8 +2,6 @@
 //! reducing the index, tearing the loops and laying the result out as
 //! stages a run can walk.
 
-use crate::*;
-
 mod compile_at;
 mod discrete;
 mod entry;
@@ -16,6 +14,7 @@ mod names;
 mod params;
 mod plan;
 mod reduce;
+pub(crate) use reduce::fx::FxMap;
 mod solve;
 mod sort;
 
@@ -64,8 +63,8 @@ thread_local! {
     /// The `stateSelect` each variable of the present model says, by
     /// the position of its literal: never 1, avoid 2, default 3,
     /// prefer 4, always 5. Absent is default.
-    static STATE_SELECT: std::cell::RefCell<HashMap<String, f64>> =
-        std::cell::RefCell::new(HashMap::new());
+    static STATE_SELECT: std::cell::RefCell<crate::compile::FxMap<String, f64>> =
+        std::cell::RefCell::new(crate::compile::FxMap::default());
 }
 
 #[cfg(test)]

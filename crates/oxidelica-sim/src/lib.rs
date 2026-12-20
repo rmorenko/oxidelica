@@ -633,7 +633,7 @@ struct Stall {
     /// The time reached.
     time: f64,
     /// The value of every variable there, by name.
-    values: HashMap<String, f64>,
+    values: crate::compile::FxMap<String, f64>,
     /// Whether a run-time `if` equation changed branch, rather than
     /// the state selection going bad: a mode change is ordinary
     /// business and may happen as often as the model switches.
@@ -687,7 +687,7 @@ struct EventRewrite<'a> {
     /// Whether what is being rewritten is the body of a `when`.
     inside_a_when: bool,
     /// Parameter values: the arguments of `sample` must be constant.
-    params: &'a HashMap<String, f64>,
+    params: &'a crate::compile::FxMap<String, f64>,
     /// Schedules found so far, in flag order.
     samples: Vec<(f64, f64)>,
     /// Relations of `time` against a threshold known before the run,
@@ -709,7 +709,7 @@ struct ResumePoint<'a> {
     /// Where the previous segment stopped.
     time: f64,
     /// Values of every variable at that instant.
-    values: &'a HashMap<String, f64>,
+    values: &'a crate::compile::FxMap<String, f64>,
 }
 
 enum DiffTarget<'a> {
@@ -718,7 +718,7 @@ enum DiffTarget<'a> {
         /// Defining right-hand sides of the states.
         state_rhs: &'a HashMap<String, Expr>,
         /// Known parameters (constant in time).
-        params: &'a HashMap<String, f64>,
+        params: &'a crate::compile::FxMap<String, f64>,
         /// Demoted states and the dummy derivative standing in for
         /// their `der(...)`.
         dummies: &'a HashMap<String, String>,
@@ -757,7 +757,7 @@ enum DiffTarget<'a> {
         /// table included, is constant.
         name: &'a str,
         /// Known parameters and their values.
-        params: &'a HashMap<String, f64>,
+        params: &'a crate::compile::FxMap<String, f64>,
     },
 }
 
@@ -826,7 +826,7 @@ fn ceiling(variable: &str, default: usize) -> usize {
 // --- expression evaluation ---
 
 struct EvalCtx<'a> {
-    vars: &'a HashMap<String, f64>,
+    vars: &'a crate::compile::FxMap<String, f64>,
     time: f64,
     /// The bodies the run walks for itself, where there are any: a call
     /// to one of these is answered by walking it rather than by any
@@ -853,7 +853,7 @@ impl<'a> EvalCtx<'a> {
     /// `compile.rs`, which stays there: a start value is something the
     /// compiler works out, where withholding the bodies is a property of
     /// this context.
-    fn without_bodies(vars: &'a HashMap<String, f64>, time: f64) -> EvalCtx<'a> {
+    fn without_bodies(vars: &'a crate::compile::FxMap<String, f64>, time: f64) -> EvalCtx<'a> {
         EvalCtx {
             vars,
             time,
@@ -868,7 +868,6 @@ mod eval_context_tests {
     use super::EvalCtx;
     use crate::code::eval;
     use oxidelica_parser::{BinOp, Expr};
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     /// The struct literal this helper replaced in sixteen places, and
@@ -878,7 +877,7 @@ mod eval_context_tests {
     /// other table, fails.
     #[test]
     fn the_helper_and_the_literal_it_replaced_agree_to_the_bit() {
-        let vars = HashMap::from([("a".to_string(), 0.25)]);
+        let vars = FromIterator::from_iter([("a".to_string(), 0.25)]);
         let expr = Expr::Bin(
             BinOp::Add,
             Arc::new(Expr::Time),
@@ -912,7 +911,7 @@ mod eval_context_tests {
     /// walk under way to be at a depth in.
     #[test]
     fn the_bodies_are_withheld_and_nothing_has_been_walked() {
-        let vars = HashMap::from([("a".to_string(), 2.0)]);
+        let vars = FromIterator::from_iter([("a".to_string(), 2.0)]);
         let ctx = EvalCtx::without_bodies(&vars, 3.0);
         assert!(ctx.programs.is_none(), "the bodies are withheld");
         assert_eq!(ctx.depth, 0, "and no walk has gone any depth");
@@ -927,7 +926,7 @@ mod eval_context_tests {
     /// paid for three times under the name `unwrap_or(0.0)`.
     #[test]
     fn a_clock_that_is_not_running_stays_not_a_number() {
-        let vars = HashMap::new();
+        let vars = Default::default();
         let ctx = EvalCtx::without_bodies(&vars, f64::NAN);
         let answer = eval(&Expr::Time, &ctx).expect("time evaluates");
         assert!(answer.is_nan(), "a clock that is not running is not a zero");
@@ -941,7 +940,7 @@ mod eval_context_tests {
 /// simplifier, which rearranges terms and knows no arithmetic: `sin`
 /// of an angle that starts at zero is a call, and only the evaluator
 /// says it is zero.
-fn eval_at_starts(expr: &Expr, table: &HashMap<String, f64>) -> Option<f64> {
+fn eval_at_starts(expr: &Expr, table: &crate::compile::FxMap<String, f64>) -> Option<f64> {
     let ctx = EvalCtx::without_bodies(table, 0.0);
     code::eval(expr, &ctx)
         .ok()
@@ -1113,7 +1112,7 @@ impl Walked {
     /// A body for no model: nothing to walk, nothing remembered.
     #[cfg(test)]
     pub(crate) fn empty() -> Walked {
-        Walked::new(HashMap::new())
+        Walked::new(Default::default())
     }
 
     /// The bodies a run walks, with nothing gone wrong and nothing

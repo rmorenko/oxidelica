@@ -65,8 +65,8 @@ pub(in crate::compile) fn reduce_index(
     unknowns: Vec<String>,
     algebraic_eqs: Vec<(Expr, Expr)>,
     state_rhs: &mut HashMap<String, Expr>,
-    params: &HashMap<String, f64>,
-    start_env: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     at_time: f64,
     anchored: &dyn Fn(&str) -> bool,
     resuming: bool,
@@ -309,7 +309,7 @@ fn fold_the_candidates(
     reads: &mut [Vec<String>],
     grounded: &super::fx::FxSet<String>,
     ever: &std::collections::HashSet<String>,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     unknown_set: &super::fx::FxSet<&str>,
 ) {
     let mut known: super::fx::FxMap<String, f64> = Default::default();
@@ -378,11 +378,11 @@ fn fold_the_candidates(
 fn valued_at_the_start(
     candidates: &[(String, std::sync::Arc<Expr>, usize)],
     reads: &[Vec<String>],
-    start_env: &HashMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     unwritten: &std::collections::HashSet<String>,
     at_time: f64,
-) -> HashMap<String, f64> {
-    let mut valued: HashMap<String, f64> = start_env
+) -> crate::compile::FxMap<String, f64> {
+    let mut valued: crate::compile::FxMap<String, f64> = start_env
         .iter()
         .filter(|(name, _)| !unwritten.contains(*name))
         .map(|(name, value)| (name.clone(), *value))
@@ -438,7 +438,7 @@ type DenominatorReads =
 /// tree is kept beside the names so the address stays its own.
 fn divisor_is_no_zero_at_the_start(
     expr: &std::sync::Arc<Expr>,
-    valued: &HashMap<String, f64>,
+    valued: &crate::compile::FxMap<String, f64>,
     denominator_reads: &mut DenominatorReads,
     at_time: f64,
 ) -> bool {
@@ -514,8 +514,8 @@ fn reduce_index_once(
     mut unknowns: Vec<String>,
     mut algebraic_eqs: Vec<(Expr, Expr)>,
     state_rhs: &mut HashMap<String, Expr>,
-    params: &HashMap<String, f64>,
-    start_env: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     at_time: f64,
     anchored: &dyn Fn(&str) -> bool,
     resuming: bool,
@@ -1744,7 +1744,7 @@ mod grounded_candidates_tests {
 mod fold_the_candidates_tests {
     use super::fold_the_candidates;
     use oxidelica_parser::{BinOp, Expr};
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     use std::sync::Arc;
 
     fn mul(l: &str, r: &str) -> Arc<Expr> {
@@ -1776,7 +1776,7 @@ mod fold_the_candidates_tests {
     fn a_grounded_candidate_the_parameters_answer_for_becomes_its_number() {
         let mut candidates = vec![("a".to_string(), mul("p", "q"), 0)];
         let mut named = reads(&[&["p", "q"]]);
-        let params = HashMap::from([("p".to_string(), 2.0), ("q".to_string(), 3.0)]);
+        let params = FromIterator::from_iter([("p".to_string(), 2.0), ("q".to_string(), 3.0)]);
         fold_the_candidates(
             &mut candidates,
             &mut named,
@@ -1806,7 +1806,7 @@ mod fold_the_candidates_tests {
             &mut named,
             &crate::compile::reduce::fx::FxSet::from_iter(["here".to_string()]),
             &HashSet::from(["ever".to_string()]),
-            &HashMap::from([("p".to_string(), 3.0)]),
+            &FromIterator::from_iter([("p".to_string(), 3.0)]),
             &Default::default(),
         );
         assert_eq!(number(&candidates[0].1), Some(9.0), "grounded here");
@@ -1821,7 +1821,7 @@ mod fold_the_candidates_tests {
     /// unknown of the system - and then it does fold.
     #[test]
     fn a_zero_that_would_forget_an_unknown_is_not_taken_for_an_answer() {
-        let params = HashMap::from([("n".to_string(), 0.0)]);
+        let params = FromIterator::from_iter([("n".to_string(), 0.0)]);
         let grounded = crate::compile::reduce::fx::FxSet::from_iter(["v".to_string()]);
 
         let mut candidates = vec![("v".to_string(), mul("n", "i"), 0)];
@@ -1863,7 +1863,7 @@ mod fold_the_candidates_tests {
 mod start_divisor_tests {
     use super::{divisor_is_no_zero_at_the_start, valued_at_the_start};
     use oxidelica_parser::{BinOp, Expr};
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     use std::sync::Arc;
 
     fn bin(op: BinOp, l: &str, r: &str) -> Arc<Expr> {
@@ -1890,7 +1890,7 @@ mod start_divisor_tests {
             ("twice".to_string(), bin(BinOp::Add, "sum", "sum"), 1),
             ("waits".to_string(), bin(BinOp::Add, "a", "never"), 2),
         ];
-        let start_env = HashMap::from([
+        let start_env = FromIterator::from_iter([
             ("a".to_string(), 2.0),
             ("b".to_string(), 3.0),
             ("never".to_string(), 7.0),
@@ -1921,8 +1921,8 @@ mod start_divisor_tests {
     fn a_remembered_divisor_is_asked_again_when_its_values_move() {
         let mut cache = crate::compile::reduce::fx::FxMap::default();
         let by_x = bin(BinOp::Div, "one", "x");
-        let zero = HashMap::from([("x".to_string(), 0.0), ("one".to_string(), 1.0)]);
-        let one = HashMap::from([("x".to_string(), 1.0), ("one".to_string(), 1.0)]);
+        let zero = FromIterator::from_iter([("x".to_string(), 0.0), ("one".to_string(), 1.0)]);
+        let one = FromIterator::from_iter([("x".to_string(), 1.0), ("one".to_string(), 1.0)]);
         assert!(!divisor_is_no_zero_at_the_start(
             &by_x, &zero, &mut cache, 0.0
         ));
@@ -1941,7 +1941,7 @@ mod start_divisor_tests {
     #[test]
     fn only_a_divisor_the_starts_read_as_zero_loses_its_definition() {
         let mut cache = crate::compile::reduce::fx::FxMap::default();
-        let valued = HashMap::from([("zero".to_string(), 0.0), ("one".to_string(), 1.0)]);
+        let valued = FromIterator::from_iter([("zero".to_string(), 0.0), ("one".to_string(), 1.0)]);
 
         let by_zero = bin(BinOp::Div, "one", "zero");
         assert!(

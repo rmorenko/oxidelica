@@ -24,7 +24,7 @@ pub(in crate::compile) fn build_plan(
     matched_var: &[usize],
     eq_vars: &[Vec<usize>],
     n_alg: usize,
-    known: &HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
     starts: &Starts<'_>,
 ) -> (Vec<String>, Vec<PlanStage>) {
     let Starts {
@@ -287,7 +287,7 @@ pub(in crate::compile) fn build_plan(
                     .iter()
                     .map(|(&eq, expr)| (unknowns[matched_var[eq]].as_str(), expr))
                     .collect();
-                let empty: HashMap<String, f64> = HashMap::new();
+                let empty: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
                 let at_starts = if std::env::var_os("OXIDELICA_DIVISOR_BY_MENTION").is_some() {
                     empty
                 } else {

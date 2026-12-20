@@ -351,7 +351,7 @@ fn derive(
     // `abs` asks for, and an array input has no value until the call,
     // so each holds not a number: a proof that leans on one fails and
     // the body is refused, rather than proved by a value it never had.
-    let mut still: HashMap<String, f64> = HashMap::new();
+    let mut still: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     for name in &still_names {
         rates.remove(*name);
         still.insert(name.to_string(), f64::NAN);

@@ -635,7 +635,7 @@ impl CompiledModel {
             .cloned()
             .zip(derivative_exprs.iter().cloned())
             .collect();
-        let params: HashMap<String, f64> = self.parameters.iter().cloned().collect();
+        let params: crate::compile::FxMap<String, f64> = self.parameters.iter().cloned().collect();
         let mut implicit_defs: HashMap<String, (Expr, Expr)> = HashMap::new();
         let mut alg_defs: HashMap<String, Expr> = HashMap::new();
         // A state index reduction demoted is not an algebraic name

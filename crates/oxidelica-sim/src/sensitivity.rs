@@ -194,7 +194,7 @@ pub(crate) fn weigh_at_start(
     residual: &Expr,
     state: &str,
     cone: &[ConeDef],
-    env: &HashMap<String, f64>,
+    env: &crate::compile::FxMap<String, f64>,
     time: f64,
     programs: &HashMap<String, ClassDef>,
 ) -> Option<f64> {
@@ -204,7 +204,7 @@ pub(crate) fn weigh_at_start(
     }
     let mut vars = env.clone();
     let x = *vars.get(state)?;
-    let read = |expr: &Expr, vars: &HashMap<String, f64>| -> Option<f64> {
+    let read = |expr: &Expr, vars: &crate::compile::FxMap<String, f64>| -> Option<f64> {
         eval(
             expr,
             &EvalCtx {
@@ -217,7 +217,7 @@ pub(crate) fn weigh_at_start(
         .ok()
         .filter(|value| value.is_finite())
     };
-    let work = |vars: &mut HashMap<String, f64>| -> Option<f64> {
+    let work = |vars: &mut crate::compile::FxMap<String, f64>| -> Option<f64> {
         for def in &chain {
             let value = match def {
                 ConeDef::Explicit(_, expr) => read(expr, vars)?,
@@ -259,12 +259,12 @@ pub(crate) fn weigh_jointly(
     residual: &Expr,
     state: &str,
     cone: &[ConeDef],
-    env: &HashMap<String, f64>,
+    env: &crate::compile::FxMap<String, f64>,
     time: f64,
     programs: &HashMap<String, ClassDef>,
 ) -> Option<f64> {
     let names: Vec<&str> = cone.iter().map(ConeDef::name).collect();
-    let read = |expr: &Expr, vars: &HashMap<String, f64>| -> Option<f64> {
+    let read = |expr: &Expr, vars: &crate::compile::FxMap<String, f64>| -> Option<f64> {
         eval(
             expr,
             &EvalCtx {
@@ -279,7 +279,7 @@ pub(crate) fn weigh_jointly(
     };
     // An explicit definition is the residual `name - expr`, so that one
     // Newton settles both kinds alike.
-    let gaps = |vars: &HashMap<String, f64>| -> Option<Vec<f64>> {
+    let gaps = |vars: &crate::compile::FxMap<String, f64>| -> Option<Vec<f64>> {
         cone.iter()
             .map(|def| match def {
                 ConeDef::Explicit(name, expr) => Some(*vars.get(name)? - read(expr, vars)?),
@@ -287,7 +287,7 @@ pub(crate) fn weigh_jointly(
             })
             .collect()
     };
-    let settle = |vars: &mut HashMap<String, f64>| -> Option<()> {
+    let settle = |vars: &mut crate::compile::FxMap<String, f64>| -> Option<()> {
         for _ in 0..30 {
             let here = gaps(vars)?;
             let mut columns = Vec::with_capacity(names.len());
@@ -404,8 +404,8 @@ fn cone_forward() -> bool {
 /// and is left to the Newton, which refuses for it as before.
 fn forward_explicit(
     cone: &[ConeDef],
-    vars: &mut HashMap<String, f64>,
-    read: impl Fn(&Expr, &HashMap<String, f64>) -> Option<f64>,
+    vars: &mut crate::compile::FxMap<String, f64>,
+    read: impl Fn(&Expr, &crate::compile::FxMap<String, f64>) -> Option<f64>,
 ) {
     for _ in 0..cone.len() {
         let mut moved = false;
@@ -578,7 +578,7 @@ mod tests {
         );
         let cone = cone_of(&residual, &HashMap::new(), &implicit);
         assert_eq!(cone.len(), 1);
-        let env: HashMap<String, f64> = [("x", 0.5), ("y", 0.8), ("phi", 0.9)]
+        let env: crate::compile::FxMap<String, f64> = [("x", 0.5), ("y", 0.8), ("phi", 0.9)]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
             .collect();
@@ -610,7 +610,7 @@ mod tests {
             ),
         );
         let cone = cone_of(&residual, &HashMap::new(), &implicit);
-        let env: HashMap<String, f64> = [("x", -1.0), ("phi", 0.5)]
+        let env: crate::compile::FxMap<String, f64> = [("x", -1.0), ("phi", 0.5)]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
             .collect();
@@ -645,10 +645,11 @@ mod tests {
         implicit.insert("p".to_string(), (r("p"), add(r("a"), r("q"))));
         implicit.insert("q".to_string(), (r("q"), sub(r("b"), r("p"))));
         let cone = cone_of(&residual, &HashMap::new(), &implicit);
-        let env: HashMap<String, f64> = [("a", 1.0), ("b", 2.0), ("p", 0.0), ("q", 0.0)]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect();
+        let env: crate::compile::FxMap<String, f64> =
+            [("a", 1.0), ("b", 2.0), ("p", 0.0), ("q", 0.0)]
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
         let none = HashMap::new();
         let a = weigh_jointly(&residual, "a", &cone, &env, 0.0, &none).expect("weighed");
         let b = weigh_jointly(&residual, "b", &cone, &env, 0.0, &none).expect("weighed");
@@ -677,10 +678,11 @@ mod tests {
         implicit.insert("i".to_string(), (mul(r("c"), r("i")), r("v")));
         let cone = cone_of(&residual, &alg, &implicit);
         assert_eq!(cone.len(), 2);
-        let env: HashMap<String, f64> = [("phi", 0.0), ("c", 0.0), ("i", 0.0), ("v", 2.0)]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect();
+        let env: crate::compile::FxMap<String, f64> =
+            [("phi", 0.0), ("c", 0.0), ("i", 0.0), ("v", 2.0)]
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
         let weight =
             weigh_jointly(&residual, "v", &cone, &env, 0.0, &HashMap::new()).expect("weighed");
         assert!((weight - 1.0).abs() < 1e-6, "v weighs {weight}");
@@ -701,7 +703,7 @@ mod tests {
         implicit.insert("p".to_string(), (r("p"), add(r("a"), r("q"))));
         implicit.insert("q".to_string(), (r("p"), add(r("a"), r("q"))));
         let cone = cone_of(&residual, &HashMap::new(), &implicit);
-        let env: HashMap<String, f64> = [("a", 1.0), ("p", 0.0), ("q", 0.0)]
+        let env: crate::compile::FxMap<String, f64> = [("a", 1.0), ("p", 0.0), ("q", 0.0)]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
             .collect();
@@ -808,11 +810,11 @@ pub(crate) fn bordered_determines(
     residual: &Expr,
     state: &str,
     cone: &[ConeDef],
-    env: &HashMap<String, f64>,
+    env: &crate::compile::FxMap<String, f64>,
     time: f64,
     programs: &HashMap<String, ClassDef>,
 ) -> Option<bool> {
-    let read = |expr: &Expr, vars: &HashMap<String, f64>| -> Option<f64> {
+    let read = |expr: &Expr, vars: &crate::compile::FxMap<String, f64>| -> Option<f64> {
         eval(
             expr,
             &EvalCtx {
@@ -825,7 +827,7 @@ pub(crate) fn bordered_determines(
         .ok()
         .filter(|value| value.is_finite())
     };
-    let gaps = |vars: &HashMap<String, f64>| -> Option<Vec<f64>> {
+    let gaps = |vars: &crate::compile::FxMap<String, f64>| -> Option<Vec<f64>> {
         let mut out: Vec<f64> = cone
             .iter()
             .map(|def| match def {
@@ -870,9 +872,10 @@ mod bordered_tests {
     fn the_bordered_jacobian_tells_a_determined_state_from_a_stranger() {
         let cone = vec![ConeDef::Explicit("a".into(), Expr::Ref("x".into()))];
         let residual = Expr::Ref("a".into());
-        let env: HashMap<String, f64> = [("x", 1.0), ("y", 2.0), ("a", 1.0)]
+        let env: crate::compile::FxMap<String, f64> = [("x", 1.0), ("y", 2.0), ("a", 1.0)]
             .map(|(k, v)| (k.to_string(), v))
-            .into();
+            .into_iter()
+            .collect();
         let programs = HashMap::new();
         assert_eq!(
             bordered_determines(&residual, "x", &cone, &env, 0.0, &programs),

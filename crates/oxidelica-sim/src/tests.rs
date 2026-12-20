@@ -25,7 +25,8 @@ fn expr_of(source_expr: &str) -> Expr {
 /// parameter table, so the table is empty, and an empty one is what
 /// says the proofs below rest on the literals in plain sight.
 fn by_name(name: &str) -> DiffTarget<'_> {
-    static NONE: std::sync::LazyLock<HashMap<String, f64>> = std::sync::LazyLock::new(HashMap::new);
+    static NONE: std::sync::LazyLock<crate::compile::FxMap<String, f64>> =
+        std::sync::LazyLock::new(Default::default);
     DiffTarget::Variable {
         name,
         params: &NONE,
@@ -34,7 +35,7 @@ fn by_name(name: &str) -> DiffTarget<'_> {
 
 /// Evaluate an expression with the given variable bindings.
 fn value_of(expr: &Expr, bindings: &[(&str, f64)]) -> f64 {
-    let vars: HashMap<String, f64> = bindings
+    let vars: crate::compile::FxMap<String, f64> = bindings
         .iter()
         .map(|(n, v)| ((*n).to_string(), *v))
         .collect();
@@ -191,12 +192,12 @@ fn differentiates_every_elementary_function() {
 
 #[test]
 fn parameter_exponents_are_positive_integral_and_stationary() {
-    let states = HashMap::new();
-    let dummies = HashMap::new();
-    let definitions = HashMap::new();
-    let implicit = HashMap::new();
+    let states = Default::default();
+    let dummies = Default::default();
+    let definitions = Default::default();
+    let implicit = Default::default();
     for power in [1.0, 2.0, 5.0] {
-        let params = HashMap::from([("b".to_string(), power)]);
+        let params = FromIterator::from_iter([("b".to_string(), power)]);
         let variable = DiffTarget::Variable {
             name: "a",
             params: &params,
@@ -223,7 +224,7 @@ fn parameter_exponents_are_positive_integral_and_stationary() {
         }
     }
     for power in [0.0, -1.0, 0.5, f64::NAN, f64::INFINITY] {
-        let params = HashMap::from([("b".to_string(), power)]);
+        let params = FromIterator::from_iter([("b".to_string(), power)]);
         let target = DiffTarget::Variable {
             name: "a",
             params: &params,
@@ -237,7 +238,7 @@ fn parameter_exponents_are_positive_integral_and_stationary() {
         differentiate(&expr_of("a ^ b"), &by_name("a")).unwrap_err(),
         "cannot differentiate a non-constant exponent"
     );
-    let params = HashMap::from([("a".to_string(), 5.0)]);
+    let params = FromIterator::from_iter([("a".to_string(), 5.0)]);
     let target = DiffTarget::Variable {
         name: "a",
         params: &params,
@@ -250,11 +251,11 @@ fn parameter_exponents_are_positive_integral_and_stationary() {
 
 #[test]
 fn parameter_exponent_expressions_keep_the_polynomial_boundary() {
-    let states = HashMap::new();
-    let dummies = HashMap::new();
-    let definitions = HashMap::new();
-    let implicit = HashMap::new();
-    let params = HashMap::from([("b".to_string(), 2.0)]);
+    let states = Default::default();
+    let dummies = Default::default();
+    let definitions = Default::default();
+    let implicit = Default::default();
+    let params = FromIterator::from_iter([("b".to_string(), 2.0)]);
     let variable = DiffTarget::Variable {
         name: "a",
         params: &params,
@@ -280,7 +281,7 @@ fn parameter_exponent_expressions_keep_the_polynomial_boundary() {
         for (base, target) in [("a", &variable), ("time", &time)] {
             let source = expr_of(&format!("{base} ^ ({exponent})"));
             let rate = simplify(&differentiate(&source, target).unwrap());
-            let vars = HashMap::from([("a".to_string(), 2.0), ("b".to_string(), 2.0)]);
+            let vars = FromIterator::from_iter([("a".to_string(), 2.0), ("b".to_string(), 2.0)]);
             let actual = eval(&rate, &EvalCtx::without_bodies(&vars, 2.0)).unwrap();
             assert_eq!(
                 actual,
@@ -388,7 +389,7 @@ fn an_equation_whose_slope_is_zero_is_not_solved_for_that_unknown() {
     // half that needs them in view; and with `alpha` nonzero the
     // equation is solved as it always was.
     let rhs = expr_of("100 * (1 + alpha * (a - 293.15))");
-    let mut known = HashMap::new();
+    let mut known: crate::compile::FxMap<String, f64> = Default::default();
     known.insert("alpha".to_string(), 0.0);
     assert!(solve_linear_known(&lhs, &rhs, "a", &known).is_none());
     known.insert("alpha".to_string(), 1e-3);
@@ -416,7 +417,7 @@ fn an_equation_whose_slope_is_cos_of_a_right_angle_is_not_solved_for_that_unknow
     // Jacobian. The cosine row is refused as the zero it is meant to
     // be, and the sine row still solves `i`.
     let o = std::f64::consts::PI / 2.0;
-    let mut known = HashMap::new();
+    let mut known: crate::compile::FxMap<String, f64> = Default::default();
     known.insert("nre".to_string(), o.cos());
     known.insert("nim".to_string(), o.sin());
     let cosine_row = expr_of("nre * a");
@@ -454,7 +455,7 @@ fn an_unknown_that_stands_only_under_a_division_is_solved_by_its_reciprocal() {
     // the slope `-1/G_m^2` - enormous beside the pole, flat away from
     // it - and the refusal that came back named a singular Jacobian
     // about an equation with one plain answer.
-    let known = HashMap::new();
+    let known = Default::default();
     assert!(solve_linear_for(&expr_of("r"), &expr_of("1 / g"), "g").is_none());
     let solved = solve_reciprocal_known(&expr_of("r"), &expr_of("1 / g"), "g", &known).unwrap();
     // With `R_m = 16` the permeance is a sixteenth, and the answer is
@@ -929,16 +930,17 @@ fn two_implicit_unknowns_determining_each_other_are_refused() {
     // wrong number where a refusal was owed is the worst thing this
     // compiler can do, so the test is on the refusal and not on a
     // model flattening.
-    let state_rhs = HashMap::new();
-    let params: HashMap<String, f64> = HashMap::from([("k".to_string(), 0.3)]);
-    let dummies = HashMap::new();
-    let alg_defs = HashMap::new();
+    let state_rhs = Default::default();
+    let params: crate::compile::FxMap<String, f64> =
+        FromIterator::from_iter([("k".to_string(), 0.3)]);
+    let dummies = Default::default();
+    let alg_defs = Default::default();
     // A cycle of three, `a` naming `b`, `b` naming `c`, `c` naming
     // `a`. A cycle of two is answered by the pair rule since it became
     // the default (`two_torn_unknowns_take_their_rates_from_the_pair`),
     // and that rule declines a third name, so the guard on the scalar
     // path is what still has to answer here.
-    let implicit_defs: HashMap<String, (Expr, Expr)> = HashMap::from([
+    let implicit_defs: HashMap<String, (Expr, Expr)> = FromIterator::from_iter([
         (
             "a".to_string(),
             (expr_of("0.1 * a + k * a * a * b"), Expr::Time),
@@ -982,11 +984,14 @@ fn two_implicit_unknowns_determining_each_other_are_refused() {
 /// harmless: it is the growth and not the first answer that is the bug.
 #[test]
 fn a_still_denominator_does_not_grow_under_repeated_differentiation() {
-    let state_rhs: HashMap<String, Expr> = HashMap::from([("w".to_string(), expr_of("tau"))]);
-    let params: HashMap<String, f64> = HashMap::from([("j".to_string(), 0.5)]);
-    let dummies = HashMap::new();
-    let mut alg_defs: HashMap<String, Expr> = HashMap::from([("tau".to_string(), expr_of("w"))]);
-    let implicit_defs = HashMap::new();
+    let state_rhs: HashMap<String, Expr> =
+        FromIterator::from_iter([("w".to_string(), expr_of("tau"))]);
+    let params: crate::compile::FxMap<String, f64> =
+        FromIterator::from_iter([("j".to_string(), 0.5)]);
+    let dummies = Default::default();
+    let mut alg_defs: HashMap<String, Expr> =
+        FromIterator::from_iter([("tau".to_string(), expr_of("w"))]);
+    let implicit_defs = Default::default();
 
     let mut expr = simplify(&expr_of("w / j"));
     let first = format!("{expr:?}").len();
@@ -1062,12 +1067,14 @@ fn a_definition_met_many_times_is_referenced_and_not_copied() {
     // tests running beside it keep the default.
     share_derivatives_here();
     let system_size = |k: usize, terms: usize| -> usize {
-        let state_rhs: HashMap<String, Expr> = HashMap::from([("x".to_string(), expr_of("u"))]);
-        let params: HashMap<String, f64> = HashMap::new();
-        let dummies = HashMap::new();
+        let state_rhs: HashMap<String, Expr> =
+            FromIterator::from_iter([("x".to_string(), expr_of("u"))]);
+        let params: crate::compile::FxMap<String, f64> = Default::default();
+        let dummies = Default::default();
         let body = vec!["x * x"; terms].join(" + ");
-        let alg_defs: HashMap<String, Expr> = HashMap::from([("u".to_string(), expr_of(&body))]);
-        let implicit_defs = HashMap::new();
+        let alg_defs: HashMap<String, Expr> =
+            FromIterator::from_iter([("u".to_string(), expr_of(&body))]);
+        let implicit_defs = Default::default();
         let target = DiffTarget::Time {
             state_rhs: &state_rhs,
             params: &params,
@@ -1157,7 +1164,8 @@ fn a_slope_is_folded_in_one_walk_rather_than_one_per_name() {
         std::sync::Arc::new(Expr::Ref("a".to_string())),
         std::sync::Arc::new(balanced(&names)),
     );
-    let known: HashMap<String, f64> = names.iter().map(|n| (n.clone(), 1.0)).collect();
+    let known: crate::compile::FxMap<String, f64> =
+        names.iter().map(|n| (n.clone(), 1.0)).collect();
     let started = std::time::Instant::now();
     assert!(solve_linear_known(&Expr::Ref("q".to_string()), &rhs, "a", &known).is_some());
     assert!(
@@ -1289,11 +1297,11 @@ fn a_call_on_a_still_value_with_its_own_rule_does_not_move() {
     // reduction refused it as a subscript it cannot differentiate. A
     // value with a rule is still the value: nothing in it moves, and
     // its derivative is zero whatever the rule says.
-    let state_rhs = HashMap::new();
-    let params: HashMap<String, f64> = HashMap::new();
-    let dummies = HashMap::new();
-    let alg_defs = HashMap::new();
-    let implicit_defs = HashMap::new();
+    let state_rhs = Default::default();
+    let params: crate::compile::FxMap<String, f64> = Default::default();
+    let dummies = Default::default();
+    let alg_defs = Default::default();
+    let implicit_defs = Default::default();
     let target = DiffTarget::Time {
         state_rhs: &state_rhs,
         params: &params,
@@ -1392,11 +1400,11 @@ fn the_pair_rule_is_on_without_being_asked() {
 }
 
 fn rates_of_the_worked_pair() {
-    let state_rhs = HashMap::new();
-    let params = HashMap::new();
-    let dummies = HashMap::new();
-    let alg_defs = HashMap::new();
-    let implicit_defs: HashMap<String, (Expr, Expr)> = HashMap::from([
+    let state_rhs = Default::default();
+    let params = Default::default();
+    let dummies = Default::default();
+    let alg_defs = Default::default();
+    let implicit_defs: HashMap<String, (Expr, Expr)> = FromIterator::from_iter([
         ("a".to_string(), (expr_of("a + 2 * b"), Expr::Time)),
         (
             "b".to_string(),
@@ -1421,7 +1429,7 @@ fn rates_of_the_worked_pair() {
     for (name, expected) in [("a", 5.0 / 7.0), ("b", 1.0 / 7.0)] {
         let rate = differentiate(&Expr::Ref(name.to_string()), &target)
             .unwrap_or_else(|e| panic!("rate of {name}: {e}"));
-        let value = crate::eval_at_starts(&rate, &HashMap::new())
+        let value = crate::eval_at_starts(&rate, &Default::default())
             .unwrap_or_else(|| panic!("rate of {name} has no value: {rate:?}"));
         assert!(
             (value - expected).abs() < 1e-12,

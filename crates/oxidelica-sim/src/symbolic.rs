@@ -207,7 +207,7 @@ pub(crate) fn substitute_all(expr: &Expr, table: &HashMap<&str, f64>) -> Expr {
 /// in it: with residual `r = a*var + b`, the solution is `-b/a`, where
 /// `a` is the (var-free) derivative and `b` is `r` at `var = 0`.
 pub(crate) fn solve_linear_for(lhs: &Expr, rhs: &Expr, var: &str) -> Option<Expr> {
-    solve_linear_known(lhs, rhs, var, &HashMap::new())
+    solve_linear_known(lhs, rhs, var, &crate::compile::FxMap::default())
 }
 
 /// The same, with the parameter values in view.
@@ -224,7 +224,7 @@ pub(crate) fn solve_linear_known(
     lhs: &Expr,
     rhs: &Expr,
     var: &str,
-    known: &HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
 ) -> Option<Expr> {
     let residual = Expr::Bin(
         oxidelica_parser::BinOp::Sub,
@@ -358,7 +358,7 @@ pub(crate) fn solve_reciprocal_known(
     lhs: &Expr,
     rhs: &Expr,
     var: &str,
-    known: &HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
 ) -> Option<Expr> {
     // A name no equation of this model could have written, so that
     // the reciprocal cannot collide with something the model calls
@@ -491,11 +491,20 @@ fn branch_is_zero(slope: &Expr) -> bool {
 /// folds to a number other than zero divides by nothing that vanishes.
 /// A divisor that will not fold at all keeps the old answer, because
 /// what cannot be worked out cannot be trusted.
-pub(crate) fn divides_by_any(expr: &Expr, names: &[&str], settled: &HashMap<String, f64>) -> bool {
+pub(crate) fn divides_by_any(
+    expr: &Expr,
+    names: &[&str],
+    settled: &crate::compile::FxMap<String, f64>,
+) -> bool {
     // The names a conditional tests on the way down, so that a
     // division below it can tell whether its own divisor was the
     // thing asked about.
-    fn walk(expr: &Expr, names: &[&str], guarded: &[&str], settled: &HashMap<String, f64>) -> bool {
+    fn walk(
+        expr: &Expr,
+        names: &[&str],
+        guarded: &[&str],
+        settled: &crate::compile::FxMap<String, f64>,
+    ) -> bool {
         match expr {
             Expr::If(condition, then, otherwise) => {
                 let mut tested = Vec::new();
@@ -556,7 +565,7 @@ pub(crate) fn divides_by_any(expr: &Expr, names: &[&str], settled: &HashMap<Stri
 fn divisor_is_nonzero_at_starts(
     divisor: &Expr,
     names: &[&str],
-    settled: &HashMap<String, f64>,
+    settled: &crate::compile::FxMap<String, f64>,
 ) -> bool {
     let mut refs = Vec::new();
     divisor.collect_refs(&mut refs);
@@ -584,10 +593,10 @@ fn divisor_is_nonzero_at_starts(
 /// name that is not settled makes the answer no. Nothing is guessed
 /// at zero here, so what this reports is a division that certainly
 /// cannot be done rather than one that might not be.
-fn divisor_is_zero_at_starts(divisor: &Expr, settled: &HashMap<String, f64>) -> bool {
+fn divisor_is_zero_at_starts(divisor: &Expr, settled: &crate::compile::FxMap<String, f64>) -> bool {
     let mut refs = Vec::new();
     divisor.collect_refs(&mut refs);
-    let mut table: HashMap<String, f64> = HashMap::new();
+    let mut table: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     for name in refs {
         match settled.get(name) {
             Some(value) => {

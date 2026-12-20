@@ -167,7 +167,12 @@ pub(in crate::compile) fn divisors_of(expr: &Expr, table: &SlotTable) -> Vec<(St
 
 /// What the parameters came to, the initial equations claimed for
 /// them, and the ordinary equations that turned out to define one.
-type Parameters = (HashMap<String, f64>, Vec<usize>, Vec<usize>, Vec<String>);
+type Parameters = (
+    crate::compile::FxMap<String, f64>,
+    Vec<usize>,
+    Vec<usize>,
+    Vec<String>,
+);
 
 /// Work out the value of every parameter and constant.
 ///
@@ -179,7 +184,7 @@ pub(in crate::compile) fn evaluate_parameters(
     model: &Model,
     programs: &HashMap<String, ClassDef>,
 ) -> Result<Parameters, SimError> {
-    let mut params: HashMap<String, f64> = HashMap::new();
+    let mut params: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     // What the first round could not settle, kept until the rounds
     // that might settle it have run.
     let mut stuck_on: Option<String> = None;
@@ -637,14 +642,17 @@ pub(in crate::compile) fn der_linear_open() -> bool {
 }
 
 /// See [`der_linear_open`].
-pub(in crate::compile) fn distribute_der(expr: &Expr, params: &HashMap<String, f64>) -> Expr {
+pub(in crate::compile) fn distribute_der(
+    expr: &Expr,
+    params: &crate::compile::FxMap<String, f64>,
+) -> Expr {
     use oxidelica_parser::BinOp::*;
-    fn still(e: &Expr, params: &HashMap<String, f64>) -> bool {
+    fn still(e: &Expr, params: &crate::compile::FxMap<String, f64>) -> bool {
         let mut refs = Vec::new();
         e.collect_refs(&mut refs);
         !e.contains_der() && !names_time(e) && all_are_parameters(&refs, params)
     }
-    fn der_of(e: &Expr, params: &HashMap<String, f64>) -> Option<Expr> {
+    fn der_of(e: &Expr, params: &crate::compile::FxMap<String, f64>) -> Option<Expr> {
         let b = |x: Expr| std::sync::Arc::new(x);
         Some(match e {
             Expr::Ref(_) => Expr::Call("der".to_string(), vec![e.clone()]),

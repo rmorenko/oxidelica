@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 
 /// A table keyed by names or equation numbers inside reduction.
-pub(in crate::compile) type FxMap<K, V> = HashMap<K, V, FxBuild>;
+pub(crate) type FxMap<K, V> = HashMap<K, V, FxBuild>;
 /// A set of names or equation numbers inside reduction.
 pub(in crate::compile) type FxSet<K> = HashSet<K, FxBuild>;
 
@@ -36,7 +36,7 @@ fn std_wanted() -> bool {
 /// Builds the hasher of one table: the fast one, or SipHash under the
 /// switch.
 #[derive(Clone)]
-pub(in crate::compile) enum FxBuild {
+pub(crate) enum FxBuild {
     Fx,
     Std(RandomState),
 }
@@ -51,7 +51,7 @@ impl Default for FxBuild {
     }
 }
 
-pub(in crate::compile) enum FxState {
+pub(crate) enum FxState {
     Fx(u64),
     Std(std::collections::hash_map::DefaultHasher),
 }

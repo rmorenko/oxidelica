@@ -397,7 +397,8 @@ impl CompiledModel {
         let Some(last) = rows.last() else {
             return err("the run stalled before producing a single point".to_string());
         };
-        let mut values: HashMap<String, f64> = self.parameters.iter().cloned().collect();
+        let mut values: crate::compile::FxMap<String, f64> =
+            self.parameters.iter().cloned().collect();
         for (name, value) in columns.iter().zip(last).skip(1) {
             values.insert(name.clone(), *value);
         }

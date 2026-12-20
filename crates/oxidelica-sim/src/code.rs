@@ -1366,7 +1366,7 @@ mod outside_places {
     /// not have, it says which name it was and what it was handed.
     #[test]
     fn a_place_past_the_answer_is_refused_by_name() {
-        let empty = HashMap::new();
+        let empty = Default::default();
         let ctx = EvalCtx::without_bodies(&empty, 0.0);
         let call = |place: f64| {
             Expr::Index(
@@ -1422,7 +1422,7 @@ mod outside_places {
     /// out independently of this compiler.
     #[test]
     fn a_list_asked_for_one_place_is_that_item() {
-        let empty = HashMap::new();
+        let empty = Default::default();
         let ctx = EvalCtx::without_bodies(&empty, 0.0);
         let draw = |place: f64| {
             Expr::Index(

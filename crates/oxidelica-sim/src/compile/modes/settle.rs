@@ -18,7 +18,7 @@ pub(in crate::compile) fn check_references(
     state_rhs: &HashMap<String, Expr>,
     algebraic_eqs: &[(Expr, Expr)],
     continuous: &[&str],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     discretes: &[String],
 ) -> Result<(), SimError> {
     let mut refs = Vec::new();
@@ -80,7 +80,7 @@ pub(in crate::compile) fn check_references(
 /// the rule can still be priced against its absence.
 pub(in crate::compile) fn settle_modes(
     model: &Model,
-    start_env: &HashMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     mode_time: f64,
     resuming: bool,
 ) -> Result<Vec<usize>, SimError> {
@@ -118,7 +118,7 @@ pub(in crate::compile) fn settle_modes(
 
 fn settle_modes_once(
     model: &Model,
-    start_env: &HashMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     mode_time: f64,
     resuming: bool,
 ) -> Result<Vec<usize>, SimError> {

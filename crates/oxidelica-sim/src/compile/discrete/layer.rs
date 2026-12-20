@@ -43,12 +43,12 @@ pub(in crate::compile) fn state_select_of(name: &str) -> f64 {
 /// from these numbers, so they have to be the numbers of *here*.
 pub(in crate::compile) fn values_at_this_point(
     model: &Model,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     discretes: &[String],
     discrete_start: &[f64],
     resume: &Option<ResumePoint>,
     programs: &HashMap<String, ClassDef>,
-) -> Result<HashMap<String, f64>, SimError> {
+) -> Result<crate::compile::FxMap<String, f64>, SimError> {
     let resumed = |name: &str| -> Option<f64> {
         resume
             .as_ref()
@@ -124,7 +124,7 @@ type DiscreteLayer = (
     Vec<usize>,
     Vec<usize>,
     Vec<(String, Expr)>,
-    HashMap<String, f64>,
+    crate::compile::FxMap<String, f64>,
 );
 
 /// Whether `pre(x) = value` in the initial equations seeds `$pre.x` for
@@ -145,8 +145,8 @@ fn pre_starts_algebraic() -> bool {
 fn propagate_pre_starts(
     model: &Model,
     discrete_names: &[String],
-    known: &HashMap<String, f64>,
-    pre_started: &mut HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
+    pre_started: &mut crate::compile::FxMap<String, f64>,
 ) {
     let walked = |name: &String| {
         !discrete_names.contains(name)
@@ -173,7 +173,7 @@ fn propagate_pre_starts(
         Expr::Call(name, args) if name == "pre" && args.len() == 1 => plain(&args[0]),
         _ => None,
     };
-    let mut now: HashMap<String, f64> = known
+    let mut now: crate::compile::FxMap<String, f64> = known
         .iter()
         .filter(|(name, _)| walked(name))
         .map(|(name, value)| (name.clone(), *value))
@@ -276,7 +276,7 @@ fn assigned_twice(model: &Model) -> String {
 
 pub(in crate::compile) fn discrete_layer(
     model: &Model,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     resume: &Option<ResumePoint>,
     programs: &HashMap<String, ClassDef>,
 ) -> Result<DiscreteLayer, SimError> {
@@ -462,7 +462,7 @@ pub(in crate::compile) fn discrete_layer(
     // `newActive` - is no discrete variable, so the value went into
     // `known` and nowhere else: `$pre.newActive` was seeded from the
     // declaration and every step of every graph started inactive.
-    let mut pre_started: HashMap<String, f64> = HashMap::new();
+    let mut pre_started: crate::compile::FxMap<String, f64> = crate::compile::FxMap::default();
     for (at, equation) in model.initial_equations.iter().enumerate() {
         if let Some(named) = started(&equation.lhs) {
             if kept_between_events(named) {

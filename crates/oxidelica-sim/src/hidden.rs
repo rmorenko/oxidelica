@@ -61,7 +61,7 @@ pub(crate) fn hidden_constraint_enabled() -> bool {
 /// and a search that let the zero take the term out would find
 /// constraints the rest of the compiler does not see, which is the
 /// quench this project already measured and turned down.
-fn integer_of(expr: &Expr, params: &HashMap<String, f64>) -> Option<i128> {
+fn integer_of(expr: &Expr, params: &crate::compile::FxMap<String, f64>) -> Option<i128> {
     let mut refs = Vec::new();
     expr.collect_refs(&mut refs);
     let mut folded = expr.clone();
@@ -83,7 +83,7 @@ fn read_terms(
     scale: i128,
     column_of: &HashMap<&str, usize>,
     unknown: &HashSet<&str>,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     row: &mut LinearRow,
 ) -> Option<()> {
     use oxidelica_parser::BinOp::*;
@@ -162,7 +162,7 @@ pub(crate) fn hidden_constraint(
     algebraic_eqs: &[(Expr, Expr)],
     unknowns: &[String],
     states: &[String],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> Option<(usize, Expr)> {
     let unknown: HashSet<&str> = unknowns.iter().map(String::as_str).collect();
     let mut column_of: HashMap<&str, usize> = HashMap::new();
@@ -285,7 +285,7 @@ pub(crate) fn hidden_constraint(
 
 /// A number, if the expression names nothing but parameters and numbers
 /// and folds to one that is finite and not zero.
-fn real_of(expr: &Expr, params: &HashMap<String, f64>) -> Option<f64> {
+fn real_of(expr: &Expr, params: &crate::compile::FxMap<String, f64>) -> Option<f64> {
     let mut refs = Vec::new();
     expr.collect_refs(&mut refs);
     let mut folded = expr.clone();
@@ -306,7 +306,7 @@ fn read_real(
     expr: &Expr,
     scale: f64,
     column_of: &HashMap<&str, usize>,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     row: &mut BTreeMap<usize, f64>,
     rest: &mut bool,
 ) -> Option<()> {
@@ -362,7 +362,7 @@ pub(crate) fn dependent_row_real(
     algebraic_eqs: &[(Expr, Expr)],
     unknowns: &[String],
     states: &[String],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     from: usize,
 ) -> Option<usize> {
     dependent_row_real_with(algebraic_eqs, None, unknowns, states, params, from)
@@ -376,7 +376,7 @@ pub(crate) fn dependent_row_real_with(
     extra: Option<&(Expr, Expr)>,
     unknowns: &[String],
     states: &[String],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     from: usize,
 ) -> Option<usize> {
     let mut column_of: HashMap<&str, usize> = HashMap::new();
@@ -462,7 +462,7 @@ mod tests {
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let unknowns = names(&["i1", "i2", "i3"]);
         let states = names(&["i0"]);
-        let params = HashMap::from([("m".to_string(), 3.0)]);
+        let params = FromIterator::from_iter([("m".to_string(), 3.0)]);
         let eqs = vec![
             (parse("m * i0"), parse("i1 + i2 + i3")),
             (parse("i1 + i2 + i3"), Expr::Number(0.0)),
@@ -483,7 +483,12 @@ mod tests {
             (parse("2 * x + y"), parse("s")),
             (parse("x - y"), Expr::Number(0.0)),
         ];
-        let found = hidden_constraint(&eqs, &names(&["x", "y"]), &names(&["s"]), &HashMap::new());
+        let found = hidden_constraint(
+            &eqs,
+            &names(&["x", "y"]),
+            &names(&["s"]),
+            &Default::default(),
+        );
         assert!(found.is_none());
     }
 
@@ -494,7 +499,7 @@ mod tests {
             (parse("0.5 * x"), parse("s")),
             (parse("x"), Expr::Number(0.0)),
         ];
-        let found = hidden_constraint(&eqs, &names(&["x"]), &names(&["s"]), &HashMap::new());
+        let found = hidden_constraint(&eqs, &names(&["x"]), &names(&["s"]), &Default::default());
         assert!(found.is_none());
     }
 
@@ -505,7 +510,7 @@ mod tests {
         // of pass-throughs, and the new row states the star sum again.
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let unknowns = names(&["da", "db", "dc", "v"]);
-        let params = HashMap::from([("L".to_string(), 0.0019)]);
+        let params = FromIterator::from_iter([("L".to_string(), 0.0019)]);
         let eqs = vec![
             (parse("da"), parse("db")),
             (parse("db + dc"), Expr::Number(0.0)),
@@ -530,7 +535,7 @@ mod tests {
         // copy: every answer must be the one the copy gave.
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let unknowns = names(&["da", "db", "dc", "v"]);
-        let params = HashMap::from([("L".to_string(), 0.0019)]);
+        let params = FromIterator::from_iter([("L".to_string(), 0.0019)]);
         let system = vec![
             (parse("da"), parse("db")),
             (parse("db + dc"), Expr::Number(0.0)),
@@ -573,11 +578,11 @@ mod tests {
         ];
         let unknowns = names(&["x", "y", "z"]);
         assert_eq!(
-            dependent_row_real(&eqs, &unknowns, &[], &HashMap::new(), 2),
+            dependent_row_real(&eqs, &unknowns, &[], &Default::default(), 2),
             None
         );
         assert_eq!(
-            dependent_row_real(&eqs, &unknowns, &[], &HashMap::new(), 1),
+            dependent_row_real(&eqs, &unknowns, &[], &Default::default(), 1),
             Some(1)
         );
     }

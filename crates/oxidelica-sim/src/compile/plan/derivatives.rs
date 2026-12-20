@@ -188,10 +188,10 @@ pub(crate) fn jacobian_structure(
 /// leaves its name out of the table entirely - which `divides_by_any`
 /// reads as "nothing is claimed", the answer a guess would spoil.
 pub(in crate::compile) fn values_at_starts(
-    known: &HashMap<String, f64>,
+    known: &crate::compile::FxMap<String, f64>,
     bodies: &HashMap<&str, &Expr>,
     zero_start: &[&str],
-) -> HashMap<String, f64> {
+) -> crate::compile::FxMap<String, f64> {
     let mut table = known.clone();
     for name in zero_start {
         // A torn unknown is reached at its start. One the plan
@@ -225,7 +225,7 @@ pub(in crate::compile) fn values_at_starts(
 /// a `fn context` declared inside a closure, so a reader asking what a
 /// start is evaluated in had to read it off a struct literal each time.
 pub(in crate::compile) fn at_the_start<'a>(
-    vars: &'a HashMap<String, f64>,
+    vars: &'a crate::compile::FxMap<String, f64>,
     programs: &'a HashMap<String, ClassDef>,
 ) -> EvalCtx<'a> {
     EvalCtx {
@@ -237,7 +237,7 @@ pub(in crate::compile) fn at_the_start<'a>(
 }
 
 /// Fold every body whose names are all numbers, to a fixpoint.
-fn fold_bodies(table: &mut HashMap<String, f64>, bodies: &HashMap<&str, &Expr>) {
+fn fold_bodies(table: &mut crate::compile::FxMap<String, f64>, bodies: &HashMap<&str, &Expr>) {
     // In the order of the names, so that the number of tries does not
     // follow the hash seed of the process; the table at the fixpoint
     // is the same in any order.
@@ -280,7 +280,7 @@ pub(in crate::compile) struct Starts<'a> {
     /// Whether an algebraic unknown's declared start is zero.
     pub(in crate::compile) at_zero: &'a dyn Fn(&str) -> bool,
     /// Each state against the value it begins the run at.
-    pub(in crate::compile) states: &'a HashMap<String, f64>,
+    pub(in crate::compile) states: &'a crate::compile::FxMap<String, f64>,
 }
 
 #[cfg(test)]
@@ -298,8 +298,8 @@ mod start_context_tests {
     /// over the names handed in.
     #[test]
     fn the_start_context_offers_the_bodies_at_no_time_and_no_depth() {
-        let vars = HashMap::from([("a".to_string(), 2.0)]);
-        let programs: HashMap<String, ClassDef> = HashMap::new();
+        let vars = FromIterator::from_iter([("a".to_string(), 2.0)]);
+        let programs: HashMap<String, ClassDef> = Default::default();
         let ctx = at_the_start(&vars, &programs);
         assert_eq!(ctx.time, 0.0, "a start is read before time moves");
         assert_eq!(ctx.depth, 0, "and before anything has been walked");
@@ -316,8 +316,8 @@ mod start_context_tests {
     /// `Expr::Time`, so a context carrying any other time fails.
     #[test]
     fn the_helper_and_the_literal_it_replaced_agree_to_the_bit() {
-        let vars = HashMap::from([("a".to_string(), 0.1)]);
-        let programs: HashMap<String, ClassDef> = HashMap::new();
+        let vars = FromIterator::from_iter([("a".to_string(), 0.1)]);
+        let programs: HashMap<String, ClassDef> = Default::default();
         let expr = Expr::Bin(
             BinOp::Add,
             Arc::new(Expr::Time),

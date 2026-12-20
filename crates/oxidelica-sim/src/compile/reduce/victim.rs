@@ -36,7 +36,7 @@ pub(in crate::compile) fn choose_the_victim(
     alg_defs: &HashMap<String, Expr>,
     implicit_defs: &HashMap<String, (Expr, Expr)>,
     companions: &[String],
-    start_env: &HashMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     at_time: f64,
     selection_records: &mut Vec<SelectionRecord>,
     anchored: &dyn Fn(&str) -> bool,

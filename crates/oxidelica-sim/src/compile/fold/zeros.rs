@@ -67,7 +67,7 @@ fn fold_guard_whole_on() -> bool {
 
 /// The value of a guard every name of which is a parameter, or `None`
 /// where it names anything that can move or does not fold.
-fn guard_of_parameters(cond: &Expr, params: &HashMap<String, f64>) -> Option<bool> {
+fn guard_of_parameters(cond: &Expr, params: &crate::compile::FxMap<String, f64>) -> Option<bool> {
     use oxidelica_parser::RelOp;
     let mut refs = Vec::new();
     cond.collect_refs(&mut refs);
@@ -111,7 +111,7 @@ fn guard_of_parameters(cond: &Expr, params: &HashMap<String, f64>) -> Option<boo
 /// A denominator that cannot be read as a zero: anything but a
 /// parameter worth zero or a literal zero. `0/0` is not zero, it is no
 /// number at all, and the quench must not answer it with one.
-fn not_a_known_zero(expr: &Expr, params: &HashMap<String, f64>) -> bool {
+fn not_a_known_zero(expr: &Expr, params: &crate::compile::FxMap<String, f64>) -> bool {
     !zero_parameter(expr, params)
 }
 
@@ -127,7 +127,7 @@ fn not_a_known_zero(expr: &Expr, params: &HashMap<String, f64>) -> bool {
 /// by it. A denominator that is a variable may in principle reach
 /// zero, but there the model's own term is no number either, so
 /// quenching it answers nothing the model would have answered.
-fn zero_parameter(expr: &Expr, params: &HashMap<String, f64>) -> bool {
+fn zero_parameter(expr: &Expr, params: &crate::compile::FxMap<String, f64>) -> bool {
     match expr {
         Expr::Number(n) => *n == 0.0,
         Expr::Ref(name) => params.get(name.as_str()) == Some(&0.0),
@@ -146,7 +146,7 @@ fn zero_parameter(expr: &Expr, params: &HashMap<String, f64>) -> bool {
 /// terms have been quenched.
 fn zero_throughout(
     expr: &Expr,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     zeros: &std::collections::HashSet<String>,
 ) -> bool {
     zero_throughout_with(expr, params, zeros, quench_zero_if())
@@ -156,7 +156,7 @@ fn zero_throughout(
 /// from the environment, so a test can ask both halves at once.
 fn zero_throughout_with(
     expr: &Expr,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     zeros: &std::collections::HashSet<String>,
     zero_if: bool,
 ) -> bool {
@@ -230,7 +230,7 @@ fn zero_throughout_with(
 /// - which is what lets it quench like a parameter.
 pub(in crate::compile) fn zero_variables(
     equations: &[EquationItem],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> std::collections::HashSet<String> {
     let mut zeros = std::collections::HashSet::new();
     loop {
@@ -288,7 +288,7 @@ pub(in crate::compile) fn quench_zero_var(
     any: bool,
 ) -> Expr {
     if let Expr::Bin(BinOp::Mul, a, b) = expr {
-        let zero = |e: &Expr| zero_throughout(e, &HashMap::new(), zeros);
+        let zero = |e: &Expr| zero_throughout(e, &crate::compile::FxMap::default(), zeros);
         if (zero(a) && (b.contains_der() || (any && carried_zero(a, zeros))))
             || (zero(b) && (a.contains_der() || (any && carried_zero(b, zeros))))
         {
@@ -321,7 +321,7 @@ fn carried_zero(expr: &Expr, zeros: &std::collections::HashSet<String>) -> bool 
 /// such symbols: `(2/pi)*N.im` with `N.im = 0` is the only place
 /// `V_m.im` meets the converter's current once the other product has
 /// gone.
-fn mentions_unknown(expr: &Expr, params: &HashMap<String, f64>) -> bool {
+fn mentions_unknown(expr: &Expr, params: &crate::compile::FxMap<String, f64>) -> bool {
     names_once(expr)
         .iter()
         .any(|name| !params.contains_key(*name))
@@ -347,7 +347,7 @@ fn mentions_unknown(expr: &Expr, params: &HashMap<String, f64>) -> bool {
 /// one of those, in `solve_shape_of`, and it is marked where it stands.
 pub(in crate::compile) fn all_are_parameters(
     names: &[&str],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> bool {
     names.iter().all(|name| params.contains_key(*name))
 }
@@ -355,7 +355,6 @@ pub(in crate::compile) fn all_are_parameters(
 #[cfg(test)]
 mod all_are_parameters_tests {
     use super::all_are_parameters;
-    use std::collections::HashMap;
 
     /// The empty case is the one worth a test, and it is the one a
     /// reader is likeliest to decide is a bug: no names at all answers
@@ -370,7 +369,7 @@ mod all_are_parameters_tests {
     /// than one sorted and thinned on the way.
     #[test]
     fn no_names_is_yes_and_a_repeat_counts_once() {
-        let mut params: HashMap<String, f64> = HashMap::new();
+        let mut params: crate::compile::FxMap<String, f64> = Default::default();
         params.insert("r".to_string(), 1.0);
         params.insert("l".to_string(), 2.0);
 
@@ -411,7 +410,7 @@ mod all_are_parameters_tests {
 /// only where the vector points.
 fn named_zero(
     expr: &Expr,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     elements: &std::collections::HashSet<&str>,
 ) -> bool {
     match expr {
@@ -445,7 +444,7 @@ fn named_zero(
 /// one `L * der(i)` with `L = 0` already gave.
 pub(in crate::compile) fn quench_zero_der(
     expr: &Expr,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     elements: &std::collections::HashSet<&str>,
 ) -> Expr {
     if let Expr::Bin(BinOp::Mul, a, b) = expr {
@@ -490,7 +489,8 @@ mod zero_if_tests {
     /// old reading (`OXIDELICA_NO_ZERO_IF`) knows no such rule.
     #[test]
     fn a_conditional_zero_on_both_branches_is_zero_throughout() {
-        let params: HashMap<String, f64> = [("c0".to_string(), 0.0)].into_iter().collect();
+        let params: crate::compile::FxMap<String, f64> =
+            [("c0".to_string(), 0.0)].into_iter().collect();
         let zeros: HashSet<String> = ["z".to_string()].into_iter().collect();
         let both = cond(Expr::Number(0.0), r("c0"));
         let live = cond(r("z"), r("x"));
@@ -504,7 +504,7 @@ mod zero_if_tests {
     /// through a conditional or through a product of a zero variable.
     #[test]
     fn a_denominator_that_is_zero_throughout_does_not_quench() {
-        let params = HashMap::new();
+        let params = Default::default();
         let zeros: HashSet<String> = ["z".to_string()].into_iter().collect();
         let by_if = div(r("z"), cond(Expr::Number(0.0), Expr::Number(0.0)));
         let by_product = div(
@@ -529,9 +529,10 @@ mod zero_if_tests {
     #[test]
     fn a_guard_of_parameters_alone_picks_its_branch() {
         use oxidelica_parser::RelOp;
-        let params: HashMap<String, f64> = [("given".to_string(), 1.0), ("f".to_string(), 0.0)]
-            .into_iter()
-            .collect();
+        let params: crate::compile::FxMap<String, f64> =
+            [("given".to_string(), 1.0), ("f".to_string(), 0.0)]
+                .into_iter()
+                .collect();
         let zeros = HashSet::new();
         let dead = div(r("f"), r("f"));
         let by_params = Expr::If(

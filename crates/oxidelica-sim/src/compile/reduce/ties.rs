@@ -56,7 +56,7 @@ pub(in crate::compile) fn dependent_row_check(
     member: &Expr,
     unknowns: &[String],
     states: &[String],
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
     from: usize,
 ) -> Option<(usize, (Expr, Expr))> {
     if !reads_dependent_rows(&supply_once_said()) {
@@ -327,11 +327,11 @@ pub(in crate::compile) fn derivatives_at_reduction() -> bool {
 /// none and changes none - and a definition that cannot be read, or
 /// reads to something not finite, gives nothing rather than a guess.
 pub(in crate::compile) fn held_at_start(
-    start_env: &HashMap<String, f64>,
+    start_env: &crate::compile::FxMap<String, f64>,
     defining: &[(String, std::sync::Arc<Expr>, usize)],
     at_time: f64,
     programs: &HashMap<String, ClassDef>,
-) -> HashMap<String, f64> {
+) -> crate::compile::FxMap<String, f64> {
     let mut held = start_env.clone();
     loop {
         let mut progress = false;
@@ -537,9 +537,10 @@ mod held_tests {
     /// nothing, and a value that is not finite is not a value.
     #[test]
     fn the_names_without_a_start_are_given_what_their_equations_work_out_to() {
-        let start: HashMap<String, f64> = [("x".to_string(), 2.0), ("kept".to_string(), 7.0)]
-            .into_iter()
-            .collect();
+        let start: crate::compile::FxMap<String, f64> =
+            [("x".to_string(), 2.0), ("kept".to_string(), 7.0)]
+                .into_iter()
+                .collect();
         let defining = vec![
             // Reads `der(x)`, which is defined only below.
             (

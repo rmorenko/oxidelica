@@ -533,7 +533,7 @@ fn outside_answer(
 struct Frame {
     /// Every number the body holds, an array's elements under their
     /// own names.
-    numbers: HashMap<String, f64>,
+    numbers: crate::compile::FxMap<String, f64>,
     /// How long each array is, by the name the body knows it by. For
     /// one of more than one dimension this is the first of them, which
     /// is what a body counting rows asks for.

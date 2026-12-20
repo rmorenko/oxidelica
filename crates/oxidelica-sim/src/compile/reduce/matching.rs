@@ -418,7 +418,7 @@ fn slope_memo_enabled() -> bool {
 
 /// Opens the slope table for one reduction under these parameters:
 /// kept if they equal the ones it holds, emptied otherwise.
-pub(in crate::compile) fn open_slope_memo(params: &HashMap<String, f64>) {
+pub(in crate::compile) fn open_slope_memo(params: &crate::compile::FxMap<String, f64>) {
     if !slope_memo_enabled() {
         return;
     }
@@ -535,7 +535,7 @@ fn slope_key(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> Option<SlopeKey> {
     if !slope_memo_enabled() {
         return None;
@@ -562,7 +562,12 @@ fn as_after_a_slope() {
 /// and name, under the same bracket as `solved_for` - inside one
 /// reduction the equation list is only appended to, so the pair at an
 /// index is the pair that was there before.
-fn solve_shape(lhs: &Expr, rhs: &Expr, name: &str, params: &HashMap<String, f64>) -> SolveShape {
+fn solve_shape(
+    lhs: &Expr,
+    rhs: &Expr,
+    name: &str,
+    params: &crate::compile::FxMap<String, f64>,
+) -> SolveShape {
     let Some(key) = slope_key(lhs, rhs, name, params) else {
         return work_solve_shape(lhs, rhs, name, params);
     };
@@ -592,7 +597,7 @@ fn work_solve_shape(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> SolveShape {
     let mentions = |expr: &Expr| expr.mentions(name);
     if (matches!(lhs, Expr::Ref(n) if n == name) && !mentions(rhs))
@@ -655,7 +660,7 @@ fn carried_shape(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> SolveShape {
     if !carried_shapes_enabled() {
         return solve_shape(lhs, rhs, name, params);
@@ -724,7 +729,7 @@ pub(in crate::compile) fn order_by_solve_cost(
     algebraic_eqs: &[(Expr, Expr)],
     unknowns: &[String],
     worked: &mut WorkedOnce,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) {
     for (eq, vars) in eq_vars.iter_mut().enumerate() {
         if vars.len() < 2 {
@@ -877,7 +882,7 @@ pub(in crate::compile) fn for_the_theorem(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> bool {
     if implicit_zero_barred()
         && matches!(
@@ -904,7 +909,7 @@ fn reduction_solve(
     lhs: &Expr,
     rhs: &Expr,
     var: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> Option<Expr> {
     if std::env::var_os("OXIDELICA_NO_REDUCTION_PARAMS").is_some() {
         return solve_linear_for(lhs, rhs, var);
@@ -1024,7 +1029,7 @@ pub(in crate::compile) fn carried_solve(
     lhs: &Expr,
     rhs: &Expr,
     name: &str,
-    params: &HashMap<String, f64>,
+    params: &crate::compile::FxMap<String, f64>,
 ) -> CarriedSolve {
     let work = || {
         reduction_solve(lhs, rhs, name, params).map(|solved| std::sync::Arc::new(simplify(&solved)))
@@ -1343,7 +1348,6 @@ mod incidence_tests {
 mod carried_shape_tests {
     use super::{carried_shape, SolveShape, CARRIED_SHAPES};
     use oxidelica_parser::{BinOp, Expr};
-    use std::collections::HashMap;
 
     fn begin(count: usize) {
         CARRIED_SHAPES.with(|cell| {
@@ -1368,13 +1372,13 @@ mod carried_shape_tests {
             )
         };
         let y = Expr::Ref("y".into());
-        let none = HashMap::new();
+        let none = Default::default();
         let before = oxidelica_parser::work::Work::here();
         let shape = super::solve_shape(&product("x", "z"), &y, "x", &none);
         let spent = oxidelica_parser::work::Work::here().since(before);
         assert!(matches!(shape, SolveShape::Slope(Some(_))));
         assert_eq!(spent.simplify_calls, 1);
-        let zero = HashMap::from([("k".to_string(), 0.0)]);
+        let zero = FromIterator::from_iter([("k".to_string(), 0.0)]);
         let shape = super::solve_shape(&product("x", "k"), &y, "x", &zero);
         assert!(matches!(shape, SolveShape::ZeroSlope(_)));
     }
@@ -1386,7 +1390,7 @@ mod carried_shape_tests {
     /// index on purpose: only a carried answer can ignore it.
     #[test]
     fn a_shape_is_carried_only_where_the_equation_is_the_same() {
-        let params = HashMap::new();
+        let params = Default::default();
         let alone = (Expr::Ref("x".into()), Expr::Ref("y".into()));
         let scaled = (
             Expr::Bin(
@@ -1437,7 +1441,7 @@ mod carried_shape_tests {
     /// afresh. The second body differs under the same index on purpose.
     #[test]
     fn a_solve_is_carried_only_where_the_equation_is_the_same() {
-        let params = HashMap::new();
+        let params = Default::default();
         let first = (Expr::Ref("x".into()), Expr::Ref("y".into()));
         let other = (Expr::Ref("x".into()), Expr::Ref("z".into()));
         let solves_to = |answer: super::CarriedSolve, to: &str| matches!(answer.as_deref(), Some(Expr::Ref(n)) if n == to);
@@ -1490,10 +1494,12 @@ mod theorem_tests {
             r("c"),
             bin(BinOp::Mul, r("T"), bin(BinOp::Mul, r("e"), r("s"))),
         );
-        let zero: HashMap<String, f64> = [("e".to_string(), 0.0)].into_iter().collect();
+        let zero: crate::compile::FxMap<String, f64> =
+            [("e".to_string(), 0.0)].into_iter().collect();
         assert!(!for_the_theorem(&lhs, &rhs, "T", &zero));
 
-        let one: HashMap<String, f64> = [("e".to_string(), 1.0)].into_iter().collect();
+        let one: crate::compile::FxMap<String, f64> =
+            [("e".to_string(), 1.0)].into_iter().collect();
         assert!(!for_the_theorem(&lhs, &rhs, "T", &one));
 
         let cubic = bin(
@@ -1537,7 +1543,6 @@ mod attempt_order_tests {
 mod slope_memo_tests {
     use super::{open_slope_memo, reduction_solve, solve_shape, SolveShape, SLOPE_MEMO};
     use oxidelica_parser::{BinOp, Expr};
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     fn times_k(name: &str) -> Expr {
@@ -1554,7 +1559,7 @@ mod slope_memo_tests {
     #[test]
     fn a_slope_is_remembered_only_while_the_parameters_stand() {
         let y = Expr::Ref("y".to_string());
-        let one = HashMap::from([("k".to_string(), 1.0)]);
+        let one = FromIterator::from_iter([("k".to_string(), 1.0)]);
         open_slope_memo(&one);
         let first = solve_shape(&times_k("x"), &y, "x", &one);
         assert!(matches!(first, SolveShape::Slope(Some(_))));
@@ -1572,7 +1577,7 @@ mod slope_memo_tests {
             "another name is asked"
         );
 
-        let zero = HashMap::from([("k".to_string(), 0.0)]);
+        let zero = FromIterator::from_iter([("k".to_string(), 0.0)]);
         open_slope_memo(&zero);
         let moved = solve_shape(&times_k("x"), &y, "x", &zero);
         assert!(
@@ -1586,12 +1591,12 @@ mod slope_memo_tests {
     #[test]
     fn a_solve_is_asked_again_when_the_parameters_move() {
         let y = Expr::Ref("y".to_string());
-        let two = HashMap::from([("k".to_string(), 2.0)]);
+        let two = FromIterator::from_iter([("k".to_string(), 2.0)]);
         open_slope_memo(&two);
         let halved = reduction_solve(&times_k("x"), &y, "x", &two);
         assert_eq!(reduction_solve(&times_k("x"), &y, "x", &two), halved);
         assert!(halved.is_some());
-        let zero = HashMap::from([("k".to_string(), 0.0)]);
+        let zero = FromIterator::from_iter([("k".to_string(), 0.0)]);
         open_slope_memo(&zero);
         let none = reduction_solve(&times_k("x"), &y, "x", &zero);
         assert_eq!(

@@ -31,7 +31,7 @@ pub(in crate::compile) fn mode_aliases_both_ways() -> bool {
 /// the trail reads it.
 pub(in crate::compile) struct Fixpoint<'a> {
     pub(in crate::compile) model: &'a Model,
-    pub(in crate::compile) env: &'a HashMap<String, f64>,
+    pub(in crate::compile) env: &'a crate::compile::FxMap<String, f64>,
     /// Names whose definition could not be asked on the last pass, and why.
     pub(in crate::compile) unasked: &'a HashMap<String, String>,
     /// Names some definition gave a value to.
@@ -161,7 +161,7 @@ mod mode_trail_tests {
     fn line(defined: &[&str]) -> String {
         let model = parse_model(ALIAS).unwrap();
         assert_eq!(model.conditional.len(), 1, "the `if` is left to the run");
-        let env: HashMap<String, f64> = [("above", 1.0), ("h2", 0.0), ("x", 1.0)]
+        let env: crate::compile::FxMap<String, f64> = [("above", 1.0), ("h2", 0.0), ("x", 1.0)]
             .into_iter()
             .map(|(n, v)| (n.to_string(), v))
             .collect();
