@@ -72,6 +72,7 @@ pub(in crate::compile) fn reduce_index(
     resuming: bool,
     programs: &HashMap<String, ClassDef>,
 ) -> Result<Reduction, SimError> {
+    super::matching::open_slope_memo(params);
     REFUSED_VICTIMS.with(|set| set.borrow_mut().clear());
     CARRIED_SHAPES.with(|cell| {
         let mut carried = cell.borrow_mut();

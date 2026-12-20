@@ -99950,3 +99950,32 @@ The run half went 1851 to 1860 s, inside the drift of a pair, as expected for a 
 few seconds. The victim witnesses gave 14 lines on and off, equal to /tmp/m820.
 
 NOT MEASURED ON HEAVY. Nothing entered the compiler and the floors do not move.
+
+## Shift m824: the slope memo merged
+
+The review judged the parked slope memo (park/m823_slope_memo.patch) by the seconds of the
+models that carry the repeats rather than by the drift of a corpus pair, and found that it
+pays: Engine1a about 1.06 s and MovingActuatedDrive about 1.39 s of their run halves in the
+parked triples, against a price of about 0.27 s (about 3%) on PlanarFourbar, which has no
+repeats. That price is named and accepted. The patch applied unchanged on 2c744106, and its
+two tests in `slope_memo_tests` fail (2 failed) with the clearing of the table broken and pass
+with it restored.
+
+Triples on / off / on after the merge, one binary built from the merged tree (/tmp/m824/oxh1,
+md5 eac2dcea, files /tmp/m824/tri_*.txt), run half in seconds:
+
+| model               | on    | off (`OXIDELICA_NO_SLOPE_MEMO=1`) | on    |
+| ------------------- | ----- | --------------------------------- | ----- |
+| Engine1a            | 10.14 | 11.19                             | 10.00 |
+| MovingActuatedDrive | 5.08  | 6.29                              | 5.09  |
+| PlanarFourbar       | 8.88  | 8.72                              | 8.73  |
+
+The saving holds on the two carriers (about 1.1 s and 1.2 s), and on PlanarFourbar the
+price this time is under the spread of its own on halves. The off halves give the symbolic
+counters of the reference to the digit (Engine1a 661940 simplifications over 112303007
+nodes, PlanarFourbar 500488 over 64078445); with the memo on they fall to 617029 / 63382289
+and 495777 / 63919192, and the reduction counters are equal in every half. The victim
+witnesses give 14 lines, equal line for line to /tmp/m820/witness_on.txt.
+
+The floors do not move: the parked pair had no victims, equal run lists and 986 / 858 with
+runnable 867 / 809 on both halves. NOT MEASURED ON HEAVY; the scheduled run judges it.

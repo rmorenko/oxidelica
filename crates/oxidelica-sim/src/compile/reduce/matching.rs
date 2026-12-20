@@ -382,11 +382,218 @@ fn refold_skip_enabled() -> bool {
     *ANSWER.get_or_init(|| std::env::var_os("OXIDELICA_NO_SKIP_REFOLD").is_none())
 }
 
+/// What the slope of an equation in a name came to, remembered while the
+/// parameters stand still.
+///
+/// A model is reduced twice: once to see how far it gets and once more
+/// when the run resumes, and the second reduction asks the same slopes
+/// of the same equations with a parameter table equal entry for entry.
+/// Inside one reduction nothing repeats - measured on Engine1a, 0.01 s
+/// of 1.22 s of repeats - so the table is opened at the door of
+/// `reduce_index` and kept only while the parameters it was opened with
+/// are equal to the digit to the ones that come in. Any other table, and
+/// the next model of a corpus is another table, empties it. The key is
+/// the equation written out whole and the name, so two equations are
+/// one entry only when they are the same equation. Both answers here
+/// are functions of the trees, the name and the parameters alone; the
+/// only thing `differentiate` does beside its answer is empty the
+/// tables of minted and needed names, and an answer from here empties
+/// them the same way. `OXIDELICA_NO_SLOPE_MEMO=1` works every slope out.
+#[derive(Default)]
+struct SlopeMemo {
+    params: Vec<(String, u64)>,
+    door: usize,
+    shapes: crate::compile::reduce::fx::FxMap<SlopeKey, Vec<(Expr, Expr, SolveShape)>>,
+    solved: crate::compile::reduce::fx::FxMap<SlopeKey, Vec<(Expr, Expr, Option<Expr>)>>,
+}
+
+thread_local! {
+    static SLOPE_MEMO: std::cell::RefCell<SlopeMemo> = std::cell::RefCell::new(SlopeMemo::default());
+}
+
+fn slope_memo_enabled() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| std::env::var_os("OXIDELICA_NO_SLOPE_MEMO").is_none())
+}
+
+/// Opens the slope table for one reduction under these parameters:
+/// kept if they equal the ones it holds, emptied otherwise.
+pub(in crate::compile) fn open_slope_memo(params: &HashMap<String, f64>) {
+    if !slope_memo_enabled() {
+        return;
+    }
+    let mut written: Vec<(String, u64)> = params
+        .iter()
+        .map(|(name, value)| (name.clone(), value.to_bits()))
+        .collect();
+    written.sort_unstable();
+    SLOPE_MEMO.with(|cell| {
+        let mut memo = cell.borrow_mut();
+        if memo.params != written {
+            memo.shapes.clear();
+            memo.solved.clear();
+            memo.params = written;
+        }
+        memo.door = std::ptr::from_ref(params) as usize;
+    });
+}
+
+/// The key of an equation and a name in the slope table: a hash of the
+/// two sides as written, and the name. Two equations under one hash are
+/// told apart by comparing the trees themselves, so a collision costs a
+/// comparison and never an answer.
+type SlopeKey = (u64, String);
+
+/// Feeds an equation's tree into a hasher node by node: the kind of
+/// each node, its name or the bits of its number, and its children.
+/// Every variant is named so that a new one has to be decided about.
+fn hash_tree(expr: &Expr, state: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    std::mem::discriminant(expr).hash(state);
+    match expr {
+        Expr::Str(text) | Expr::Ref(text) => text.hash(state),
+        Expr::Number(value) => value.to_bits().hash(state),
+        Expr::Bool(value) => value.hash(state),
+        Expr::Time | Expr::ColonSubscript | Expr::EndSubscript => {}
+        Expr::WithDerivative(value, derivative, named) => {
+            hash_tree(value, state);
+            hash_tree(derivative, state);
+            for (name, arg) in named {
+                name.hash(state);
+                hash_tree(arg, state);
+            }
+        }
+        Expr::Call(name, args) => {
+            name.hash(state);
+            args.iter().for_each(|arg| hash_tree(arg, state));
+        }
+        Expr::Neg(inner) | Expr::Not(inner) => hash_tree(inner, state),
+        Expr::Bin(op, left, right) | Expr::Elementwise(op, left, right) => {
+            std::mem::discriminant(op).hash(state);
+            hash_tree(left, state);
+            hash_tree(right, state);
+        }
+        Expr::Rel(op, left, right) => {
+            std::mem::discriminant(op).hash(state);
+            hash_tree(left, state);
+            hash_tree(right, state);
+        }
+        Expr::And(left, right) | Expr::Or(left, right) => {
+            hash_tree(left, state);
+            hash_tree(right, state);
+        }
+        Expr::If(cond, then, other) => {
+            hash_tree(cond, state);
+            hash_tree(then, state);
+            hash_tree(other, state);
+        }
+        Expr::Index(base, subscripts) => {
+            hash_tree(base, state);
+            subscripts.iter().for_each(|sub| hash_tree(sub, state));
+        }
+        Expr::Member(base, field) => {
+            hash_tree(base, state);
+            field.hash(state);
+        }
+        Expr::Array(items) => items.iter().for_each(|item| hash_tree(item, state)),
+        Expr::Range(start, step, stop) => {
+            hash_tree(start, state);
+            if let Some(step) = step {
+                hash_tree(step, state);
+            }
+            hash_tree(stop, state);
+        }
+        Expr::Comprehension(body, name, over) => {
+            hash_tree(body, state);
+            name.hash(state);
+            hash_tree(over, state);
+        }
+        Expr::MatrixRows(rows) => {
+            for row in rows {
+                row.len().hash(state);
+                row.iter().for_each(|item| hash_tree(item, state));
+            }
+        }
+        Expr::NamedArg(name, value) => {
+            name.hash(state);
+            hash_tree(value, state);
+        }
+        Expr::Tuple(targets) => {
+            for target in targets {
+                target.is_some().hash(state);
+                if let Some(target) = target {
+                    hash_tree(target, state);
+                }
+            }
+        }
+    }
+}
+
+/// The key of an equation and a name, or `None` where the table is not
+/// open for these parameters.
+fn slope_key(
+    lhs: &Expr,
+    rhs: &Expr,
+    name: &str,
+    params: &HashMap<String, f64>,
+) -> Option<SlopeKey> {
+    if !slope_memo_enabled() {
+        return None;
+    }
+    let door = std::ptr::from_ref(params) as usize;
+    if SLOPE_MEMO.with(|cell| cell.borrow().door) != door {
+        return None;
+    }
+    let mut state =
+        std::hash::BuildHasher::build_hasher(&crate::compile::reduce::fx::FxBuild::default());
+    hash_tree(lhs, &mut state);
+    hash_tree(rhs, &mut state);
+    Some((std::hash::Hasher::finish(&state), name.to_string()))
+}
+
+/// What `differentiate` leaves behind besides its answer, left behind
+/// by an answer taken from the table too.
+fn as_after_a_slope() {
+    let _ = take_minted_derivatives();
+    let _ = take_needed_derivatives();
+}
+
 /// The half of the rank that does not move: worked once per equation
 /// and name, under the same bracket as `solved_for` - inside one
 /// reduction the equation list is only appended to, so the pair at an
 /// index is the pair that was there before.
 fn solve_shape(lhs: &Expr, rhs: &Expr, name: &str, params: &HashMap<String, f64>) -> SolveShape {
+    let Some(key) = slope_key(lhs, rhs, name, params) else {
+        return work_solve_shape(lhs, rhs, name, params);
+    };
+    let found = SLOPE_MEMO.with(|cell| {
+        cell.borrow().shapes.get(&key).and_then(|held| {
+            held.iter()
+                .find(|(l, r, _)| l == lhs && r == rhs)
+                .map(|(_, _, shape)| shape.clone())
+        })
+    });
+    if let Some(shape) = found {
+        as_after_a_slope();
+        return shape;
+    }
+    let shape = work_solve_shape(lhs, rhs, name, params);
+    SLOPE_MEMO.with(|cell| {
+        cell.borrow_mut().shapes.entry(key).or_default().push((
+            lhs.clone(),
+            rhs.clone(),
+            shape.clone(),
+        ));
+    });
+    shape
+}
+
+fn work_solve_shape(
+    lhs: &Expr,
+    rhs: &Expr,
+    name: &str,
+    params: &HashMap<String, f64>,
+) -> SolveShape {
     let mentions = |expr: &Expr| expr.mentions(name);
     if (matches!(lhs, Expr::Ref(n) if n == name) && !mentions(rhs))
         || (matches!(rhs, Expr::Ref(n) if n == name) && !mentions(lhs))
@@ -702,7 +909,29 @@ fn reduction_solve(
     if std::env::var_os("OXIDELICA_NO_REDUCTION_PARAMS").is_some() {
         return solve_linear_for(lhs, rhs, var);
     }
-    solve_linear_known(lhs, rhs, var, params)
+    let Some(key) = slope_key(lhs, rhs, var, params) else {
+        return solve_linear_known(lhs, rhs, var, params);
+    };
+    let found = SLOPE_MEMO.with(|cell| {
+        cell.borrow().solved.get(&key).and_then(|held| {
+            held.iter()
+                .find(|(l, r, _)| l == lhs && r == rhs)
+                .map(|(_, _, solved)| solved.clone())
+        })
+    });
+    if let Some(solved) = found {
+        as_after_a_slope();
+        return solved;
+    }
+    let solved = solve_linear_known(lhs, rhs, var, params);
+    SLOPE_MEMO.with(|cell| {
+        cell.borrow_mut().solved.entry(key).or_default().push((
+            lhs.clone(),
+            rhs.clone(),
+            solved.clone(),
+        ));
+    });
+    solved
 }
 
 /// Whether an initial equation reaches the states behind the algebraic
@@ -1293,5 +1522,73 @@ mod attempt_order_tests {
         assert_eq!(order.len(), MAX_SINGULAR_ATTEMPTS);
         assert_eq!(order[0], 0, "the equation stumbled on stays first");
         assert_eq!(order[1], answer);
+    }
+}
+
+#[cfg(test)]
+mod slope_memo_tests {
+    use super::{open_slope_memo, reduction_solve, solve_shape, SolveShape, SLOPE_MEMO};
+    use oxidelica_parser::{BinOp, Expr};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    fn times_k(name: &str) -> Expr {
+        Expr::Bin(
+            BinOp::Mul,
+            Arc::new(Expr::Ref(name.to_string())),
+            Arc::new(Expr::Ref("k".to_string())),
+        )
+    }
+
+    /// The same equation and name under the same parameters is answered
+    /// from the table; another name is asked afresh, and parameters that
+    /// moved empty the table, so the zero they now make is seen.
+    #[test]
+    fn a_slope_is_remembered_only_while_the_parameters_stand() {
+        let y = Expr::Ref("y".to_string());
+        let one = HashMap::from([("k".to_string(), 1.0)]);
+        open_slope_memo(&one);
+        let first = solve_shape(&times_k("x"), &y, "x", &one);
+        assert!(matches!(first, SolveShape::Slope(Some(_))));
+        let again = solve_shape(&times_k("x"), &y, "x", &one);
+        assert!(matches!(again, SolveShape::Slope(Some(_))));
+        assert_eq!(
+            SLOPE_MEMO.with(|m| m.borrow().shapes.len()),
+            1,
+            "a repeat is a hit"
+        );
+        let _ = solve_shape(&times_k("x"), &y, "y", &one);
+        assert_eq!(
+            SLOPE_MEMO.with(|m| m.borrow().shapes.len()),
+            2,
+            "another name is asked"
+        );
+
+        let zero = HashMap::from([("k".to_string(), 0.0)]);
+        open_slope_memo(&zero);
+        let moved = solve_shape(&times_k("x"), &y, "x", &zero);
+        assert!(
+            matches!(moved, SolveShape::ZeroSlope(_)),
+            "parameters that moved are asked again"
+        );
+    }
+
+    /// The linear solve keeps its answer under one table and works it
+    /// out again under another.
+    #[test]
+    fn a_solve_is_asked_again_when_the_parameters_move() {
+        let y = Expr::Ref("y".to_string());
+        let two = HashMap::from([("k".to_string(), 2.0)]);
+        open_slope_memo(&two);
+        let halved = reduction_solve(&times_k("x"), &y, "x", &two);
+        assert_eq!(reduction_solve(&times_k("x"), &y, "x", &two), halved);
+        assert!(halved.is_some());
+        let zero = HashMap::from([("k".to_string(), 0.0)]);
+        open_slope_memo(&zero);
+        let none = reduction_solve(&times_k("x"), &y, "x", &zero);
+        assert_eq!(
+            none, None,
+            "a slope the new table makes zero solves nothing"
+        );
     }
 }
