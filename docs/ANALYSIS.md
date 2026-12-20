@@ -100012,3 +100012,27 @@ reduction instead of once per attempt, measured nothing above the spread
 of its runs once the first stood (Engine1a 7.87 against 7.86, PlanarFourbar
 7.15 against 7.19, `/tmp/m828/v/alt_*.txt`), and is parked rather than
 merged.
+
+## Shift m829: the unknowns cache on the heavy basket
+
+Commit aa6ee051 had been judged on four main-pass models only. One binary
+built from d0332a09 (`/tmp/m829/oxh`, md5 a15c39d1) took four heavy models
+under `--with-heavy`, off being `OXIDELICA_NO_IMPL_CACHE=1`, on the default,
+on a quiet desk. Run half in milliseconds, files `/tmp/m829/h_*.txt`, summary
+`/tmp/m829/series.txt`, eighteen runs of eighteen planned:
+
+| model    | off                   | on                    | saved        | off spread |
+| -------- | --------------------- | --------------------- | ------------ | ---------- |
+| Engine1b | 13926 / 14072 / 13974 | 10368 / 10291 / 10468 | 3.6 s (26%)  | 146 ms     |
+| Fourbar2 | 9790 / 9861 / 9881    | 8209 / 8186 / 8243    | 1.6 s (17%)  | 91 ms      |
+| EngineV6 | 198362 / 197797       | 112346                | 85.7 s (43%) | 565 ms     |
+| FOURBIT  | 426107 / 429510       | 46745                 | 381 s (89%)  | 3.4 s      |
+
+All four are refused, EngineV6 at run as structurally singular (the order
+for this shift said it runs; it does not, on this tree). The reduction and
+symbolic counters are equal to the digit between the halves of every pair,
+and the refusal text is the same byte for byte once the time lines are
+removed, so the cache changed what the reduction costs and nothing it
+decides. The FOURBIT saving is the linear scan over the unknowns that the
+November chapters measured as the bearer of that model's growth. No
+regression on the basket; the scheduled heavy run will show the pass time.
