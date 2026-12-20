@@ -100096,3 +100096,11 @@ runs to t = 0.000270 before a step-size underflow. So the rule is one link
 of each chain and does not make either model run alone. Files are in
 `/tmp/m830/p3_*.txt`. A small open star with a zero inductor runs and demotes
 the right current at once: the wall needs the retreat.
+
+The rule was built as a parked change rather than merged. At a
+re-selection it drops the candidates whose joint weight is zero, under the
+key `OXIDELICA_RESUME_JOINT`. It takes both machines past the wall.
+`ActuatorWithNoise` then stops at a Newton failure at t = 0.0108. A small
+court of 107 machine and loop models, one binary with the key off and on,
+gave equal run lists (81 and 81), no victims and the witness unchanged.
+It is parked in the shift's park, not merged.
