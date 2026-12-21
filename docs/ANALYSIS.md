@@ -100193,3 +100193,9 @@ first build, with running weights in place of start weights. The two
 corpus models do not move under the probe. A rule that lets the
 zero-sequence current win regardless of weight would answer both builds.
 The parked rule answers only the first.
+
+`IMC_DOL_CommonLeakage` extended with three or four phases instead of five
+refuses on the star point of `terminalBox0`, the terminal box of the same
+machine without common leakage. That is the zero-sequence family of the
+two other machines. The magnetic-potential wall appears only with five
+phases, so the two families touch in this model.
