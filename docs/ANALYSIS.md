@@ -100565,3 +100565,14 @@ through-weight times size, and `r_0[3]` is taken by order. The bordered
 test is true for all five (`/tmp/m835/pc.txt`). Refuted: the family of
 four is the tie of zero weights that the 757 note on Spice3 describes,
 not the direct-against-through tie of zone 127.
+
+### LineForceWithTwoMasses: where its new wall stands
+
+Under the merged bar the model, run alone from the heavy basket, is
+refused at an evaluation of `jointUPS.eAxis_a[1] = jointUPS.rAxis_a[1] /
+jointUPS.axisLength` (`/tmp/m835/lf.txt`, peak 0.9 GB). In
+`JointUPS.mo` the divisor is `axisLength = s + s_offset` (line 173), the
+distance between the two frames. The refusal is a division by a length
+that the start leaves at zero or undetermined, which belongs to the
+family of starts that leave lengths at zero (`ThreeSprings`). It was
+mapped and not changed.
