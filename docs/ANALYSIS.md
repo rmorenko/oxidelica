@@ -100276,3 +100276,54 @@ re-selection and the tie rule is not reached. The model does not move.
 The next link is why a joint weight of -4.2e-16 reads as determined to
 the bordered verdict. That question belongs to `sensitivity.rs` and was
 not entered.
+
+## Shift m833: the heavy price of the zero-sequence rule, and two next walls
+
+### The heavy pair
+
+The parked rule (`park/m832_zs_rule.patch`) had a clean corpus pair and
+no measure on the heavy basket. This shift started that pair with one
+binary, `/tmp/m832/ox2` (md5 0b7db456b9f5be9e601782fd1af1eeb7), one half
+after the other: off is the default, on sets
+`OXIDELICA_RESUME_BORDERED=1 OXIDELICA_RESUME_KEEP_REFUSED=1`. Both halves
+run under `cap.sh` with 24 GB and 120 minutes, from the root `.msl`, with
+`--only-from scripts/heavy_models.txt --list --slow 60`. The outputs are
+`/tmp/m833/h_off.txt` and `/tmp/m833/h_on.txt`, the environment of each
+half sits beside it in `.env`, and `/tmp/m833/done` appears when both
+have ended. The pair is legitimate and is not an orphan. Its verdict is
+by lists and counters and goes in the park note `park/m833_heavy.md`.
+
+### The resistive-braking wall under both keys
+
+A Newton trail (`OXIDELICA_NEWTON_TRAIL=1`, same binary and keys, file
+`/tmp/m833/trail_smpm.txt`) confirms the map of m832 with a second run.
+The loop holds 42 unknowns, from `smpm.airGap.i_sr[1]` through second
+derivatives of the stator and air-gap currents. It converges at every
+step up to t = 0.004602 in two or three iterations. It is then asked
+again at t = 0.004 with a start whose derivative entries are zero and a
+residual of 6.8e7, and it refuses as a singular Jacobian there. Nothing
+switches at that time: the breakers step at 0.5 and 0.65 s. So the wall
+is not a dead column of the switches and not the solver at a point it
+reached by itself. It is the run-time rebuild seeding its newly minted
+unknowns with zero. That is `compile_at.rs`, which stays forbidden, so
+the wall is recorded and not entered.
+
+### Why a weight of 1e-16 reads as determined
+
+The bordered verdict is `bordered_determines` in
+`crates/oxidelica-sim/src/sensitivity.rs:809`. It builds its columns by
+forward differences with a step of `1e-7 * (1 + |v|)` (line 850), and
+hands them to `solve_dense`. That function refuses only an exactly zero
+pivot (`if a[pivot][k] == 0.0`, line 438) and has no tolerance at all. A
+column that is rounding noise of a difference quotient is therefore
+almost never exactly zero, and the state reads as determined. This is
+how `controller.busdelay.y` passes at reductions 16 and 17 of
+`ActuatorWithNoise` with joint weights of -4.2e-16 and 9.0e-16
+(`/tmp/m832/act_probe.txt`). This is a reading of the code and was not
+measured with a probe.
+
+A candidate would refuse a pivot below a relative bar, for example
+`1e-9` times the largest entry of its column. On the trail that would
+touch the two `busdelay.y` verdicts above and leave the order-one
+weights alone. It changes which victims are chosen everywhere the
+verdict is asked, so it needs a pair of its own and was not built.
