@@ -100104,3 +100104,46 @@ key `OXIDELICA_RESUME_JOINT`. It takes both machines past the wall.
 court of 107 machine and loop models, one binary with the key off and on,
 gave equal run lists (81 and 81), no victims and the witness unchanged.
 It is parked in the shift's park, not merged.
+
+## Shift m831: the hasher on the heavy models, and the machines' second walls
+
+### The fast hasher on the heavy models, and a memo behind its switch
+
+The hasher change was merged with no measurement on the heavy models.
+Five of them were each run three times with `OXIDELICA_STD_HASHER=1` and
+three times without, on one binary built at 4b3364eb (md5 5e002ec2): 30
+files of 30, in `/tmp/m831/h_*.txt`, each with its `env:` line. The
+reduction counters are equal to the digit in every pair. The refusal
+text is byte-identical with the time lines removed, for `Engine1b`,
+`Fourbar2`, `EngineV6`, `FOURBIT` and
+`DynamicPipeEnergyConservationCheck2`. The last of those is refused at run
+after 3072 points, so it does not run, and its running counters are equal
+too. No regression.
+
+The symbolic and rewrite counters are not equal. `Engine1b` does 862148
+simplifications with the switch and 821518 without. Each half is steady
+over three processes. The cause is in `slope_key` (matching.rs:548), which
+builds a new `FxBuild::default()` for each key. Under the switch that is a
+fresh `RandomState` every time, so no key repeats and the slope memo
+never answers. `OXIDELICA_NO_SLOPE_MEMO=1` on the default hasher gives the
+switch's counters to the digit (`/tmp/m831/e1b_noslope.txt`). So the head
+is not at fault, but the switch is not a pure swap of hashers. It also
+turns the slope memo off, and the time it measures (`EngineV6` 139 s
+against 110 s) belongs to the memo and the hasher together. The fix is to
+key with one fixed hasher. It is left for review.
+
+### Second walls of the machine rows
+
+`SMPM_ResistiveBraking`, with the zero-sequence victim forced, is refused
+at run. Reduction 12 differentiates the star constraint a second time,
+after reduction 11 took `lszero.i`. The loop then holds second derivatives
+of the air-gap currents and derivatives of the switch currents, and its
+Jacobian is singular on a retry from t = 0.004. `ActuatorWithNoise` on the
+parked key runs 6514 points. At t = 0.0108 Newton stalls at a residual of
+1.7e-3, in rows whose scale is 9425, without diverging. That is a solver
+wall. `IMC_DOL_CommonLeakage` fails on the machine with no common leakage
+(`aimc0`, ratio 0), whose stator ring has one stray permeance per phase.
+The rotor cage gets seven flux demotions and the stator one, and then an
+imaginary magnetic-potential row reaches no state. Its brother
+`FundamentalWave...InductionMachines.IMC_DOL`, ratio 1, runs. The traces
+are in `/tmp/m831/p2_*.txt` and `p3_*.txt`. No code was changed.
