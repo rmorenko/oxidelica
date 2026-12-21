@@ -100446,3 +100446,33 @@ long chain of reductions, which is the shape of zone 127, and are
 recorded as a candidate addition to it rather than worked. The ceiling
 of 32 is a decided one (`MAX_SINGULAR_ATTEMPTS`, with its comment), so
 nothing was changed.
+
+### The symbolic counters on a second run
+
+The correction to the heavy verdict left one question: whether the few
+nodes by which the symbolic counters of the m833 pair differed were the
+keys or the instrument. A second run of the on half answers it, with the
+same binary `/tmp/m832/ox2` (md5 0b7db456b9f5be9e601782fd1af1eeb7) and
+the same two keys, the environment in `/tmp/m834/h_on2.env` and the
+output in `/tmp/m834/h_on2.txt`. It ended under its own code inside the
+ceiling. It prints 12956554 simplify, 426486333 nodes, 369770206
+substitute and 3107811 differentiate nodes, the m833 on half to the
+digit, and the lists, the work counters and the reduction counter agree
+with it as well. So the difference from off is deterministic and is the
+trace of the keys, a handful of nodes in a basket of four hundred
+million, and which model carries it is a question for an `--only` of its
+own. The times were recorded and not judged: flattening 1160 s and
+running 3279 s, against 823 s and 2970 s in m833, on a table that also
+held the probes of this shift.
+
+On that result and Roman's word of 2026-12-21, the rule of m832 went in
+as the default (925eb1f2), with `OXIDELICA_NO_RESUME_BORDERED` and
+`OXIDELICA_NO_RESUME_KEEP_REFUSED` to turn its two halves off and the
+run floors raised to 856 and 807 for `RobotR3.OneAxis`. The floors were
+raised ahead of the judge on that word, so the judge's print of
+925eb1f2 is what confirms them.
+
+The quick preflight on 925eb1f2 (`/tmp/m834/preflight_quick.txt`)
+passed, witnesses included, and its library step printed 986 flatten,
+859 run, runnable 867 and 810 on the desk, the counts of the m832 on
+half.
