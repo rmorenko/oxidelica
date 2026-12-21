@@ -2070,7 +2070,12 @@ FLATTEN_FLOOR=986
 # 986 / 858 against the off half's 855, flattening work equal byte for
 # byte, no victims, less the same three swings (SpringWithMass,
 # SMPM_VoltageSource FW, TestJunctionIdeal). Roman's word of 2026-11-24.
-RUN_FLOOR=855
+# And 856 = 855 + RobotR3.OneAxis, won by the resume bordered rule of
+# m832 made the default: the pair /tmp/m832/c_off.cap and c_on.cap
+# (binary ox2, md5 0b7db456) printed 858 against 859, no victims, and
+# the heavy basket equal by lists and counters (/tmp/m833, /tmp/m834
+# A/A). Raised on Roman's word of 2026-12-21, ahead of the judge.
+RUN_FLOOR=856
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2668,7 +2673,9 @@ RUNNABLE_FLATTEN_FLOOR=867
 # printed 867 / 806, so 806 - 3 = 803, the same three swings.
 # The long initialization step: the pair /tmp/m783/pair_on.txt printed
 # 867 / 809, so 809 - 3 = 806, the same three swings.
-RUNNABLE_RUN_FLOOR=806
+# The resume bordered rule: RobotR3.OneAxis, 809 -> 810 on the pair
+# /tmp/m832/c_on.cap, so 807. Roman's word of 2026-12-21.
+RUNNABLE_RUN_FLOOR=807
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and

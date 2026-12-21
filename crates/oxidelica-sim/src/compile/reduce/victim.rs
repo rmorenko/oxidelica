@@ -339,6 +339,24 @@ pub(in crate::compile) fn choose_the_victim(
     // every derivative a rotation matrix passes on down a chain of
     // bodies reads it in the end, so without it the cone of a later
     // reduction could not be read at all and the tie fell to the walk.
+    // At a re-selection the per-name weights are read at the start, and
+    // a current that is identically zero there - the zero sequence of a
+    // machine in an open star - weighs nothing however much the row
+    // determines it. `starpoint.i = 0` stands in for `3*lszero.i = 0`,
+    // and still `lssigma.i_[1]` at 305 took it over `lszero.i` at 0,
+    // leaving the zero sequence a state the star then held twice. So
+    // where the bordered system says which candidates the row
+    // determines, the others stand aside before any weight is read. A
+    // verdict that cannot be read leaves the candidates as they were.
+    let candidates = if resuming && resume_bordered() && !through.is_empty() && candidates.len() > 1
+    {
+        let held = held_at_start(start_env, defining, at_time, programs);
+        drop_the_unbordered(candidates, |name| {
+            crate::sensitivity::bordered_determines(residual, name, &cone, &held, at_time, programs)
+        })
+    } else {
+        candidates
+    };
     let candidates = if !resuming
         && tie_drops_the_undetermined()
         && !through.is_empty()
@@ -488,4 +506,10 @@ pub(in crate::compile) fn choose_the_victim(
     });
 
     Ok(Some(victim))
+}
+
+/// The rule above, on by default: `OXIDELICA_NO_RESUME_BORDERED=1`
+/// turns it off.
+fn resume_bordered() -> bool {
+    std::env::var_os("OXIDELICA_NO_RESUME_BORDERED").is_none()
 }

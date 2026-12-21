@@ -73,7 +73,13 @@ pub(in crate::compile) fn reduce_index(
     programs: &HashMap<String, ClassDef>,
 ) -> Result<Reduction, SimError> {
     super::matching::open_slope_memo(params);
-    REFUSED_VICTIMS.with(|set| set.borrow_mut().clear());
+    // A rebuild during the run remembers which victims the first build's
+    // retreats refused: forgotten, the rebuild takes again the rotor
+    // angle the start had to give back. `OXIDELICA_NO_RESUME_KEEP_REFUSED`
+    // turns it off.
+    if !(resuming && std::env::var_os("OXIDELICA_NO_RESUME_KEEP_REFUSED").is_none()) {
+        REFUSED_VICTIMS.with(|set| set.borrow_mut().clear());
+    }
     CARRIED_SHAPES.with(|cell| {
         let mut carried = cell.borrow_mut();
         carried.0 = algebraic_eqs.len();
