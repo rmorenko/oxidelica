@@ -100635,3 +100635,24 @@ re-selection did not mend. That is the two walls that changed kind
 under the pivot bar and the one model it won, and nothing else moved.
 The top of the queue is now the structurally singular row, 26 models.
 Files `/tmp/m836/census.txt`, `/tmp/m833c/census.txt`.
+
+### The new top of the queue, probed
+
+Of the 26 models in the structurally singular row, 17 are parts named
+`(part)` in the raw half (`/tmp/m836/raw.txt`). They are not runnable
+examples: `--only` on `OpAmpCircuits.Buffer` counts it among the example
+models and among none of the runnable ones, so the runnable floor does
+not see them. The other nine are examples, five of them MultiBody.
+
+`TanksWithOverflow` was probed. The refused equation is
+`lowerTank.ports[2].m_flow = 0`, and `why` lists no equation of that
+form among those naming the variable: it is the last branch of the port
+if-equation in `Vessels.mo:379-382`, taken when a port stands above the
+fluid level and nothing flows in. At the start the lower tank is below
+its overflow port and the upper tank below its own, so both ends of the
+static pipe `overflow` take that branch. Its one flow is then fixed by
+two equations while the two port pressures have only the definitions of
+`s[i]` and the pipe's pressure drop between them: the model is singular
+in that mode and in no other. The structure is read from the branch the
+start selects, and a cure would read the if-equation across its
+branches, which is not a local change. Mapped, not changed.
