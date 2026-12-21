@@ -100497,3 +100497,19 @@ quick preflight: flattening 6440 and 5715 s, running 2146 and 1797 s.
 The bar is parked as `park/m834_pivot_tol.patch` with its note, not
 merged, and it was measured neither on the heavy basket nor by the
 victim witnesses.
+
+### The bar on the witnesses and the heavy basket
+
+Both gaps of the note were then measured with the same binary. The
+victim witnesses under the key print what they print without it, line
+for line (`/tmp/m834/w_off.txt` and `w_on.txt`). The heavy basket, its
+halves one after the other (`/tmp/m834/hv_off.txt` and `hv_on.txt`),
+gives 17 flatten and 1 run both times with equal lists. The bar does
+reach the basket: 4 reduction passes fewer, 17729311 symbolic nodes
+fewer (426486333 to 408757022), and the substitute and differentiate
+counts fall with them, while the run adds 7 points and 35 Newton steps.
+One refusal moves, on `LineForceWithTwoMasses`, from a structural
+refusal to one that names `jointUPS.eAxis_a[1]` and its division by an
+axis length. So on the basket too the bar moves a wall and wins nothing.
+The times were recorded and not judged: flattening 802 and 842 s,
+running 3015 and 3194 s.
