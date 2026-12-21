@@ -100820,3 +100820,63 @@ m838: `SphericalConstraint`, `PointGravityWithPointMasses2`,
 `Engine1a`, `FullRobot`, `PrismaticConstraint`, `RollingWheel`,
 `BatchPlant_StandardWater`, `TanksWithOverflow` and the
 `ComparisonPolyphase` machine.
+
+## Who carries the resume-bordered symbolic work (m839, m840)
+
+Every pair here ran one binary, `/tmp/m839/ox` (md5 `f479cfe9`, head
+`8df0e627`), off with `OXIDELICA_NO_RESUME_BORDERED=1` and
+`OXIDELICA_NO_RESUME_KEEP_REFUSED=1`, on with neither, each half
+leaving its environment in an `env_*` file beside its output. The
+judge is the work counters, not the clock: every half finished with
+exit 0 under its own cap, and the flattening and running counters of
+the two halves agree to the digit in every pair below.
+
+### Half B2 and its units
+
+`/tmp/m839/b2_off.txt` against `b2_on.txt`: 5458086 / 5458080
+simplify, 27273605 / 27273587 nodes, 308363 / 308321 differentiate
+nodes, substitute equal at 22929545. Off minus on is +6 / +18 / +42.
+Taken apart (`/tmp/m840/{e,y}_{off,on}.txt`), `EngineV6` is equal in
+both halves to the digit (5422845 / 27093113 / 277295), and
+`IMC_YDarc` carries the whole of it: 35241 / 35235 simplify, 180492 /
+180474 nodes, 31068 / 31026 differentiate, substitute equal at 85117.
+The two units add up to the parent exactly. The difference is three
+times (2, 6, 14), in one model.
+
+### Half A
+
+`/tmp/m839/a_{off,on}.txt`, twelve models: 3833177 / 3830697
+simplify, 309283414 / 309250840 nodes, 112866379 / 112859816
+substitute, 1294474 / 1286011 differentiate. Here substitute moves
+too, with the binary and the witnesses checked, so the key reaches
+substitution in this half and not only the symbolic counters. The run
+lists of both halves are equal (1 of 12 runs).
+
+Cut by direct pairs, never by subtraction: `LineForceWithTwoMasses`
+and the pair `Engine1b`, `Fourbar2` are equal to the digit
+(`/tmp/m840/a{l,m}2_*.txt`); so is
+`DynamicPipeWithNominalLaminarFlow`, and so is the second four of
+the Fluid eight (`g2_*.txt`). Of the first four (`u1` to `u4`),
+`DynamicPipeEnergyConservationCheck2`,
+`DynamicPipesWithTraceSubstances` and `BranchingPipes12` are equal,
+and `ModelicaTest.Fluid.TestComponents.Pipes.DynamicPipesAndFittings`
+carries all of half A: 1731252 / 1728772 simplify, 64638273 /
+64605699 nodes, 80891740 / 80885177 substitute, 201639 / 193176
+differentiate. At every level the branches add up to the parent to
+the digit. So the suspect named in advance, `LineForceWithTwoMasses`,
+is clear of the symbolic work on this head.
+
+### The Spice3 three and the quantum
+
+`FOURBIT`, `TWOBIT` and the adder, as one pair (`/tmp/m840/s3_*.txt`),
+are equal to the digit: 3711140 simplify, 218583461 substitute,
+1389914 differentiate. So on head `8df0e627` the key's symbolic work
+in the heavy basket comes from exactly two models, `IMC_YDarc` and
+`DynamicPipesAndFittings`.
+
+Two cautions. The parent sum of -4 / -12 / -28 was taken on an
+earlier binary without the pivot threshold that is now the default,
+so it cannot judge this head by subtraction, and the head's parent sum
+was not measured. And the quantum (2, 6, 14) that B2 suggested does
+not hold in half A: 8463 differentiate nodes are not a multiple of 14.
+It is one model's pattern, not a law.
