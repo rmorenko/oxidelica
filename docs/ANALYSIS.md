@@ -100576,3 +100576,62 @@ distance between the two frames. The refusal is a division by a length
 that the start leaves at zero or undetermined, which belongs to the
 family of starts that leave lengths at zero (`ThreeSprings`). It was
 mapped and not changed.
+
+## The lossy gear's wall, the read-reach chain, and a fresh census (m836)
+
+### The step collapse of ActuatorWithNoise
+
+A small model (`Inertia`, `LossyGear`, a sine torque, a constant load)
+does not reproduce the figure. With a phase that starts the sine at its
+peak it runs to the end, 23 events, and the `tau_etaPos` flip inside
+sliding (mode -1 at t = 0.9509 to 0.9564) passes without trouble. With
+the sine starting at zero it fails at t = 1e-12 instead, in the locked
+mode and with the event iteration re-firing the same `tau_etaPos = 0`
+state, which is a different wall and is recorded only as that. So the
+corpus model was the instrument, as the method says.
+
+On the corpus model the two readings named before the probe were both
+refuted. The event trail holds one event after the flip at
+t = 2.6960e-4 and no chatter; Newton converges at the next points to a
+residual of 1e-11. A throwaway probe on the embedded error estimate of
+`dopri.rs` (not committed) named the state carrying the rejection: first
+`gearbox.w_rel`, then `gearbox.elastoBacklash.w_rel`, whose derivative
+changes sign from stage to stage of one step (-1.58e6 against +2.9e5)
+down to h = 4.8e-8. No stage evaluation failed. The switch is inside
+`ElastoBacklash.mo:57` and `:61`, the contact torque written by the
+library under `smooth(0, noEvent(...))`, so no event can be placed at
+it and the explicit solver halves its step against a kink. The cure is
+not local (the `noEvent` is the author's, and a cure would be a
+solver choice for a stiff contact), so no fix was built under point 2.
+Files: `/tmp/m836/awn_ev.txt`, `/tmp/m836/awn_probe2.txt`.
+
+### The read-reach chain on LineForceWithTwoMasses
+
+The parked patch `m795_read_reach_kind_with_probes.patch` no longer
+applies, because its hunks now live in `compile/compile_at.rs` four
+spaces shallower. It was carried over by hand into a probe binary
+`/tmp/m836/ox1` (md5 9fdf352db5b2b8a1e4ed215f4c0cbda8), the tree put
+back straight after the build. With `OXIDELICA_READ_REACH_CHAIN=1` and
+`OXIDELICA_PARAM_VALUE_STATED=1` the keys act (substitute nodes 20366734
+against 20372458) and the model stops at the same wall,
+`jointUPS.eAxis_a[1] = jointUPS.rAxis_a[1] / jointUPS.axisLength`. It
+does not come alive under the chain. Files `/tmp/m836/lf_{off,on}.txt`
+with their `.env` witnesses.
+
+### Which row picks the victim
+
+The joint weights (`victim.rs:389-390`) only drop the candidates they
+cannot determine. The pick itself is the `max_by` at `victim.rs:455`:
+the raw reach first (all zero at reduction 17 of `pc.txt`), then the
+state-select value, then the last in order. So in that print the
+state-select column and the order decide, not the joint weights.
+
+### The census against m833c
+
+Flatten half 40 models in 20 rows, unchanged. Run half 128 in 27 rows
+before, 127 in 28 after: structurally singular 29 to 26, singular
+Jacobian 5 to 6, and a new row of one for a step underflow that
+re-selection did not mend. That is the two walls that changed kind
+under the pivot bar and the one model it won, and nothing else moved.
+The top of the queue is now the structurally singular row, 26 models.
+Files `/tmp/m836/census.txt`, `/tmp/m833c/census.txt`.
