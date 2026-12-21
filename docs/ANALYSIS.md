@@ -100375,3 +100375,74 @@ converter: `SMPM_ResistiveBraking`, `IMC_DOL_CommonLeakage` and
 `BatchPlant_StandardWater` and `TanksWithOverflow`. So the count the
 queue can work on is 12, and the largest open layer in it is the five
 MultiBody models outside zone 127.
+
+## A relative bar on the bordered pivot, and the MultiBody layer (m834)
+
+### The bar on the trail
+
+`solve_dense` refuses only an exactly zero pivot. The candidate takes a
+pivot as zero where it is below `1e-9` times the largest entry of its own
+column, and only for `bordered_determines`; the Newton step that shares
+the function keeps the exact test. It sits behind
+`OXIDELICA_BORDERED_PIVOT_TOL` in a worktree, with a unit test
+(`a_pivot_of_rounding_noise_counts_as_zero_only_under_a_tolerance`)
+that a column of noise beside an order-one entry solves exactly and is
+refused under the bar. Binary `/tmp/m834/ox1`, md5
+1cb5b93d7662631cd571315f8a2ba2ea.
+
+Probe with `OXIDELICA_VICTIM_PROBE=1`, root `.msl`, off and under the
+bar. The two resume keys were set too, but `ox1` is the head and does
+not read them, so this is the head's world and not the merged rule's (`/tmp/m834/p_ActuatorWithNoise_{off,tol}.txt`,
+the commands in `.env` beside each). On `ActuatorWithNoise` the bar
+turns the bordered verdict of `controller.busdelay.y` from true to false
+at reductions 16 and 17, the two weights of -4.2e-16 and 9.0e-16, and
+leaves its order-one neighbours true. On `IMC_DOL_CommonLeakage` it
+turns one verdict at reduction 15,
+`aimc0.rotorCage...singlePhaseElectroMagneticConverter[5].Phi.im`, and
+no other. The chosen victims are the same in both halves for both
+models, line for line, and both still refuse as before. So the bar
+changes verdicts and not, on these two, a choice. A corpus pair under the
+merged rule measures what it does elsewhere.
+
+Under the merged rule the picture changes, which is why the head probe
+alone would have misled. With `/tmp/m834/ox2b` (the head with the m832
+rule on by default and the bar behind its key, md5
+8c73f37a54595a8ff6aa6c7cc5b31597; `/tmp/m834/q_act_{off,tol}.txt`) the
+same two verdicts turn false, and the rebuild during the run no longer
+takes `controller.busdelay.y`: it takes `motor.smpm.lszero.i`, then
+`motor.smpm.lssigma.i_[1]`, `gearbox.lossyGear.w_a`, `rodMass.v`,
+`gearbox.w_rel` and `motor.smpm.inertiaRotor.w`, where without the bar
+it took `motor.inertiaLoad.phi` and then nine times nothing. The model
+does not run either way, but it moves a wall: from the structural
+refusal on `voltageSensor[3].p.i` to a step size underflow at
+t = 0.000270 after state re-selection. So the bar is the wall's next
+storey on `ActuatorWithNoise`, and the pair is what says what it costs.
+
+### The MultiBody layer outside zone 127
+
+All five models were traced with `--only` and `--refused` under
+`OXIDELICA_VICTIM_PROBE=1 OXIDELICA_WHERE=1` (`/tmp/m834/mbr_*.txt`).
+All five refuse through the same wrapper, `once.rs:1613`: the first
+equation constrains no state "nor did the 31 other equations of its
+singular subset tried in its place". So they are one family by the
+wrapper, the retreat over a singular subset that ran out of members at
+the ceiling of 32. What each names is different:
+
+| model                          | reduction | equation named                              |
+| ------------------------------ | --------- | ------------------------------------------- |
+| `RollingWheel`                 | 5         | `rollingWheel.v_0[2] - body.v_0[2] = 0`     |
+| `PrismaticConstraint`          | 17 to 18  | `body.frame_a.R.T[1,3]` from the quaternion |
+| `SphericalConstraint`          | 19 to 34  | a frame velocity, `der(r_0)` in frame a     |
+| `PointGravityWithPointMasses2` | 54 to 63  | `-der(freeMotion.frame_a.R.T[1,1]) = 0`     |
+| `Engine1a`                     | 97        | `der(bearing.frame_b.R.T[2,2])` of `phi`    |
+
+`RollingWheel` stands apart. Its subset is met at the fifth reduction,
+the bordered verdict is false for all three `angles` and the joint
+weights cannot be read, and the equation is the rolling condition on a
+velocity. That is a non-holonomic constraint, which no position state
+integrates, so it is a wall of its own rather than a tie of weights.
+The other four name orientation entries or frame velocities late in a
+long chain of reductions, which is the shape of zone 127, and are
+recorded as a candidate addition to it rather than worked. The ceiling
+of 32 is a decided one (`MAX_SINGULAR_ATTEMPTS`, with its comment), so
+nothing was changed.
