@@ -100342,6 +100342,17 @@ outcome the instrument expected. The times were recorded and not judged:
 flattening took 799 and 823 s, running 2979 and 2970 s. The note is
 `park/m833_heavy.md`.
 
+A correction to the paragraph above: the symbolic counters of the pair
+are not equal. Off prints 12956558 simplify and 426486345 nodes, on
+prints 12956554 and 426486333. Of the rewrites, the substitute count
+agrees at 369770206, and the differentiate count moves from 3107839 to
+3107811 (`/tmp/m833/h_off.txt` and `h_on.txt`, lines 93 and 94). So the
+verdict that the rule leaves the basket alone stands on the lists, the
+work counters and the reduction counter, and not on the symbolic ones.
+Whether those few nodes are the keys or the instrument wandering is the
+question of a second run of the on half with the same binary, taken in
+the next section.
+
 ### The top of the census, read by layer
 
 A census on the tree 7edab31c (`/tmp/m833c/census.txt`, raw half
