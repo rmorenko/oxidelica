@@ -100880,3 +100880,53 @@ so it cannot judge this head by subtraction, and the head's parent sum
 was not measured. And the quantum (2, 6, 14) that B2 suggested does
 not hold in half A: 8463 differentiate nodes are not a multiple of 14.
 It is one model's pattern, not a law.
+
+## What the two carriers cost in seconds, and the quiet zero kept (m841)
+
+Roman's word of 25 November was that the symbolic line pays in the
+seconds of its carriers and is judged by triples of them. Both
+carriers named in m840 were run alone, off / on / off, one after
+another on one binary (`/tmp/m839/ox`, md5 `f479cfe9`), off with
+`OXIDELICA_NO_RESUME_BORDERED=1` and `OXIDELICA_NO_RESUME_KEEP_REFUSED=1`
+and on with neither, each run with its environment witness in
+`/tmp/m841/env_*.txt` (two `OXIDELICA` lines off, none on). Every run
+ended with exit 0 under its own cap, and the wall time was taken the
+same way for all six, by `date +%s` around the call
+(`/tmp/m841/times.txt`). A first launch without `--with-heavy` was
+refused before any work, as both models are in the carved-out set; it
+is kept in `/tmp/m841/bad1/` and judges nothing.
+
+The counters repeat m840 to the digit, so the runs are sound.
+`IMC_YDarc` off and on: 35241 / 35235 simplify, 180492 / 180474 nodes,
+31068 / 31026 differentiate, substitute equal at 85117, both off halves
+identical. `DynamicPipesAndFittings`: 1731252 / 1728772 simplify,
+64638273 / 64605699 nodes, 80891740 / 80885177 substitute, 201639 /
+193176 differentiate. The flattening and running work agree in every
+run, and neither model runs in any half.
+
+| model                   | off1  | on    | off2  | noise | price | verdict  |
+| ----------------------- | ----- | ----- | ----- | ----- | ----- | -------- |
+| IMC_YDarc               | 283 s | 284 s | 283 s | 0 s   | 1 s   | in noise |
+| DynamicPipesAndFittings | 274 s | 273 s | 273 s | 1 s   | 0.5 s | in noise |
+
+For `IMC_YDarc` the clock's own step is the second, so a price of one
+second against a noise of zero is the resolution of the instrument
+and not a finding. The run half the compiler prints in milliseconds
+says the same at a finer grain for the pipe (281303 / 282395 / 281100
+ms for the machine, 213076 / 216843 / 215321 ms for the pipe): the
+pipe's on half sits inside its two off halves' spread doubled, and the
+machine's on half is 1.19 s above the mean of its off halves, 0.42%,
+against a spread of 0.2 s. That one is a question and not a price: it
+is a model the key makes do less symbolic work, and the half that
+judges it by the task's measure says nothing. So number 130 closes on
+names and seconds: the symbolic work moves in two models, and in
+neither does it move the clock by more than its own step.
+
+Number 66 is closed by Roman's word (a): an input nothing drives keeps
+its quiet zero, and the refusal with a filter for helper classes waits
+for the compliance stage after the library. The seven that run on the
+zero stay as the chapter of 6f29bf3 named them: `IntakeManifold`,
+`MixingUnit`, `CriticalDamping`, `ThrottleBody`, `TorqueGeneration`,
+StateGraph's `TankController` and `PathToAxisControlBus`. The list file
+of m718 is gone, so the names are taken from that chapter. No code and
+no floor moved.
