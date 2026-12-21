@@ -100174,3 +100174,10 @@ rebuild then demotes `smpm.inertiaRotor.phi` at reduction 5. That is the
 very choice the compile-time retreat forbade, and it is what mints the new
 derivative columns. So a rebuild during the run does not seem to carry
 the retreat's prohibition, and that is the link to measure next.
+
+The reading agrees with the probe. `reduce_index` empties its list of
+refused victims each time it is entered (once.rs:76), and a reduction
+that is resuming may not retreat (victim.rs:93). A rebuild during the run
+therefore starts without the refusal the first build learned, and cannot
+learn it again. Carrying the refusals into the rebuild is the change
+this points to. It was not built.
