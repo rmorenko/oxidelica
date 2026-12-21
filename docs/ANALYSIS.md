@@ -100744,3 +100744,79 @@ else. The 17 already flatten and are counted in `FLATTEN_FLOOR`.
 The raw half holds 18 models refused as unbalanced, 17 of them parts.
 The one example, `Fourbar1`, is mapped in `park/m782_row13.md`. There
 is no unmapped model to probe.
+
+## A census on the new head, the last of the singular row (m838)
+
+### The m838 census against m833c
+
+Taken on e76df257 (`/tmp/m838/census.txt`, raw `/tmp/m838/raw.txt`)
+against `/tmp/m833c/census.txt` from d5fd4242, before the merge of
+925eb1f2 and the pivot threshold of 1a438515. Counted between the
+section headers: would not flatten 40 in 20 rows on both. Flattened
+and would not run 128 in 27 rows before, 127 in 28 rows now. The raw
+lists differ in three models and no others:
+
+| Model                     | before                | now                                 |
+| ------------------------- | --------------------- | ----------------------------------- |
+| `RobotR3.OneAxis`         | structurally singular | runs                                |
+| `Noise.ActuatorWithNoise` | structurally singular | step size underflow at t = 0.00027  |
+| `SMPM_ResistiveBraking`   | structurally singular | singular Jacobian in algebraic loop |
+
+So the singular row went 29 to 26, one model left the run half, and
+two travelled one wall further on: `singular Jacobian` 5 to 6, and a
+new single row for the underflow. That is the new row, 27 to 28.
+
+### SphericalConstraint, probed
+
+`OXIDELICA_VICTIM_PROBE=1 /tmp/m838/ox library check .msl --only
+Modelica.Mechanics.MultiBody.Examples.Constraints.SphericalConstraint`
+(`/tmp/m838/vp_spherical.txt`). 34 reductions. Reduction 19 takes
+member 1 of 32 with six positions of the constraint frames already
+spent. Reductions 32 and 33 weigh equal zero weights among the
+components of `bodyOfConstraint.body.v_0` and pick one, and the walk
+goes on. The refusal comes at reduction 34, where five weighings in a
+row find no candidate at all and held rows would be added a second
+time. So the model does not end on a tie: it ends where `Engine1a` and
+`PointGravityWithPointMasses2` end, out of states to demote after a
+chain of orientation reductions, under the decided ceiling of
+`MAX_SINGULAR_ATTEMPTS`. The ties on the way are material for zone
+127 and are not touched. With this, every model of the row has a
+probe of its own.
+
+### The next unlocked row
+
+The rows above it are mapped or locked: `underdetermined algebraic
+loop` (7) in m790, `cannot evaluate parameters` (6) as the three
+`_analytic` models in the park plus service classes, the unbalanced
+rows in m837, and the solver wordings locked. The first row neither
+mapped as a family nor locked is `the equations of algebraic loop ...
+do not mention ...` (5). By the unknown each names it splits into a
+Spice3 `der(Q2.vbx)` (the `XCJC = 1.0` family of m790), the part
+`GearType2`, and three MultiBody models. `RevoluteConstraint` names
+`der(constraint.R_rel.T[3,3])` and its second derivative,
+`UniversalConstraint` and `PlanarFourbar` name one derivative of an
+orientation each. `why` on `constraint.R_rel.T[3,3]`
+(`/tmp/m838/rc_why.txt`) shows only products of frame orientations,
+so its derivative enters the block through rows whose coefficients
+vanish with the velocities at rest, at t = 0. That is the family of a
+differentiated row zero at rest, which m790 found for
+`UniversalConstraint`, and its wall is the dead column that
+`solvers/mod.rs:1286` keeps refused on purpose. Mapped and not
+changed: the cure is in the solver, which is locked.
+
+### The singular row by whose fault
+
+`scripts/refusals.sh` now prints a section that is not counted,
+`structurally singular, by whose fault`, beside the one for parameters
+without a value. It reads both wordings of the row and splits them by
+the `(part)` mark. Run again from the same binary into
+`/tmp/m838/census2.txt` (raw `/tmp/m838/raw2.txt`), the two counted
+sections are equal to `/tmp/m838/census.txt` line for line, and the
+new section says 18 parts (refusing rightly) and 9 models of their
+own. The 18 are the 17 parts of the `constrains no state` row named in
+m837 and `AdvancedSolenoid`, a part refused as unable to differentiate
+a function, so 26 + 1 = 18 + 9. The 9 are the models probed in m834 to
+m838: `SphericalConstraint`, `PointGravityWithPointMasses2`,
+`Engine1a`, `FullRobot`, `PrismaticConstraint`, `RollingWheel`,
+`BatchPlant_StandardWater`, `TanksWithOverflow` and the
+`ComparisonPolyphase` machine.
