@@ -100327,3 +100327,17 @@ A candidate would refuse a pivot below a relative bar, for example
 touch the two `busdelay.y` verdicts above and leave the order-one
 weights alone. It changes which victims are chosen everywhere the
 verdict is asked, so it needs a pair of its own and was not built.
+
+### The heavy verdict
+
+Both halves finished inside their ceilings. The basket holds 17 models.
+Both halves give 17 flatten and 1 run, and that one is
+`ModelicaTest.Fluid.TestPipesAndValves.BranchingPipes12`. The work
+counters agree to the digit in both phases: 404756709 names, 2438647
+Newton steps and 10043 Jacobians, and the reduction counter gives 1897
+passes and 44691710 candidates. The refusal texts with their times
+stripped agree line for line, 87 lines each (`/tmp/m833/s_off.txt` and
+`s_on.txt`). So the rule does not fire on the heavy basket, which is the
+outcome the instrument expected. The times were recorded and not judged:
+flattening took 799 and 823 s, running 2979 and 2970 s. The note is
+`park/m833_heavy.md`.
