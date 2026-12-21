@@ -100642,7 +100642,11 @@ Of the 26 models in the structurally singular row, 17 are parts named
 `(part)` in the raw half (`/tmp/m836/raw.txt`). They are not runnable
 examples: `--only` on `OpAmpCircuits.Buffer` counts it among the example
 models and among none of the runnable ones, so the runnable floor does
-not see them. The other nine are examples, five of them MultiBody.
+not see them. The other nine are examples, six of them MultiBody
+(`PrismaticConstraint`, `SphericalConstraint`,
+`PointGravityWithPointMasses2`, `RollingWheel`, `Engine1a` and
+`FullRobot`, lines 148 to 168 of `/tmp/m836/raw.txt`; five was a
+miscount, corrected in m837).
 
 `TanksWithOverflow` was probed. The refused equation is
 `lowerTank.ports[2].m_flow = 0`, and `why` lists no equation of that
@@ -100656,3 +100660,87 @@ two equations while the two port pressures have only the definitions of
 in that mode and in no other. The structure is read from the branch the
 start selects, and a cure would read the if-equation across its
 branches, which is not a local change. Mapped, not changed.
+
+## The rest of the singular row, model by model (m837)
+
+All probes ran on one binary built from d7803799, `/tmp/m837/ox`,
+against the root `.msl`. Nothing in the compiler was changed.
+
+### BatchPlant_StandardWater joins the tank
+
+The refused equation `B5.InnerTankSide[1].port.m_flow = 0` is the
+middle branch of the if-equation at `AST_BatchPlant.mo:958-966`, taken
+when the port stands above the level and `pre(m_flow_negative)` holds,
+which its start (`true`, fixed) makes so at `t = 0`. `why` finds the
+port joined only to `B5.SideFluidPort[1]`, and that port is joined to
+nothing, so its flow is zero by the connection rules as well
+(`/tmp/m837/bp_why.txt`). One flow is fixed twice and the port pressure
+is left without an equation: the same shape as `TanksWithOverflow`, a
+structure read from the branch the start selects. The family is these
+two and the small `park/m781_TwoEnds.mo`, already recorded as item 4
+of queue 124, and the cure is the same non-local one.
+
+### IMC_DOL_CommonLeakage stands alone
+
+The refused row is a connection equality of the imaginary magnetic
+potential between stator converters 4 and 5 of `aimc0`
+(`/tmp/m837/cl_why.txt`). Only `aimc0` refuses: it has
+`ratioCommonStatorLeakage = 0`, which removes the conditional common
+stray permeance (`SymmetricPolyphaseWinding.mo:111-113`) and leaves one
+stray permeance per phase in the converter ring. The machines at 0.5
+and 1 in the same model and the brother `IMC_DOL` do not refuse. The
+other machines once named beside it in this row now stand at other
+walls (`SMPM_ResistiveBraking` at a singular Jacobian, `ActuatorWithNoise`
+at a step underflow, lines 99 and 73 of the raw half), so the wall is
+the model's own: a choice of state in a ring with no common path, met
+after the demotions in the rotor cage. Mapped, not changed.
+
+### The six MultiBody models against the maps
+
+`FullRobot` is the tie of zone 127 (queue 127, `park/m790_fullrobot.md`)
+and is locked. `RollingWheel` and `PrismaticConstraint` were probed in
+m834 and m835 and are the tie of zero weights, material to the same
+question, and also locked. `SphericalConstraint` was recorded in m834 as
+a candidate addition to zone 127 without a probe of its own.
+`Engine1a` and `PointGravityWithPointMasses2` were probed now with
+`OXIDELICA_VICTIM_PROBE=1` (`/tmp/m837/vp_Engine1a.txt`,
+`/tmp/m837/vp_PG2.txt`). Neither ends on a tie. Engine1a goes through
+98 reductions, and the last 12 find no victim with empty weights, every
+candidate already spent (`bearing.phi`, the crank positions). PG2 has 7
+reductions without a victim, the quaternion `freeMotion.Q[1..4]` spent,
+and the last one, 63, refuses held rows that it would add a second
+time. That is the ceiling of candidates rather than an order of the
+walk, and the ceiling of 32 attempts is a decided one
+(`MAX_SINGULAR_ATTEMPTS`). So two of the six are not zone 127, and
+their wall is running out of states to demote in a long chain of
+orientation reductions.
+
+### The seventeen parts refuse by right
+
+All 17 parts in the row refuse on a flow of an open pin set to zero,
+`p.i = 0` or `n.i = 0` and the like, apart from two hysteresis
+transformers whose zero is a sum at a node and a star point. Two were
+asked with `why`. In `OpAmpCircuits.Buffer`, `p1.i = 0` is the rule for
+an unconnected flow, and `p1.v` gets no equation, since nothing outside
+drives the pin (`/tmp/m837/buf_why.txt`). `SimpleSolenoid` does the
+same on `n.i` (`/tmp/m837/sol_why.txt`). The equation is not lost: the
+part is incomplete by construction and is finished by whoever puts it
+in a circuit. The row refuses 17 parts by right, with `Buffer` and
+`SimpleSolenoid` as representatives. Counting them under "by whose
+fault" is left for review.
+
+### Which floors the parts move
+
+`scripts/library_floor.sh:4177-4180` takes `FLATTEN_FLOOR` (986) and
+`RUN_FLOOR` (856) from the `classes:` line, which counts every example
+model including parts. It takes the runnable pair (867 / 807) from the
+`runnable examples` line, which leaves parts out
+(`crates/oxidelica-cli/src/main.rs:1166-1178`). `FILES_FLOOR` counts
+files. So a part that came to run would move `RUN_FLOOR` and nothing
+else. The 17 already flatten and are counted in `FLATTEN_FLOOR`.
+
+### The unbalanced row
+
+The raw half holds 18 models refused as unbalanced, 17 of them parts.
+The one example, `Fourbar1`, is mapped in `park/m782_row13.md`. There
+is no unmapped model to probe.
