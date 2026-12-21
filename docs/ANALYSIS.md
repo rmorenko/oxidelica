@@ -100199,3 +100199,51 @@ refuses on the star point of `terminalBox0`, the terminal box of the same
 machine without common leakage. That is the zero-sequence family of the
 two other machines. The magnetic-potential wall appears only with five
 phases, so the two families touch in this model.
+
+## Shift m832: the zero-sequence rule at a re-selection
+
+The rule was built under two keys and judged. It is parked in
+`park/m832_zs_rule.patch` and was not merged. The pair found no victims
+and one win, and that win lies in the zone where Roman's word is owed.
+
+`OXIDELICA_RESUME_BORDERED` acts in `choose_the_victim` at a
+re-selection. Where the bordered system says which candidates the row
+determines, the others stand aside before any weight is read. A verdict
+that cannot be read leaves the candidates as they were. This is the rule
+that lets the zero-sequence current win whatever its weight, without
+touching the tie of the direct and through weights.
+`OXIDELICA_RESUME_KEEP_REFUSED` keeps the refused victims of the first
+build when `reduce_index` is entered for a rebuild during the run.
+
+The small model `SmpmRG` without either key refuses with
+`3*smpm.lszero.i = 0 constrains no state`. With the first key the
+refusal is gone, and the run stops at the re-selection at t = 0.004,
+which brings in the rotor angle's derivatives. With both keys it reaches
+t = 0.009 and stops at another re-selection that changes the states.
+
+Run one at a time with `--only`, the machines do this.
+`SMPM_ResistiveBraking` loses the zero-sequence wall and stops at run on
+a singular Jacobian in the loop of the ideal switches, after 121 points.
+The trail shows Newton converging in two steps up to t = 0.0046. The
+solver then restarts from t = 0.004 with a residual of 6.8e7, which
+matches the m831 trail. `ActuatorWithNoise` does not move, because its
+rebuild takes `controller.busdelay.y` at reduction 16.
+`IMC_DOL_CommonLeakage` and the small CL3, CL4 and SmpmR do not move
+either.
+
+The pair used one binary, `/tmp/m832/ox2` with md5 0b7db456. The files
+are `/tmp/m832/c_off.cap` and `c_on.cap`, and the environment witness is
+in `c_off.txt` and `c_on.txt`. The off half reproduced the m824
+reference to the digit: 986 flatten and 858 run, runnable 867 and 809,
+and a run list with md5 c361fa70. The on half gave 986 and 859, runnable
+867 and 810. The lists differ by one line, the win
+`Modelica.Mechanics.MultiBody.Examples.Systems.RobotR3.OneAxis`, and by
+no victim.
+
+`--only` shows the win comes from the bordered key alone. The kept
+refusals alone win nothing. `victim_witness.sh` gives the same 14 lines
+under both keys as without them. OneAxis belongs to zone 127, so the
+merge waits for Roman. The heavy basket was not measured. No unit test
+was written, because no test loads the standard library and the small
+open star does not retreat. The times were recorded and not judged:
+flattening 5252 and 5506 s, running 1779 and 1777 s.
