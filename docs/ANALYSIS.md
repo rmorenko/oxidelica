@@ -100166,3 +100166,11 @@ switches are not a family of their own. The next link is what the rebuild
 demotes, since the parked rule acts only when reduction resumes and not
 at a rebuild during the run. The small model is kept in the shift's park
 as the unit test the parked change lacked.
+
+The failing entry of the monitor, in the small model, is not the
+zero-sequence choice. It is reduction 6, whose victim is the stator
+current `lssigma.i_[2]`, at an own weight of 1.0 against 138.7. The
+rebuild then demotes `smpm.inertiaRotor.phi` at reduction 5. That is the
+very choice the compile-time retreat forbade, and it is what mints the new
+derivative columns. So a rebuild during the run does not seem to carry
+the retreat's prohibition, and that is the link to measure next.
