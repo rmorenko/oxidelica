@@ -100260,3 +100260,19 @@ the run-time rebuild the small `SmpmRG` reports at t = 0.004. The next link is h
 during the run seeds the unknowns it has newly minted. That is in
 `compile_at.rs`, which this shift's order forbids, so it was mapped and
 not entered.
+
+`ActuatorWithNoise` was probed one step further with a scratch key that
+counts own weights below 1e-9 as zero in the tie of the undetermined.
+The binary was `/tmp/m832/ox3` (md5 f7878162) and the output is in
+`/tmp/m832/act_noise.txt`. The key was a probe and was not kept. In the
+first round it changes nothing, because reduction 16 already takes
+`motor.smpm.lszero.i` there. The joint weights are -4.2e-16 for
+`controller.busdelay.y` and 3.0 for the zero-sequence current, yet the
+bordered verdict calls both determined. After the retreat, the second
+round at reduction 16 weighs three candidates at the noise level:
+`busdelay.y` at 6.7e-13, `inertiaLoad.phi` at 2.6e-17 and `lszero.i` at
+4.4e-16. It still takes `busdelay.y`, because that reduction is not a
+re-selection and the tie rule is not reached. The model does not move.
+The next link is why a joint weight of -4.2e-16 reads as determined to
+the bordered verdict. That question belongs to `sensitivity.rs` and was
+not entered.
