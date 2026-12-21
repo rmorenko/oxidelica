@@ -100247,3 +100247,16 @@ merge waits for Roman. The heavy basket was not measured. No unit test
 was written, because no test loads the standard library and the small
 open star does not retreat. The times were recorded and not judged:
 flattening 5252 and 5506 s, running 1779 and 1777 s.
+
+The next wall of `SMPM_ResistiveBraking` under the bordered key is not
+the switches. Its breakers step at 0.5 and 0.65 s, and nothing switches
+at t = 0.004. The trail (`/tmp/m832/trail_smpm.txt`) converges at
+t = 0.004 in two steps, with an algebraic unknown of the loop at 229.27.
+It then starts again from the same t with the same leading values, while
+that unknown is now 0.219 and the residual is 6.8e7. The trail prints no
+re-selection line, so this is a reading and not a measurement: a loop
+that has just converged and starts again with fresh values looks like
+the run-time rebuild the small `SmpmRG` reports at t = 0.004. The next link is how a rebuild
+during the run seeds the unknowns it has newly minted. That is in
+`compile_at.rs`, which this shift's order forbids, so it was mapped and
+not entered.
