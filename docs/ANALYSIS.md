@@ -100341,3 +100341,26 @@ stripped agree line for line, 87 lines each (`/tmp/m833/s_off.txt` and
 outcome the instrument expected. The times were recorded and not judged:
 flattening took 799 and 823 s, running 2979 and 2970 s. The note is
 `park/m833_heavy.md`.
+
+### The top of the census, read by layer
+
+A census on the tree 7edab31c (`/tmp/m833c/census.txt`, raw half
+`/tmp/m833c/raw.txt`) gives 128 models in 27 rows on the run half. The
+top row is 29 models refused as structurally singular with an equation
+that constrains no state. Read by name, the row is not one family.
+Seventeen of the 29 are marked `(part)`: they are utility classes
+checked on their own, such as `OpAmpCircuits.Gain`, `Utilities.Nand` or
+`SpringDamperNoRelativeStates`. Their equation is a pin current or a
+flange force set to zero, like `n2.i = 0`. A component with an open pin
+cannot be balanced alone, so these refusals are right and no work is
+owed on them. Twelve are examples, in four layers. Four are MultiBody
+models whose equation is an orientation entry or a frame velocity:
+`PrismaticConstraint`, `SphericalConstraint`,
+`PointGravityWithPointMasses2`, `RollingWheel`, and also `Engine1a`
+from the same layer. Two are RobotR3 models on the tie of zone 127.
+Three are machines on the zero-sequence current or the hysteresis
+converter: `SMPM_ResistiveBraking`, `IMC_DOL_CommonLeakage` and
+`ActuatorWithNoise`. Two are Fluid models with a port flow set to zero:
+`BatchPlant_StandardWater` and `TanksWithOverflow`. So the count the
+queue can work on is 12, and the largest open layer in it is the five
+MultiBody models outside zone 127.
