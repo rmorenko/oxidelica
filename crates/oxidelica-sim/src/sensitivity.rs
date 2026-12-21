@@ -428,14 +428,25 @@ fn forward_explicit(
 /// `x` with `A x = b`, the matrix given by its columns, by elimination
 /// with partial pivoting. `None` where a pivot is zero.
 fn solve_dense(columns: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
+    solve_dense_within(columns, b, 0.0)
+}
+
+/// As `solve_dense`, with a pivot counted as zero where it is below
+/// `tolerance` times the largest entry of its own column as given. A
+/// tolerance of zero refuses only an exact zero.
+fn solve_dense_within(columns: &[Vec<f64>], b: &[f64], tolerance: f64) -> Option<Vec<f64>> {
     let n = b.len();
+    let scale: Vec<f64> = columns
+        .iter()
+        .map(|c| c.iter().fold(0.0_f64, |m, v| m.max(v.abs())))
+        .collect();
     let mut a: Vec<Vec<f64>> = (0..n)
         .map(|i| columns.iter().map(|c| c[i]).collect())
         .collect();
     let mut b = b.to_vec();
     for k in 0..n {
         let pivot = (k..n).max_by(|&i, &j| a[i][k].abs().total_cmp(&a[j][k].abs()))?;
-        if a[pivot][k] == 0.0 {
+        if a[pivot][k] == 0.0 || a[pivot][k].abs() < tolerance * scale[k] {
             return None;
         }
         a.swap(k, pivot);
@@ -557,6 +568,18 @@ impl Weigh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pivot_of_rounding_noise_counts_as_zero_only_under_a_tolerance() {
+        // The second column is a difference quotient's noise beside an
+        // order-one entry: exact elimination solves it, the bar refuses it.
+        let columns = vec![vec![1.0, 0.0], vec![1.0, 4e-16]];
+        let b = [1.0, 1.0];
+        assert!(solve_dense_within(&columns, &b, 0.0).is_some());
+        assert!(solve_dense_within(&columns, &b, 1e-9).is_none());
+        let regular = vec![vec![2.0, 0.0], vec![1.0, 3.0]];
+        assert!(solve_dense_within(&regular, &b, 1e-9).is_some());
+    }
 
     fn r(name: &str) -> Expr {
         Expr::Ref(name.into())
@@ -859,7 +882,16 @@ pub(crate) fn bordered_determines(
                 .collect::<Vec<f64>>(),
         );
     }
-    Some(solve_dense(&columns, &here).is_some())
+    // A pivot below a billionth of its column is a difference quotient's
+    // rounding noise, not a determination: counting it as one guessed that
+    // the bordered system decides where it only rounds. The old exact test
+    // stays behind `OXIDELICA_NO_BORDERED_PIVOT_TOL`.
+    let tolerance = if std::env::var_os("OXIDELICA_NO_BORDERED_PIVOT_TOL").is_some() {
+        0.0
+    } else {
+        1e-9
+    };
+    Some(solve_dense_within(&columns, &here, tolerance).is_some())
 }
 
 #[cfg(test)]

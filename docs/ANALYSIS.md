@@ -100513,3 +100513,55 @@ refusal to one that names `jointUPS.eAxis_a[1]` and its division by an
 axis length. So on the basket too the bar moves a wall and wins nothing.
 The times were recorded and not judged: flattening 802 and 842 s,
 running 3015 and 3194 s.
+
+## The pivot bar merged, and three walls read (m835)
+
+### The pivot bar merged as the default
+
+The relative bar on the bordered pivot is now the default: in
+`bordered_determines` a pivot below 1e-9 times the largest entry of its
+own column counts as zero. `OXIDELICA_NO_BORDERED_PIVOT_TOL` brings back
+the exact test, and the opt-in key is gone. The pair of the previous
+shift stands as the measurement, because its off half is the present
+head: corpus `/tmp/m834/c_off.txt` and `c_on.txt`, 986 flatten and 859
+run, runnable 867 and 810, both halves equal line for line. The heavy
+basket `/tmp/m834/hv_off.txt` and `hv_on.txt` gives 17 flatten and 1 run
+both times. The witnesses `w_off` and `w_on` are equal. Two walls move:
+`ActuatorWithNoise` goes from a structural refusal to a step size
+underflow at t = 0.000270, and `LineForceWithTwoMasses` goes from a
+structural refusal to an evaluation refusal. The floors do not move.
+
+### ActuatorWithNoise: its own wall
+
+The event trail (`OXIDELICA_EVENT_TRAIL=1 --only
+Modelica.Blocks.Examples.Noise.ActuatorWithNoise`) puts the collapse in
+the lossy gear. The gear unlocks at t = 1.0978e-5 and enters forward
+sliding (`mode = 1`). At t = 2.696e-4 `tau_etaPos` flips from true to
+false, because the torque through the gear changes sign while the gear
+is sliding. After that event the step shrinks to the floor. The run is
+restarted six times with a new state selection, and every restart
+collapses at the same flip. No settled comment near the step floor or
+the mode code refuses this case, and the related LossyGear notes are
+about `LossyGearDemo2`'s equal acceleration rows, which is a different
+shape. Verdict: its own wall, a candidate for a later change.
+
+### RollingWheel: a tie of weights
+
+A small model with a constraint on velocities only, `der(x) = 2 der(y)`
+with two masses and one force, runs and gives the exact answer (x = 0.2,
+F = 0.4 at t = 1). So a constraint on velocities is not a ceiling of
+index reduction. `RollingWheel` stops earlier than that. At reduction 5
+the three angles `rollingWheel.angles[1..3]` all weigh 0.0 at size 2,
+member 1 of 32 is taken, and the walk ends in "constrains no state" on
+the contact velocity. The victim is chosen by the order of the walk.
+Verdict: a tie of weights. It is recorded with zone 127 and not changed.
+
+### PrismaticConstraint: not the tie of zone 127
+
+The deciding re-selection, reduction 17, weighs five candidates
+(`bodyOfConstraint.r_0[2]`, `r_0[3]`, `freeMotionScalarInit.derv[1..3].u`).
+All five weigh 0.0, so no direct weight is compared against a
+through-weight times size, and `r_0[3]` is taken by order. The bordered
+test is true for all five (`/tmp/m835/pc.txt`). Refuted: the family of
+four is the tie of zero weights that the 757 note on Spice3 describes,
+not the direct-against-through tie of zone 127.
