@@ -162,6 +162,21 @@ if [ "$half" = built ] || [ "$half" = both ]; then
                 print where
             }' |
         sort | uniq -c | sort -rn
+    # The structurally singular row, split the same way and for the
+    # same reason. A name the check marks `(part)` is a piece of a
+    # circuit left open on purpose - an unconnected pin whose flow is
+    # set to zero, with nothing to drive its potential - and refusing
+    # it is right. Counted in with the rest, the row reads as more
+    # work than there is. Not counted: the two counted halves above
+    # stay as they were, so censuses taken across commits still diff.
+    echo "=== structurally singular, by whose fault ==="
+    echo "$report" |
+        awk -F'	' '
+            $1 ~ /^  built/ && $2 ~ /structurally singular/ {
+                split($1, a, " ")
+                print (a[3] == "(part)") ? "part (refusing rightly)" : "a model of its own (the queue)"
+            }' |
+        sort | uniq -c | sort -rn
     # A name the check marks `(part)` has neither an `experiment` nor
     # the Example icon: it is not written to be run alone, and is in
     # the queue only until somebody reads the mark.
