@@ -100476,3 +100476,24 @@ The quick preflight on 925eb1f2 (`/tmp/m834/preflight_quick.txt`)
 passed, witnesses included, and its library step printed 986 flatten,
 859 run, runnable 867 and 810 on the desk, the counts of the m832 on
 half.
+
+### The pair for the bar
+
+One binary, `/tmp/m834/ox2b` (md5 8c73f37a54595a8ff6aa6c7cc5b31597),
+the halves one after the other. Off is the default, which is now the
+merged m832 rule; on sets `OXIDELICA_BORDERED_PIVOT_TOL=1`
+(`/tmp/m834/c_off.txt` and `c_on.txt`, the environment in `.env`
+beside each). Both give 986 flatten and 859 run, runnable 867 and 810,
+and the run lists agree line for line, so the bar wins nothing and costs
+nothing. The off half also equals the on half of the m832 pair in its
+run list, which confirms the merge on the corpus. The flattening
+counters agree to the digit. The running counters move a little, 1313
+points, 2990 Newton steps and 9 Jacobians more, and the reduction makes
+4 passes more with 23381 fewer equations scanned. In the census one
+refusal moves and one only: `ActuatorWithNoise`, from the structural
+refusal to the step size underflow the probe showed. The times were
+recorded and not judged, because the off half shared the table with the
+quick preflight: flattening 6440 and 5715 s, running 2146 and 1797 s.
+The bar is parked as `park/m834_pivot_tol.patch` with its note, not
+merged, and it was measured neither on the heavy basket nor by the
+victim witnesses.
