@@ -100181,3 +100181,15 @@ that is resuming may not retreat (victim.rs:93). A rebuild during the run
 therefore starts without the refusal the first build learned, and cannot
 learn it again. Carrying the refusals into the rebuild is the change
 this points to. It was not built.
+
+A scratch build that keeps the refusals across a rebuild was tried on the
+small model, as a probe and not as a change. The rebuild then leaves the
+rotor angle alone. The monitor still rebuilds, and the third build takes
+a different stator current at reduction 5. At reduction 11 the
+zero-sequence current then weighs 0.0 against 1.1e-7 and loses, and the
+refusal is the first wall again. The chain closes on itself: the
+zero-sequence choice made by weight fails at a rebuild as it did at the
+first build, with running weights in place of start weights. The two
+corpus models do not move under the probe. A rule that lets the
+zero-sequence current win regardless of weight would answer both builds.
+The parked rule answers only the first.
