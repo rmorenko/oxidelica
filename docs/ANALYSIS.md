@@ -100147,3 +100147,22 @@ The rotor cage gets seven flux demotions and the stator one, and then an
 imaginary magnetic-potential row reaches no state. Its brother
 `FundamentalWave...InductionMachines.IMC_DOL`, ratio 1, runs. The traces
 are in `/tmp/m831/p2_*.txt` and `p3_*.txt`. No code was changed.
+
+### The second walls are one re-selection
+
+A small model reproduces the zero-sequence wall. It is a permanent magnet
+machine with an inertia, a `Y` terminal box and one resistor to a grounded
+star, with no switches. It retreats at reduction 5 and refuses with the
+corpus words, `3 * smpm.lszero.i = 0 constrains no state`. Under the parked
+key it compiles and runs. A print in the selection monitor, built only in
+a scratch tree, then shows all three walls behind the key to be one. The
+monitor judges the selection unsound and rebuilds it early: at t = 0.0019
+in the small model, at t = 0.0046 in `SMPM_ResistiveBraking` and at t =
+0.0007 in `ActuatorWithNoise`. The rebuilt model is the one that fails.
+In the small model it mints new dummy derivative columns. In
+`SMPM_ResistiveBraking` it is the singular loop through the switches. In
+`ActuatorWithNoise` it is the Newton stall at t = 0.0108. So the ideal
+switches are not a family of their own. The next link is what the rebuild
+demotes, since the parked rule acts only when reduction resumes and not
+at a rebuild during the run. The small model is kept in the shift's park
+as the unit test the parked change lacked.
