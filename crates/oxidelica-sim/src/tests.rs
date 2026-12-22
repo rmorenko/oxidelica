@@ -2233,7 +2233,10 @@ fn a_switch_closed_at_the_start_is_checked_closed() {
     std::env::set_var("OXIDELICA_NO_START_SWITCH_REASK", "1");
     let old = crate::compile(&model);
     std::env::remove_var("OXIDELICA_NO_START_SWITCH_REASK");
-    let refusal = old.err().expect("the old order refuses").to_string();
+    let Err(refusal) = old else {
+        panic!("the old order refuses")
+    };
+    let refusal = refusal.to_string();
     assert!(refusal.contains("do not mention"), "{refusal}");
     assert!(crate::compile(&model).is_ok());
 }

@@ -3711,7 +3711,13 @@ WORK_NEWTON_DESK=1684566
 # 11, BranchingPipes14 10, BranchingPipes13 6,
 # TestMixingVolumesPressureStates 2; /tmp/m692/jac2_on.txt against
 # jac2_oxh.txt) = 650, as the swap's prints count (661 less 11).
-WORK_JACOBIANS_DESK=650
+#
+# And 654 = 650 + 4 on 2026-12-22, the switches asked before the start,
+# a clean pair moving the centre by 0.6% (Roman's word of 14 November):
+# /tmp/m849/pair_off.txt counts 723 jacobians and pair_on.txt 727, the
+# four the three winners spend; the desk's main pass then printed 716
+# (/tmp/m849/pf.txt), 712 before the change.
+WORK_JACOBIANS_DESK=654
 WORK_JACOBIANS_OWN_DESK="Modelica.Electrical.Machines.Examples.InductionMachines.IMC_InverterDrive 11"
 if [ "${FLOOR_DESK:-}" = 1 ]; then
   echo "centres: the desk's (FLOOR_DESK=1)"
