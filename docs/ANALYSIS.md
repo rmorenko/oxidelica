@@ -100964,3 +100964,51 @@ flattening and 18 s for running. The reference of the head is kept
 outside the repository, in the park as `m842_etalon.md`, next to the
 older `m824_etalon.md`, which was taken on 945252d8 and is left as it
 was. No code and no floor moved.
+
+## The parked patches of the question queue, on the head of 92bb627d (m843)
+
+Roman's word on question 108 was taken first: dynamic state selection
+is not built now and goes to the tail of the queue, behind question
+128, with its price and its stake to be written down. Nothing was
+built for it.
+
+The tree has been cut into `compile/compile_at.rs` and its neighbours
+since most of the parked patches were written, so each was checked
+with `git apply --check` from the root on 92bb627d:
+
+| patch                                    | applies        | rebased as                         |
+| ---------------------------------------- | -------------- | ---------------------------------- |
+| `m688_back_diff.patch` (111)             | yes            | not needed                         |
+| `m794_read_reach_chain_with_probe` (128) | no, compile.rs | inside `m843_p795_rebased.patch`   |
+| `m794_read_reach_chain_test` (128)       | yes            | not needed                         |
+| `m795_read_reach_kind_with_probes` (128) | no, compile.rs | `m843_p795_rebased.patch`          |
+| `m779_monitor_factor_probe` (123)        | no, compile.rs | `m843_m779_monitor_factor_rebased` |
+
+The rebase of m795 started from `/tmp/m836/p795.patch`, which no longer
+applied either: its anchors now sit in `names_worth_a_start` and
+`read_what_the_equations_say`, one indent shallower, and the names of
+an equation are gathered with `names_as_written`. Every line m794 adds
+is in it apart from that adaptation, so one file carries both. Both
+rebased files apply cleanly to 92bb627d; the originals in the park are
+untouched.
+
+Each probe binary was built in a worktree of its own, the tree left
+clean: `/tmp/m843/ox688` (md5 8562a6985f79f9d57270343a85921333),
+`/tmp/m843/ox795` (fefe3c03d15f691b8143ecb054a615d7) and
+`/tmp/m843/ox779` (fd972dc0f26ed30e4bf2b382e587c1b6). Each probe has its
+environment beside it in a `.env` file.
+
+| model                        | binary, keys                                     | result                     | file          |
+| ---------------------------- | ------------------------------------------------ | -------------------------- | ------------- |
+| `ThyristorBridge2mPulse_RLV` | ox688, `BACK_DIFF=1`                             | runs                       | `rlv_on.txt`  |
+| `ThyristorBridge2mPulse_RLV` | ox688, none                                      | block on arithmetic floor  | `rlv_off.txt` |
+| `ThreeSprings`               | ox795, `CHAIN`, `NOFLOWEQ`, `PARAM_VALUE_STATED` | runs                       | `ts_on3.txt`  |
+| `ThreeSprings`               | ox795, `PARAM_VALUE_STATED` only                 | loop, 60 Newton iterations | `ts_pv.txt`   |
+| `ThreeSprings`               | ox795, `CHAIN`, `NOFLOWEQ`                       | Newton direction refusal   | `ts_on.txt`   |
+| `MomentumBalanceFittings`    | ox795, all three keys                            | runs                       | `mb_on3.txt`  |
+| `MomentumBalanceFittings`    | ox795, none                                      | runs                       | `mb_off.txt`  |
+
+Both wins of the queue are alive on the head. ThreeSprings needs all
+three keys, as park/m795_zero_start.md says, and the chain alone still
+gives the Newton direction refusal. The m779 probe was only rebased and
+built; its factor was not measured, as its horizon stays parked.
