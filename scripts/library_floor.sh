@@ -3717,7 +3717,16 @@ WORK_NEWTON_DESK=1684566
 # /tmp/m849/pair_off.txt counts 723 jacobians and pair_on.txt 727, the
 # four the three winners spend; the desk's main pass then printed 716
 # (/tmp/m849/pf.txt), 712 before the change.
-WORK_JACOBIANS_DESK=654
+#
+# And 716 = 654 + 62 on 2026-12-22, Roman's word on a move of 9.5%: the
+# whole drift since 650 named by model with OXIDELICA_WORK_EACH=1
+# (~/oxideflow/park/m850_jac_drift.md, /tmp/m850/jac_each.txt): +46
+# Spice3.Examples.Oscillator, taken back into the main pass (population);
+# +11 the work of models won (AmplifierWithOpAmpDetailed 3,
+# ThyristorBridge2mPulse_RLV 4, SMEE_Rectifier 4, the last already in
+# 654); +9 ActuatorWithNoise under the bordered pivot tolerance
+# (1a438515). The desk's main pass prints 727, judged 716 (/tmp/m849/pf.txt).
+WORK_JACOBIANS_DESK=716
 WORK_JACOBIANS_OWN_DESK="Modelica.Electrical.Machines.Examples.InductionMachines.IMC_InverterDrive 11"
 if [ "${FLOOR_DESK:-}" = 1 ]; then
   echo "centres: the desk's (FLOOR_DESK=1)"
