@@ -101097,3 +101097,37 @@ change of work in other models described above. Not measured on the heavy
 models. A new head reference is in the park as `m845_etalon.md`, taken
 from `/tmp/m844/off.txt`. Files: `/tmp/m845/{off,on}.txt`,
 `{off,on}.env`, `{off,on}.cmd`.
+
+## m846: Roman's word on 111, and family S9 confirmed on the head
+
+Roman answered 111 with option (a): merge the backward difference of
+`park/m688` on by default, with a reverse-named key to turn it off, after
+a heavy pair off/on and a unit test, the floors 856 to 857 and 807 to 808
+in the same commit, and no merge if the heavy pair is red. This shift
+only records the word; the merge is for a later order.
+
+Family S9 on the head (binary `/tmp/m844/ox1`, md5 f479cfe9, the tree
+after 42f0aa90 differs by documents only), each model alone under
+`--only` from `.msl` with `OXIDELICA_UNDERDET_DETAIL=1`, every run
+finished with exit 0 under its cap:
+
+```text
+model                verdict          n   pivot raw   pivot scaled  m790
+IMC_DOL_Polyphase    underdetermined  59  6.37e-9     3.68e-9       n=59, same
+IMS_Start_Polyphase  underdetermined  80  6.37e-9     3.68e-9       n=80, 3.7e-9
+SMEE_DOL             underdetermined  26  1.45e-8     3.18e-9       n=26, same
+SMEE_Rectifier       underdetermined  27  1.57e-6     6.37e-9       n=27, same
+```
+
+All four refuse as in November, with the same block sizes and scaled
+pivots inside 3.2e-9 to 6.4e-9, below the threshold of 1e-7 at
+`linear.rs:218`. The two induction machines print the same smallest
+pivot to the digit, which the November notes do not record either way.
+
+The Goff probe: `SMEE_DOL` extended with `switch(Goff = fill(1e-2, 3))`
+and nothing else (`/tmp/m846/GoffSmee.mo`, `simulate --stop 0.05`, no
+`OXIDELICA_` keys) runs to t = 0.05. So the boundary stands where m720
+left it: the library's default Goff of 1e-5 refuses, a larger one runs.
+
+For 117: the family is confirmed on the head. Files:
+`/tmp/m846/*_ud.{txt,cmd,env}`, `/tmp/m846/goff_smee.{txt,cmd,env,csv}`.
