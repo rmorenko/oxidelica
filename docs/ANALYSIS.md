@@ -101172,3 +101172,58 @@ of two unknowns on a seam, where above it no row mentions the second
 unknown. The forward Jacobian is singular, and the step from below is
 finite and solves the block. With the backward difference turned into a
 forward one, the test fails with the panic `a step from below`.
+
+## m848: asking the switches again before the start, family S9
+
+Roman's word on 117 was one shift of exploration: carry the re-ask of the
+discrete definitions to the pass that solves the start before any event,
+behind a switch, on family S9, the 1e-7 threshold untouched and nothing
+merged. This is that shift. Nothing went into the compiler.
+
+Where the refusal is born was asked of a backtrace at the singular test
+on `SMEE_DOL`, the smallest of the four: `reads_singular`, then
+`solve_implicit_block_from`, `solve_plan_once`, and
+`CompiledModel::check_block_regularity` (`compile/init/solve.rs:466`),
+called from `compile_at.rs:2566`. So the refusal comes from the check of
+regularity that runs before the first event, with the discrete values at
+their template. That check already asks once more with the `when
+initial()` clauses fired, but never asks the discrete definitions, which
+is what the re-ask of the event iteration (`events.rs:646-674`) does. The
+definitions are a field of the compiled model and reachable there, and no
+written ceiling against asking them was found beside the check.
+
+The probe asks the definitions at the point the check refused, and while
+any moves asks the plan again, at most once per definition plus one,
+behind `OXIDELICA_START_SWITCH_REASK=1`; off, the refusal stands. One
+binary (`/tmp/m848/ox2`, md5 097e93bf), each model off and on, files
+`/tmp/m848/<model>_{off,on}.{txt,cmd,env}`:
+
+```text
+model                off                          on
+IMC_DOL_Polyphase    underdetermined, n=59, 3.68e-9   the same; round 1 moved nothing
+IMS_Start_Polyphase  underdetermined, n=80, 3.68e-9   the same; round 1 moved nothing
+SMEE_DOL             underdetermined, n=26, 3.18e-9   runs; round 1 moved one definition, 0 to 1
+SMEE_Rectifier       underdetermined, n=27, 6.37e-9   runs; round 1 moved three, 1 to 0
+```
+
+The off halves print the same `UNDERDET` lines as m846, byte for byte, on
+all four. In `SMEE_DOL` the moved definition is the switch driven by a
+`BooleanStep` with `startTime=0`, so the switch is already closed at the
+start and the check had judged a mode the model is not in; in
+`SMEE_Rectifier` the three are diodes. Under the switch `SMEE_DOL`
+simulated to 0.05 s gives `inertiaRotor.w` 40.0908390846416 against
+40.090839084628755 for the same model with `Goff=1e-2` from m846, so the
+answer does not lean on the conductance of an open switch. The two
+asynchronous machines have their switches truly open at the start, and
+their refusal is the open conductance, as m846 found. The heavy basket,
+the corpus pair and the witnesses were not measured: the probe goes to
+the park (`m848_start_reask.patch`) and its trial to the next order.
+
+The two asynchronous machines print the same smallest pivot to the digit
+(raw 6.369386215857841e-9) with different blocks. Both blocks carry the
+air gap columns `airGap.V_mss.re` and `.im` with the same norm,
+2.035116823407561, as rows of one entry each, while their open switches
+differ (closers in one, the commuting switches of a rheostat in the
+other). So the common source is the air gap of the machine on the same
+default data, not the switches; which direction carries the pivot is not
+told apart, because the print gives no null vector.
