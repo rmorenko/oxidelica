@@ -100944,3 +100944,23 @@ differentiate and -1170 candidates of reduction. The two carriers'
 own differences add up to exactly that: 6 + 2480, 18 + 32574, 0 +
 6563, 42 + 8463, and the 1170 candidates are the pipe's alone. Nothing
 else in the heavy set is touched by the keys.
+
+## A quiet A/A of the head, and the noise floor of the day (m842)
+
+The head 77d37de4 was built once (md5 f479cfe9) and the corpus run
+twice with it, one after the other on an otherwise empty table, both
+with `--slow 60` and the default set (`/tmp/m842/aa1.txt` and
+`aa2.txt`, both exit 0 under the 24 GB cap, peaks 9.2 and 7.6 GB).
+The print is 2672 files, 986 of 1026 flatten and 859 run, runnable
+867 and 810. The work, reduction and symbolic lines agree byte for
+byte between the halves, and so do the run list (859 names) and the
+flatten list.
+
+So the whole difference in time is drift, and it is the floor of the
+day: flattening 5209 s against 5237 s, 28 s or 0.54%, and running
+1795 s against 1804 s, 9 s or 0.50%. A pair taken on this desk in
+the same conditions has a finding at about twice that: 56 s for
+flattening and 18 s for running. The reference of the head is kept
+outside the repository, in the park as `m842_etalon.md`, next to the
+older `m824_etalon.md`, which was taken on 945252d8 and is left as it
+was. No code and no floor moved.
