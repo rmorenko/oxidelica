@@ -100930,3 +100930,17 @@ zero stay as the chapter of 6f29bf3 named them: `IntakeManifold`,
 StateGraph's `TankController` and `PathToAxisControlBus`. The list file
 of m718 is gone, so the names are taken from that chapter. No code and
 no floor moved.
+
+### The parent adds up from the two carriers
+
+With the list done before the sixtieth minute, the parent was taken
+whole: all 17 names of `scripts/heavy_models.txt` with `--only-from`,
+the same binary and keys, the two halves side by side, so it is judged
+by its counters and not its clock (`/tmp/m841/h_{off,on}.txt`, both
+exit 0 under the cap, peaks 4.2 and 4.0 GB). The flattening and
+running work agree to the digit, and both halves run 1 of 17. Off
+minus on is 2486 simplify, 32592 nodes, 6563 substitute, 8505
+differentiate and -1170 candidates of reduction. The two carriers'
+own differences add up to exactly that: 6 + 2480, 18 + 32574, 0 +
+6563, 42 + 8463, and the 1170 candidates are the pipe's alone. Nothing
+else in the heavy set is touched by the keys.
