@@ -101306,7 +101306,9 @@ same print: f8edb517 (`/tmp/m850/each_oxF.txt`, md5 882a3efb) prints 707,
 and its work line equals the m725 off half to the digit. e134dcf0
 (`each_oxE.txt`, md5 062535ce, the binary of the m813b pair) prints 710.
 The one model whose count differs is `AmplifierWithOpAmpDetailed`, 0 to 3,
-which started to run in that stretch. From e134dcf0 to the head three
+which started to run in that stretch. A bisect of the model on its own
+names 4a2c00f0, the long initialization step taken for every dead column
+(`/tmp/m850/amp_bisect.log`). From e134dcf0 to the head three
 models differ, and nothing else: `ActuatorWithNoise` 22 to 31 (the +9),
 `ThyristorBridge2mPulse_RLV` 2 to 6 and `SMEE_Rectifier` 0 to 4. So 716 =
 650 + 46 (a model added to the measured set) + 3 + 4 + 4 (three models
