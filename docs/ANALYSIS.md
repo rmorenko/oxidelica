@@ -101336,3 +101336,35 @@ because the message (`evaluate.rs:142`) names only numbers and names.
 `RollingWheelSetPulling` went from 60 Newton iterations to a singular
 loop, at a third of the Newton steps. Maps:
 `park/m850_jac_drift.md`, `m850_jac_base.md`, `m850_census.md`.
+
+## The free-body family on the head (m851)
+
+Re-shot for candidate question 118, because the November witnesses in
+`/tmp/m720` and `/tmp/m721` are lost. Binary md5 `36ccc148...` (head
+`425224d5`). Small models are rebuilt from the tables above in
+`/tmp/m851/small/`, with a witness beside each run.
+
+- `Pg16` refuses exactly as in November: underdetermined
+  `freeMotion.a_rel_a[3]`. Its one row is the tautology
+  `R.T[3,3] * a_rel_a[3] - R.T[3,3] * a_rel_a[3] = 0`, now raised at
+  `solvers/mod.rs:1881`. `Pg14` runs and falls exactly
+  (`r_rel_a[2](0.5) = -1.225831`).
+- The rebuilt `Pg26` (lever `a` renamed `z`) refuses, with the dead column
+  moved to `[2]`. Twelve variants of name and geometry all refuse, on
+  `[2]` or `[3]`. The rollback keys `NO_START_SWITCH_REASK`,
+  `NO_BACK_DIFF` and `NO_MATCH_ORDER` rescue none of them. The last one
+  only moves `Pg26`'s dead column back to `[3]`.
+- The November binary (`dba86674`, the commit that recorded the rescue)
+  gives the same answers on the rebuilt texts. So it is the rebuild
+  that differs from the lost November text, and no merge is shown to
+  have closed the rescue. Whether the November `Pg26` runs on the head
+  is open, because only its text could say.
+- `PointGravityWithPointMasses2`, `SphericalConstraint` and
+  `PrismaticConstraint` still refuse as structurally singular in
+  reduction, now raised at `compile/reduce/once.rs:1619`. The first one
+  refuses on the November equation, `-der(freeMotion.frame_a.R.T[1,1]) = 0`.
+- `RollingWheelSetPulling`'s singular loop (32 unknowns) has no zero
+  column, and its smallest pivot is near `1e-14`. That is numerical
+  near-singularity, a different breed from `Pg16`'s dead column.
+
+Map: `park/m851_match_rename.md`.
