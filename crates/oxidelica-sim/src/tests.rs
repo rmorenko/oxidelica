@@ -2217,3 +2217,23 @@ fn a_frame_still_only_in_part_is_not_folded_at_all() {
         );
     }
 }
+
+/// An ideal switch closed by a step at t = 0 and singular open, with no
+/// conductance: the check before the first event reads `on` at its
+/// template, false, and the open mode has no step for `s`. Asked again
+/// where the refusal left the values, `on` is true and the closed mode
+/// is regular, as the run's first event finds it. The old order, kept
+/// behind `OXIDELICA_NO_START_SWITCH_REASK`, refuses the same model.
+#[test]
+fn a_switch_closed_at_the_start_is_checked_closed() {
+    let source = "model S Boolean on; Real s(start = 0); Real v; Real i; \
+         equation on = time >= 0; i = 1; \
+         v = s * (if on then 0 else 1); i = s * (if on then 1 else 0); end S;";
+    let model = parse_model(source).unwrap();
+    std::env::set_var("OXIDELICA_NO_START_SWITCH_REASK", "1");
+    let old = crate::compile(&model);
+    std::env::remove_var("OXIDELICA_NO_START_SWITCH_REASK");
+    let refusal = old.err().expect("the old order refuses").to_string();
+    assert!(refusal.contains("do not mention"), "{refusal}");
+    assert!(crate::compile(&model).is_ok());
+}

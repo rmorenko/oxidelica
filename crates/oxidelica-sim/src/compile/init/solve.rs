@@ -460,6 +460,47 @@ impl CompiledModel {
         Ok(())
     }
 
+    /// The discrete definitions asked again at the point a refusal left,
+    /// before the check above gives its refusal.
+    ///
+    /// The check runs before any event, so a block reads every discrete
+    /// value at its template - a switch open, a flag false - which is a
+    /// mode the model need not stand in at t = 0 at all. An ideal switch
+    /// closed by a step at `startTime = 0` is singular open with `Goff =
+    /// 0` and regular closed, and the run's own first event closes it:
+    /// `SMEE_DOL` and `SMEE_Rectifier` were refused here for the mode
+    /// they never solve in. So the definitions are asked where the
+    /// refusal left the values and the plan is asked again, at most
+    /// `len + 1` rounds, the same re-ask the event iteration makes at a
+    /// refused block (`events.rs`, `refused_reask_off`). A round that
+    /// moves nothing ends it, and the refusal then stands as before.
+    /// `OXIDELICA_NO_START_SWITCH_REASK=1` keeps the old order, so that
+    /// one binary gives both numbers.
+    fn reask_switches_at_start(&self, values: &mut [f64], why: SimError) -> Result<(), SimError> {
+        if std::env::var_os("OXIDELICA_NO_START_SWITCH_REASK").is_some() {
+            return Err(why);
+        }
+        let mut why = why;
+        for _ in 0..=self.discrete_definitions.len() {
+            let mut moved = false;
+            for (slot, code) in &self.discrete_definitions {
+                let new = code.run(values, 0.0);
+                if values[*slot] != new && !(values[*slot].is_nan() && new.is_nan()) {
+                    values[*slot] = new;
+                    moved = true;
+                }
+            }
+            if !moved {
+                return Err(why);
+            }
+            match self.solve_plan_once(values) {
+                Ok(()) => return Ok(()),
+                Err(again) => why = again,
+            }
+        }
+        Err(why)
+    }
+
     /// Evaluate the plan once at the initial point, verifying that every
     /// implicit block is regular there. Catches models that are
     /// structurally fine but numerically underdetermined.
@@ -495,10 +536,14 @@ impl CompiledModel {
             values[self.initial_slot] = 1.0;
             let wrote = self.fire_initial_assignments(0.0, &mut values, &before, &mut fired);
             values[self.initial_slot] = 0.0;
-            if crate::events::initial_order_off() || !wrote {
-                return Err(why);
+            let again = if crate::events::initial_order_off() || !wrote {
+                Err(why)
+            } else {
+                self.solve_plan_once(&mut values)
+            };
+            if let Err(why) = again {
+                self.reask_switches_at_start(&mut values, why)?;
             }
-            self.solve_plan_once(&mut values)?;
         }
         // A variable demoted by index reduction is solved from the
         // constraints; if it was declared `fixed = true`, that solution

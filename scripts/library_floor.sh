@@ -2079,7 +2079,12 @@ FLATTEN_FLOOR=986
 # difference made the default: the pair of m845 printed 986 / 860 on
 # against 859 off, no victims, running 1789 s both halves, so 860 less
 # the same three swings. Roman's word of 2026-12-22.
-RUN_FLOOR=857
+# And 860 = 863 - 3: the switches asked again before the start, made
+# the default, won SMEE_DOL, SMEE_Rectifier and RobotR3 GearType2. The
+# pair /tmp/m849/pair_off.txt and pair_on.txt (binary ox1, md5
+# b0d6b3dd) printed 986 / 863 on against 860 off, no victims, running
+# 1790 s off and 1793 s on, so 863 less the same three swings.
+RUN_FLOOR=860
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2681,7 +2686,9 @@ RUNNABLE_FLATTEN_FLOOR=867
 # /tmp/m832/c_on.cap, so 807. Roman's word of 2026-12-21.
 # The backward difference: ThyristorBridge2mPulse_RLV, 810 -> 811 on
 # the pair of m845, so 811 - 3 = 808. Roman's word of 2026-12-22.
-RUNNABLE_RUN_FLOOR=808
+# The switches asked before the start: SMEE_DOL and SMEE_Rectifier,
+# 811 -> 813 on /tmp/m849/pair_on.txt, so 813 - 3 = 810.
+RUNNABLE_RUN_FLOOR=810
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
