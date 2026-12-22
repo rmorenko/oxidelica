@@ -101227,3 +101227,42 @@ differ (closers in one, the commuting switches of a rheostat in the
 other). So the common source is the air gap of the machine on the same
 default data, not the switches; which direction carries the pivot is not
 told apart, because the print gives no null vector.
+
+## m849: the switches asked before the start, merged on by default
+
+The probe of m848 is now the default, without its prints:
+`reask_switches_at_start` in `compile/init/solve.rs` asks the discrete
+definitions where the regularity check refused and asks the plan again,
+at most once per definition plus one, and
+`OXIDELICA_NO_START_SWITCH_REASK=1` keeps the old order. The test
+`a_switch_closed_at_the_start_is_checked_closed` is a current source
+through an ideal switch closed by `time >= 0` with no open conductance:
+under the key it is refused with "do not mention", by default it
+compiles, and simulated it gives `s = 1`, `v = 0`.
+
+The pair, one binary (`/tmp/m849/ox1`, md5 b0d6b3dd), off under the key
+and on by default, files `/tmp/m849/pair_{off,on}.{txt,cmd,env}`:
+
+```text
+           flatten / run   runnable   running   refused at run
+off        986 / 860       867 / 811  1790 s    588 s over 126
+on         986 / 863       867 / 813  1793 s    586 s over 123
+```
+
+The off half's run list has md5 0d46d401 over 860 lines and its work
+lines equal the m847 etalon to the digit, so the key gives back the old
+behaviour exactly. On adds three names to the run list and removes
+none: `SMEE_DOL`, `SMEE_Rectifier` and `RobotR3.Utilities.GearType2`.
+The third was not predicted. Off, it was refused with a dead column in
+`bearingFriction.sa`, a friction mode read at its template, which is
+the same mechanism. Running costs 3 s more, 0.2%, inside the drift of
+the desk, and the refused models cost 2 s less.
+
+The heavy basket, same binary, `/tmp/m849/h_{off,on}.txt`: 17 flatten
+and 1 run in both, lists equal, every work counter equal to the digit
+and equal to m847's, running 2986 s against 2994 s (0.3%), refused at
+run 2852 s against 2859 s. The six refused models the re-ask could
+reach cost nothing measurable there.
+
+The floors follow the pair less the usual three swings: run 857 to 860,
+runnable run 808 to 810.
