@@ -101047,3 +101047,46 @@ falls to 0.138, far below `DESK_RATIO_LOW=0.28` (preflight.sh:156). With
 the cache on by default, the preflight band would turn red, and the
 centres would have to move by more than 5%, which goes to Roman. Files:
 `/tmp/m844/{off,on}.txt`, `{off,on}.env`, `{off,on}.cmd`, `{off,on}.ran`.
+
+## The backward difference of 111 priced on the head (m845)
+
+Roman's word on 114, the walk cache by default, is no: it stays behind
+`OXIDELICA_WALK_CACHE` for diagnosis and probes, to be asked again if
+flattening gets cheaper or the bands get a judge of their own.
+
+The park patch `m688_back_diff.patch` applied cleanly on 42f0aa90 and
+was taken out again after the build, so the tree stayed clean. One
+binary, `/tmp/m845/oxb`, md5 8562a698. Both halves are `library check
+.msl --list --slow 60` under a 24 GB cap, run one after the other. The
+off environment had no `OXIDELICA_` variable, and the on environment had
+`OXIDELICA_BACK_DIFF=1` and nothing else. Both wrappers exited with
+code 0.
+
+| half | flatten s | run s | ran | runnable ran | peak RSS |
+| ---- | --------- | ----- | --- | ------------ | -------- |
+| off  | 5272      | 1789  | 859 | 810          | 7.9 GB   |
+| on   | 5373      | 1789  | 860 | 811          | 8.9 GB   |
+
+The off half equals the m844 off half (`/tmp/m844/off.txt`, the head
+without the patch) to the digit: the run list, the flatten list and the
+work, reduction, symbolic and rewrites lines. So the patch changes
+nothing while its key is off.
+
+With the key on, the run list gains exactly one model,
+`ThyristorBridge2mPulse_RLV`, and loses none. The flatten list and the
+flattening counters are equal. The run counters move only by the new
+model's work: 738 points, 593 Newton steps, 4 Jacobians, and 1564 fewer
+damped trials. But reduction (4083 to 4078 passes), symbolic and
+rewrites all fall, and that is a finding carried as a question rather
+than read: work that the newly running model should add is shown going
+down, so somewhere a refusal that used to be reached is now reached
+earlier or not at all. Nothing was fixed. The run half costs the same,
+1789 s against 1789 s, which is inside any noise floor of this desk.
+The flattening half differs by 101 s with equal counters, which is
+drift; no conclusion is drawn from it.
+
+Verdict for 111: the fresh price on the head is one win, no victims,
+and no measurable cost on the run half. Not measured on the heavy
+models. A new head reference is in the park as `m845_etalon.md`, taken
+from `/tmp/m844/off.txt`. Files: `/tmp/m845/{off,on}.txt`,
+`{off,on}.env`, `{off,on}.cmd`.
