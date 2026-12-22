@@ -101012,3 +101012,38 @@ Both wins of the queue are alive on the head. ThreeSprings needs all
 three keys, as park/m795_zero_start.md says, and the chain alone still
 gives the Newton direction refusal. The m779 probe was only rebased and
 built; its factor was not measured, as its horizon stays parked.
+
+## m844: the price of the walk cache on the head (question 114)
+
+Coverage floor, question 110: Roman chose to stay on the pinned rustc
+1.99.1. The move is taken up again when the question queue is exhausted,
+when the code needs a newer rustc, or when the pin no longer installs on
+the runner. Nothing was changed.
+
+One binary, `/tmp/m844/ox1` built from 22f69227, md5 f479cfe9. It does
+not equal the m824 reference `oxh1` (eac2dcea): four commits touching
+code landed after 945252d8 (aa6ee051, 0e01ce06, 925eb1f2, 1a438515), so
+the reference is stale. Against it the off half runs one more model,
+`RobotR3.OneAxis`, and the reduction and symbolic counters differ. Both
+halves are `library check .msl --list --slow 60` under a 24 GB cap, run
+one after the other. The off environment had no `OXIDELICA_` variable,
+and the on environment had `OXIDELICA_WALK_CACHE=1` and nothing else.
+
+| half | flatten s | run s | ratio run/flat (ms per model) | peak RSS | ran |
+| ---- | --------- | ----- | ----------------------------- | -------- | --- |
+| off  | 5197      | 1829  | 1855 / 5065 = 0.366           | 7.7 GB   | 859 |
+| on   | 6308      | 834   | 846 / 6148 = 0.138            | 8.3 GB   | 859 |
+
+The run lists are equal line for line (md5 ee5fab2d), so there are no
+victims and no wins. The work, reduction and symbolic lines are equal to
+the digit. The run half is 995 s (54%) cheaper, which is far above any
+noise floor of this desk (m824 A/A: 21 s). The flattening half is
+1111 s (21%) dearer, while its counters are equal and the m824 A/A drift
+was 130 s. That is a finding of its own, carried as a question: the cache
+seems to move cost into the build rather than remove it.
+
+Verdict for 114: the cache still pays on the run half, but the desk ratio
+falls to 0.138, far below `DESK_RATIO_LOW=0.28` (preflight.sh:156). With
+the cache on by default, the preflight band would turn red, and the
+centres would have to move by more than 5%, which goes to Roman. Files:
+`/tmp/m844/{off,on}.txt`, `{off,on}.env`, `{off,on}.cmd`, `{off,on}.ran`.
