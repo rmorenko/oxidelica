@@ -1285,6 +1285,11 @@ impl CompiledModel {
         // wrong number presented as a right one, in place of the
         // refusal that was owed. A dead column is a statement about
         // the block, not about the point, and it stays refused.
+        // Narrowed on 22 December, on Roman's word: a column dead only
+        // to the forward difference, on the seam of a switch, is a
+        // statement about the side it was read from, and the Newton
+        // loop reads it once more from below before refusing. A column
+        // dead from both sides is still the block's, and still refused.
         let unevaluated = matches!(&first, Err(e) if e.0.contains("before any Newton step"));
         if !unevaluated || std::env::var_os("OXIDELICA_NO_ZERO_STEP").is_some() {
             return first;
@@ -2534,6 +2539,24 @@ impl CompiledModel {
             // same retreat as from the edge of a domain - and the
             // refusal below speaks only for the point a block starts
             // from or for a step a millionth long.
+            // A block that stands on the seam of a switch - a check
+            // valve at zero flow, a friction at rest - is read by the
+            // forward difference on the side the step leans into, and
+            // there one branch may not mention an unknown the other
+            // branch does. Read once more from below, the Jacobian is
+            // the other branch's, and if that one gives a step the
+            // block was determined after all. On by default since 22
+            // December on Roman's word (it won ThyristorBridge2mPulse_RLV
+            // and cost no model); OXIDELICA_NO_BACK_DIFF=1 turns it off
+            // for measuring. A step from it is taken like any.
+            let step = step.or_else(|| {
+                if std::env::var_os("OXIDELICA_NO_BACK_DIFF").is_some() {
+                    return None;
+                }
+                let dv = back_difference_step(&v, &f, |below| residual(values, below))?;
+                rescued = dv.iter().all(|x| x.is_finite());
+                rescued.then_some(dv)
+            });
             let step =
                 if step.is_none() && std::env::var_os("OXIDELICA_NO_SINGULAR_RETREAT").is_none() {
                     if let Some((from, dv, lambda)) = footing.take() {
@@ -3375,6 +3398,67 @@ impl CompiledModel {
             }
         }
         Ok(jac)
+    }
+}
+
+/// The Newton step from a Jacobian read by the backward difference,
+/// for a block whose forward one came back singular: on the seam of a
+/// switch the side below may mention an unknown the side above does
+/// not. `None` where the backward Jacobian is singular as well.
+fn back_difference_step(
+    v: &[f64],
+    f: &[f64],
+    mut residual: impl FnMut(&[f64]) -> Vec<f64>,
+) -> Option<Vec<f64>> {
+    let n = v.len();
+    let mut back = vec![vec![0.0; n]; f.len()];
+    for j in 0..n {
+        let h = fd_step_scale() * (1.0 + v[j].abs());
+        let mut below = v.to_vec();
+        below[j] -= h;
+        let fm = residual(&below);
+        for (i, row) in back.iter_mut().enumerate() {
+            row[j] = (f[i] - fm[i]) / h;
+        }
+    }
+    solve_linear(&mut back, f)
+}
+
+#[cfg(test)]
+mod back_difference_tests {
+    use super::{back_difference_step, fd_step_scale};
+    use crate::linear::solve_linear;
+
+    // After Kink3 of park/m688: a block of `V` and `s` started at s = 0
+    // on a seam, where above it neither row mentions `s` and below it
+    // the second row does. Read from above, the column of `s` is dead; read from
+    // below it is not, and the step it gives is finite.
+    fn kink(x: &[f64]) -> Vec<f64> {
+        let (v, s) = (x[0], x[1]);
+        let second = if s >= 0.0 { v - 0.5 } else { v - 0.5 + s };
+        vec![v - 0.5, second]
+    }
+
+    #[test]
+    fn a_column_dead_from_above_is_read_from_below() {
+        let v = [0.0, 0.0];
+        let f = kink(&v);
+        let mut forward = vec![vec![0.0; 2]; 2];
+        for j in 0..2 {
+            let h = fd_step_scale() * (1.0 + v[j].abs());
+            let mut above = v.to_vec();
+            above[j] += h;
+            let fp = kink(&above);
+            for (i, row) in forward.iter_mut().enumerate() {
+                row[j] = (fp[i] - f[i]) / h;
+            }
+        }
+        assert_eq!(forward[1][1], 0.0);
+        assert!(solve_linear(&mut forward, &f).is_none());
+        let dv = back_difference_step(&v, &f, kink).expect("a step from below");
+        assert!(dv.iter().all(|x| x.is_finite()), "{dv:?}");
+        let after = [v[0] - dv[0], v[1] - dv[1]];
+        assert!(kink(&after).iter().all(|r| r.abs() < 1e-6), "{after:?}");
     }
 }
 

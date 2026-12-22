@@ -2075,7 +2075,11 @@ FLATTEN_FLOOR=986
 # (binary ox2, md5 0b7db456) printed 858 against 859, no victims, and
 # the heavy basket equal by lists and counters (/tmp/m833, /tmp/m834
 # A/A). Raised on Roman's word of 2026-12-21, ahead of the judge.
-RUN_FLOOR=856
+# And 857 = 856 + ThyristorBridge2mPulse_RLV, won by the backward
+# difference made the default: the pair of m845 printed 986 / 860 on
+# against 859 off, no victims, running 1789 s both halves, so 860 less
+# the same three swings. Roman's word of 2026-12-22.
+RUN_FLOOR=857
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2675,7 +2679,9 @@ RUNNABLE_FLATTEN_FLOOR=867
 # 867 / 809, so 809 - 3 = 806, the same three swings.
 # The resume bordered rule: RobotR3.OneAxis, 809 -> 810 on the pair
 # /tmp/m832/c_on.cap, so 807. Roman's word of 2026-12-21.
-RUNNABLE_RUN_FLOOR=807
+# The backward difference: ThyristorBridge2mPulse_RLV, 810 -> 811 on
+# the pair of m845, so 811 - 3 = 808. Roman's word of 2026-12-22.
+RUNNABLE_RUN_FLOOR=808
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and

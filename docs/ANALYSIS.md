@@ -101131,3 +101131,44 @@ left it: the library's default Goff of 1e-5 refuses, a larger one runs.
 
 For 117: the family is confirmed on the head. Files:
 `/tmp/m846/*_ud.{txt,cmd,env}`, `/tmp/m846/goff_smee.{txt,cmd,env,csv}`.
+
+## m847: the backward difference merged on by default
+
+Roman's word on 111, option (a): merge the backward difference of
+`park/m688` on by default, with `OXIDELICA_NO_BACK_DIFF=1` to turn it off,
+after a heavy pair off/on and a unit test. This commit does that. The
+rescue is now a function of its own, `back_difference_step` in
+`solvers/mod.rs`, and the comment at the zero-step retry that says a dead
+column stays refused is narrowed: a column dead only to the forward
+difference is read once more from below, and a column dead from both
+sides is still refused.
+
+The price on the library was measured by m845 on this code: on wins
+`ThyristorBridge2mPulse_RLV` (859 to 860 run, 810 to 811 runnable), no
+victims, running 1789 s in both halves, and the work of the other models
+falls (810 fewer Newton steps, 1646 fewer damped). The floors follow that
+print less the same three swings: `RUN_FLOOR` 856 to 857 and
+`RUNNABLE_RUN_FLOOR` 807 to 808.
+
+The heavy pair, one binary (`/tmp/m847/ox1`, md5 4ee60c9e, built before
+the rescue was moved into its function, which is a pure move), the off
+half under `OXIDELICA_NO_BACK_DIFF=1`, both halves finished with exit 0
+under a cap of 24 GB (peaks 3.3 and 3.7 GB):
+
+```text
+half  flatten  run  flattening  running  work, running half
+off   17       1    864 s       3114 s   345972 points, 2438682 newton, 10043 jacobians, 16331881 damped
+on    17       1    810 s       3018 s   the same, to the digit
+```
+
+Every work counter of both halves is equal to the digit, the reduction,
+symbolic and rewrite counters as well, and the refusal sections are
+equal line for line. So the heavy basket does not reach the rescue at
+all, and the 96 s between the running halves is drift. Files:
+`/tmp/m847/h_{off,on}.{txt,cmd,env}`.
+
+The unit test is `a_column_dead_from_above_is_read_from_below`: a block
+of two unknowns on a seam, where above it no row mentions the second
+unknown. The forward Jacobian is singular, and the step from below is
+finite and solves the block. With the backward difference turned into a
+forward one, the test fails with the panic `a step from below`.
