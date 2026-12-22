@@ -101274,3 +101274,63 @@ winners' own four (723 off, 727 on), so the centre follows the pair by
 four to 654, a move of 0.6%, on Roman's word of 14 November. The
 second preflight passes (`/tmp/m849/pf2.txt`); the head's etalon is in
 the park as `m849_etalon.md`.
+
+## m850: the drift of the desk's jacobians centre, by carrier, and a census on the head
+
+### The drift, step by step
+
+The desk judges the corpus jacobians (main and dear passes together) less
+IMC_InverterDrive's own 11. The centre was set at 650 on 16 November
+(661 less 11) and stood there until 22 December. On 6d4c31b1 the desk
+prints 716. Every main-pass print still on disk, together with the pair
+prints quoted in this file, gives the series 661 (m705) to 707 (m725
+off half) to 710 (m813b, and every print from 19 to 21 December) to 719
+(`/tmp/m834/c_on.txt`) to 723 (`/tmp/m845/on.txt`) to 727
+(`/tmp/m849/pair_on.txt`). The steps are +46, +3, +9, +4 and +4, which
+sum to 66 = 727 - 661 to the digit.
+
+A pass with `OXIDELICA_WORK_EACH=1` on the head (`/tmp/m850/jac_each.txt`,
+binary md5 36ccc148, the run list's md5 cee38eb5 equal to the m849
+etalon, so the print changes nothing) gives the carriers by name. The
+per-model sum is 870 over 61 models. Less the 143 that the two solenoid
+comparisons count apart, that is 727 to the digit. The +46 is
+`Spice3.Examples.Oscillator`, which spends 46 today. It is the one model
+of the seven heavy names that m712 moved into the main check to spend
+any, and the other six spend none. So that step is a change of the
+measured population, not of the solver. The +9 is the bordered pivot
+counted as zero (the m834 key, merged as 1a438515), the +4 is the
+backward difference (9f2e7ead), and the last +4 is the start re-ask
+(4419c4e6), already in the centre 654. The +3 between 19 November and
+26 November was followed with two builds of that stretch, both under the
+same print: f8edb517 (`/tmp/m850/each_oxF.txt`, md5 882a3efb) prints 707,
+and its work line equals the m725 off half to the digit. e134dcf0
+(`each_oxE.txt`, md5 062535ce, the binary of the m813b pair) prints 710.
+The one model whose count differs is `AmplifierWithOpAmpDetailed`, 0 to 3,
+which started to run in that stretch. From e134dcf0 to the head three
+models differ, and nothing else: `ActuatorWithNoise` 22 to 31 (the +9),
+`ThyristorBridge2mPulse_RLV` 2 to 6 and `SMEE_Rectifier` 0 to 4. So 716 =
+650 + 46 (a model added to the measured set) + 3 + 4 + 4 (three models
+that came to run) + 9 (one model that spends more under a merged
+default), and the remainder is zero. Of the 66, only the 9 are a
+running model costing more. The rest is models measured that were not
+measured before.
+
+### The census on the head
+
+`scripts/refusals.sh .msl both` on 6d4c31b1 (`/tmp/m850/census.txt`)
+counts, between the section headers, 40 models in 20 rows that would not
+flatten and 123 in 28 rows that flattened and would not run. The m838
+census counted 40 / 20 and 127 / 28. The four that left are
+`ThyristorBridge2mPulse_RLV` (the backward difference's one win) and the
+re-ask's `SMEE_DOL`, `SMEE_Rectifier` and `GearType2`. None arrived, and
+the flatten half is equal name for name and text for text. Two texts
+moved, both under the backward difference, as its switch shows when the
+model is checked on its own. `PumpingSystem` went from a singular loop to
+an assertion that `pumps.port_b.m_flow` = 141.4 is above its max. The
+max is `Machines.mo:312`, which is 0 with a check valve, so this is
+reverse flow through a closed valve: the rescue settled on a root that
+is not physical, and the refusal is right. Its text says "its limit"
+because the message (`evaluate.rs:142`) names only numbers and names.
+`RollingWheelSetPulling` went from 60 Newton iterations to a singular
+loop, at a third of the Newton steps. Maps:
+`park/m850_jac_drift.md`, `m850_jac_base.md`, `m850_census.md`.
