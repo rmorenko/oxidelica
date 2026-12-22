@@ -101266,3 +101266,11 @@ reach cost nothing measurable there.
 
 The floors follow the pair less the usual three swings: run 857 to 860,
 runnable run 808 to 810.
+
+The first preflight was red twice: clippy's `err_expect` in the new
+test, and the desk's jacobians centre, 716 counted against 650 (1.10x).
+The desk printed 712 before the change, and the pair counts the
+winners' own four (723 off, 727 on), so the centre follows the pair by
+four to 654, a move of 0.6%, on Roman's word of 14 November. The
+second preflight passes (`/tmp/m849/pf2.txt`); the head's etalon is in
+the park as `m849_etalon.md`.
