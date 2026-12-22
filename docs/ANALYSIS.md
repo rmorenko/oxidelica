@@ -101368,3 +101368,35 @@ Re-shot for candidate question 118, because the November witnesses in
   near-singularity, a different breed from `Pg16`'s dead column.
 
 Map: `park/m851_match_rename.md`.
+
+## The wheel set breed, shrunk to seven lines (m853)
+
+Binary md5 `36ccc148...` (head `efdaf15e`). A probe build with one print
+at the main differentiation of index reduction, kept out of the tree, has
+md5 `ccfadd9c...`. Map: `park/m853_rwsp_family.md`.
+
+- `RollingWheelSetDriving` has the same singular loop as
+  `RollingWheelSetPulling`, with all 32 row equations identical in text.
+  All ten Jacobians traced are singular (smallest singular value about
+  `2e-16`). But its iterates come from the start ladder, at points
+  where `aux` is near zero and entries reach `1e17`. There the null
+  vector mixes in the `e_long` normalisation rows, and the clean
+  three-row identity cannot be read. The breed is shared by the text
+  of the loop, not shown by its null vector.
+- A model of a world and a bare `Parts.RollingWheelSet`, with
+  `Pulling`'s parameters and nothing else, refuses the same way. Its
+  velocity row is `-1.816 * row12 + 1.816 * row21`, to a residual of
+  `3e-12`. Adding the body and a constant force reproduces `Pulling`
+  to the digit. The traction chain is innocent.
+- The redundant row is the time derivative of
+  `rod1.frame_b.r_0[2] = revolute1.frame_a.r_0[2]`. That is the `y`
+  part of `connect(rod1.frame_b, revolute1.frame_a)` in
+  `Joints/RollingWheelSet.mo:107`, differentiated at reduction 25 in
+  `Pulling` and 17 in the small model. Index reduction keeps the
+  velocity form of a holonomic loop-closing connection beside the two
+  no-slip rows that already imply it. So the wall is structural
+  redundancy in reduction, which the structure alone cannot see,
+  because the dependency runs through non-holonomic rows.
+
+Nothing in `crates/` changed. The question for Roman is drafted in the
+map: two models, two roads, neither measured.
