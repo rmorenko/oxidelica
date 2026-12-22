@@ -101074,19 +101074,26 @@ nothing while its key is off.
 
 With the key on, the run list gains exactly one model,
 `ThyristorBridge2mPulse_RLV`, and loses none. The flatten list and the
-flattening counters are equal. The run counters move only by the new
-model's work: 738 points, 593 Newton steps, 4 Jacobians, and 1564 fewer
-damped trials. But reduction (4083 to 4078 passes), symbolic and
-rewrites all fall, and that is a finding carried as a question rather
-than read: work that the newly running model should add is shown going
-down, so somewhere a refusal that used to be reached is now reached
-earlier or not at all. Nothing was fixed. The run half costs the same,
+flattening counters are equal. The run counters do not move by the new
+model's work alone. In the corpus the key adds 738 points, 593 Newton
+steps and 4 Jacobians, and takes away 1564 damped trials. Asked alone
+with `--only` (`/tmp/m845/rlv_{off,on}.txt`), the model itself adds 719
+points, 1403 Newton steps, 4 Jacobians and 82 damped trials. So other
+models do less work under the key: 810 fewer Newton steps and 1646 fewer
+damped trials, while their run list stays the same. The pair prints no
+work per model, so they are not named here. Reduction (4083 to 4078 passes), symbolic and
+rewrites all fall too. The model itself does no reduction work, so
+that fall belongs to other models as well. This is a finding carried
+as a question: the key changes the work of models that do not change
+their verdict, and the backward difference is meant to act only where
+the forward one gave no step. Nothing was fixed. The run half costs the same,
 1789 s against 1789 s, which is inside any noise floor of this desk.
 The flattening half differs by 101 s with equal counters, which is
 drift; no conclusion is drawn from it.
 
 Verdict for 111: the fresh price on the head is one win, no victims,
-and no measurable cost on the run half. Not measured on the heavy
+and no measurable cost on the run half. It also brings the unnamed
+change of work in other models described above. Not measured on the heavy
 models. A new head reference is in the park as `m845_etalon.md`, taken
 from `/tmp/m844/off.txt`. Files: `/tmp/m845/{off,on}.txt`,
 `{off,on}.env`, `{off,on}.cmd`.
