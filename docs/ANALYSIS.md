@@ -101567,3 +101567,28 @@ still at stake. Its first wall is now a structurally singular
 The victim probe shows `Jmotor.phi` still demoted on all six axes, so the
 tie between direct and through weights is still alive. The joint-angle
 link has shrunk to axis 1.
+
+## m858: the word on question 124
+
+Roman answered question 124(2) on 23 December with road (a). A run that
+leaves a declared `min` or `max` stays refused, and part (2) is closed. No
+code changed. MoistAir, FlueGasSixComponents and Essotherm650 keep their
+refusals, and those refusals are correct: each one names the quantity, its
+value and the bound it crossed (`dddX[1]` at -0.711 and -1.214 against a
+minimum of 0, `Pr` at 1.95e7 against a maximum of 1e5).
+
+The same word closes part (3). Helpers are not marked in the census for
+now. Refusing helpers and filtering them out comes back after the standard
+library, at the Modelica Compliance stage, which is the answer Roman gave on
+question 66 on 21 December. So the planned check of the helper denominator,
+model by model, was parked. It would have priced a question that will not
+be asked. The figure stays where m857 left it: 53 of 123 run refusals carry
+a helper path, the queue is about 70, and the count is a proxy by path.
+
+Of question 124, part (1) is stale with nothing at stake (m857) and part
+(4) is an architectural road for a consultation, not for a shift.
+
+A correction to the m857 chapter. "OneAxis was taken without a word" is
+wrong. The bordered choice in 925eb1f2 was merged on Roman's word (a) of 21
+December, under the rule from m832. What went without a word is the tie of
+question 127 itself, which still stands on FullRobot.
