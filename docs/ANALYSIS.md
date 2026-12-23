@@ -101761,3 +101761,51 @@ The witnesses of 135 kept in `/tmp/m852`, seven files, were copied into
 the park with equal md5. The copy of the 108 witnesses made by m862 was
 checked against the m860 map, and all six files have the md5 its record
 gives.
+
+## m864: the derivative order of a name, mapped and priced
+
+Road (a) of question 135 stopped at the derivative order of each name,
+which m863 found recorded nowhere. This shift asked whether the order can
+be worked out from what the structure already holds, or needs a new record
+where names are born. Nothing in the compiler changed: the probe is a patch
+in the park, `m864_order_probe.patch`, behind `OXIDELICA_ORDER_PROBE=1`.
+
+What already holds the order, by address:
+
+- the spelling `der(` of a name, read by `highest_derivative_order`
+  (`reduce/matching.rs:1280`), which is how the reduction and the dummies
+  name a derivative (`sort/equations.rs:31`);
+- `state_rhs` (`sort/equations.rs:113` to `158`), where `der(x) = v` with
+  a bare `v` makes `v` one order above `x`; it reaches the reduction;
+- a second, bare definition sent to the algebraic side, which after the
+  derivatives are named reads as one name equal to `der(x)`;
+- `Reduction.dummies` (`reduce/matching.rs:65`), the demoted state and the
+  name of its derivative.
+
+`MAX_REDUCED_ORDER` is the order of a row, not of a name, and
+`differentiated_ever` (`reduce/once.rs:565`) records equations only.
+
+The probe chains these links at the return of the reduction. The orders
+were counted by hand before the print. The first version missed the
+aliases between two names and put the revolute's `w` and the prismatic's
+`a` at order zero. The second reads them and agrees with the hand on all
+twenty-one names that were counted: prismatic `s`, `v`, `a` at 0, 1, 2,
+revolute `phi`, `w`, `a` at 0, 1, 2, `der_theta1` and `der_theta2` at 1,
+and `body1.r_0`, `v_0`, `a_0` at 0, 1, 2. On `S0.mo` it gives 1756 names,
+56 of them at order 1 and 19 at order 2. On `RollingWheelSetPulling` it
+gives 2126, 86 and 43. Both models still refuse as before, since the probe
+only prints.
+
+One family stays blind: the angular velocity of an orientation record,
+`R.w`, 159 of the roughly 165 velocity-like names left at order zero on
+`S0`, which is stated through `angularVelocity2` and not as a derivative
+of a name. So the order can be recovered without a new record for linear
+chains. The rotational part would need the flattener to record which field
+is the record's angular velocity, because a test on the spelling `.w` is
+the guess this project refuses to make.
+
+Price, in the map `m864_order_ledger.md`: five to six files and about 250
+to 350 lines, about 110 of them the ledger and the rest its two consumers
+(`dependent_row_check` for road (a), `residual_sources` for road (b)) and
+tests. Add about 80 lines more if the flattener is to record the angular
+velocity. The witnesses of m863 were copied into the park with equal md5.
