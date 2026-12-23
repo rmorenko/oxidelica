@@ -101809,3 +101809,91 @@ to 350 lines, about 110 of them the ledger and the rest its two consumers
 (`dependent_row_check` for road (a), `residual_sources` for road (b)) and
 tests. Add about 80 lines more if the flattener is to record the angular
 velocity. The witnesses of m863 were copied into the park with equal md5.
+
+## m865: the order ledger for question 135 built, measured and parked
+
+Roman's word was the ladder: first a gate probe on the loops of the wall,
+on `S0` and on the two wheel sets themselves; a green gate builds the
+ledger from existing structures (1), a red one builds (1) and (2), the
+flattener recording the angular velocity, without a second question. The
+court of 19:07 stood: step 3 is part of the change, a pair off and on with
+one binary and `--slow 60` on both halves, a heavy pair, and no merge with
+a victim.
+
+### The m865 gate, by name
+
+The gate binary was the head with the order probe of m864 and the row
+probe of m853 applied (`park/m865_gate_probe.patch`, md5 `ad2b3539`). For
+every name of the refused loop it printed the base and the order the probe
+found. A base the probe cannot see past is blind:
+
+- `S0.mo`, loop of 34 names: `wheelSet.body1.z_a[2]` stands on
+  `wheelSet.body1.w_a[2]`, blind.
+- `RollingWheelSetPulling` and `RollingWheelSetDriving`, loops of 32 names
+  (read whole from `park/m850_raw.txt:152` and `:151`):
+  `der(wheelSet.wheelSetJoint.revolute1.frame_a.R.w[3])` stands on `R.w[3]`
+  and `wheelSet.body1.z_a[1]` on `w_a[1]`, both blind.
+
+The gate was red on all three (prints in `/tmp/m865/s0_gate.txt`,
+`Pulling_gate.txt`, `Driving_gate.txt`).
+
+### What m865 built
+
+The patch is `park/m865_order_ledger.patch` (749 lines, binary
+`/tmp/m865/ox9`, md5 `5d5c04a6`), behind `OXIDELICA_NO_ORDER_LEDGER=1`:
+
+- `reduce/orders.rs`, an upper bound on the order of every name: zero for
+  a state that is no other state's derivative, one more for each `der(`, for
+  a bare `state_rhs` and for a dummy, and for a name the matching solves an
+  equation for, the largest bound of what that equation reads. The last is
+  how an angular velocity was meant to be reached without a test on its
+  spelling: `R_rel.w = e*w` is solved from a name of order one.
+- The consumer, after `dependent_row_check`: the member's rows are read
+  with every name of a lower order frozen at its start value, and a member
+  that is then a combination of rows already held is refused, as a linear
+  copy already is.
+- Step 3: each verdict is carried into the run with the rows it rested on,
+  read again wherever an assert is read, and a verdict that stops holding
+  refuses the run with the member's row named.
+- Three unit tests. The third is step 3 seen red: a row that follows only
+  at the start angle stops following at another.
+
+Step (2) was not built as the flattener record, and the reason is what the
+probes found, below.
+
+### The court of m865
+
+- `S0`, off and on: the same refusal, the same 34 names.
+- `--only` from `.msl`, off then on: both wheel sets refused in both halves;
+  the run half went from 7.8 to 11.2 seconds on Pulling and from 8.6 to
+  11.7 on Driving, which is the price of the order pass per member.
+- Corpus pair, one binary, `--slow 60` on both halves (`/tmp/m865/off.txt`,
+  `on.txt`, with `off.cmd` and `on.cmd`): 863 ran in each half, the run
+  lists equal line for line, no victims and no wins. The work counters agree
+  to the digit, but they do not cover reduction, which is where the change
+  works. The run half went from 1832 to 1912 seconds, 4.4%, and the off
+  half ran beside the probes below, so the time is not clean.
+- Heavy pair: not measured. It takes hours and did not fit the shift.
+
+### Why the m865 ledger fires nowhere
+
+A probe printed, for the rows of the rolling contact, which ones the
+consumer could read. They were unreadable because the orientation matrices
+`frame_a.R.T`, the angular velocities `R.w`, `w_0`, `aux` and `e_lat_0` have
+no matched equation inside reduction: the matching is partial exactly in
+the singular part the wall stands in. So the bound through the matching
+never reaches them. Step (2) would give `R.w` an order, but not `R.T`,
+which sits in the same rows as a coefficient.
+
+The probe also showed that the start values the reduction holds are 0.0
+for every one of those names. That is not a consistent point, and freezing
+an orientation matrix at zero is the zero standing in for an absence that
+this project refuses. A second attempt (`park/m865_ox11_experiment.patch`)
+worked the lower orders out through the explicit matched equations and read
+zero factors as zero. It still found no dependence on `S0`, and it was not
+measured further.
+
+So road (a′) needs more than the ladder: besides the order of the angular
+velocity it needs a consistent point inside reduction, or the orientation's
+values as well as its order. That is a new question for Roman, not a third
+step. The patch is parked with its numbers, and nothing was merged.
