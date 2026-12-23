@@ -101633,3 +101633,40 @@ Two leftovers from m857 are settled. `SimpleNaturalGas` is two models:
 line in the m857 family table counted zero because the search used only the
 tail of the name. The full name is `Spice3BenchmarkRtlInverter`, and its
 refusal is an underdetermined algebraic loop on `der(Q1.vbx)`.
+
+## m860: the word on question 128, the stake of 108 on the head
+
+The scheduled run 51317491949 (heavy models, head b431afcd) finished green:
+pass a, pass b and the judge `the heavy models still read` all success.
+
+Roman's word on question 128 is (a): close without a change. The patches
+and the map stay in the park. The question returns when the wall on the
+Newton direction of the loop on `pump.port_a.m_flow` at zero flows falls,
+and the trade becomes one model won for none lost; it is then merged under
+the rule of 26 October. No code was touched.
+
+The stake of question 108 was taken again on head 06ade605 with binary
+`/tmp/m860/ox`, md5 36ccc1480267a3407e7bd2f16abefb95, the same as the
+etalon. Each model ran alone with `--refused --only` from `.msl`, an `.env`
+witness beside each output in `/tmp/m860`. All three refusal lines are
+byte for byte those of `/tmp/m850/raw.txt` and the same text as in
+`/tmp/m838/raw.txt`:
+
+| Model                        | Wall on 06ade605                                                           | Moved |
+| ---------------------------- | -------------------------------------------------------------------------- | ----- |
+| IMC_DOL_CommonLeakage        | structurally singular, `...converter[5].port_p.V_m.im` constrains no state | no    |
+| PrismaticConstraint          | structurally singular, `bodyOfConstraint.body.frame_a.R.T[1,3]`            | no    |
+| PointGravityWithPointMasses2 | structurally singular, `-der(freeMotion.frame_a.R.T[1,1]) = 0`             | no    |
+
+So re-ask (4419c4e6) and bordered (925eb1f2) moved none of the three walls,
+the stake stands at three models, and the attribution step had nothing to
+attribute.
+
+The small holder for `DemonstrateLightning` could not be built, because
+the model no longer refuses. On the head it runs under `--only` and as a
+simulated copy of its file. The refusal about a non-constant exponent
+recorded on 21 November was removed by 8a874bd0 the next day. All ten
+holders named for item 120 were then run in one pass with
+`--only-from` (`/tmp/m860/m747_now.txt`): ten flatten, ten run, and all ten
+are already in the run list of `/tmp/m850/each_oxE.txt`. Item 120 has no
+live holder left.
