@@ -101897,3 +101897,27 @@ So road (a′) needs more than the ladder: besides the order of the angular
 velocity it needs a consistent point inside reduction, or the orientation's
 values as well as its order. That is a new question for Roman, not a third
 step. The patch is parked with its numbers, and nothing was merged.
+
+### The root of the blindness is a state
+
+After the pair one more experiment was made, on the same probe binary
+family (`park/m865_ox12_experiment.patch`, not measured on the corpus).
+Every equation with a name bare on one side now bounded that name, whether
+or not the matching had paired them. Values came through any explicit
+equation, and the zero standing for an unwritten start of an algebraic
+unknown was no longer frozen. The values at the start became physical:
+`rolling1.frame_a.R.T[2,2]` is 1, `rolling1.aux[1]` is -1 and
+`rolling1.rContact_0[3]` is -0.1, so the consistent point can be reached
+this way.
+
+There was still no verdict on `S0`, and a print of why each bound was taken
+named the cause. `rolling1.frame_a.R.w` is bound by `frame1.R.w`, that by
+`body1.frame_a.R.w`, and that by `body1.w_a`, which is a state of the
+reduction that no other state's `der(` names. The ledger takes such a state
+for a root of order zero, and here it is an angular velocity, order one of
+the body's orientation. Nothing in the flat system says so: the only
+equation is `body1.w_a = body1.frame_a.R.w`. So step (2) is needed, and it
+has to reach states and not only algebraic names. Whatever records the
+angular velocity of an orientation has to mark `w_a` as well as `R.w`, or
+every root state is taken for a position. How to record that without a
+test on the spelling is the question that goes to Roman.
