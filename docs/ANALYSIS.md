@@ -101670,3 +101670,34 @@ holders named for item 120 were then run in one pass with
 `--only-from` (`/tmp/m860/m747_now.txt`): ten flatten, ten run, and all ten
 are already in the run list of `/tmp/m850/each_oxE.txt`. Item 120 has no
 live holder left.
+
+## m861: the word on question 108, the stakes of 134 and 135 on the head
+
+Roman's word on question 108 (dynamic state selection), 23 December: defer
+it behind questions 134 and 135, which are to be put to him in turn, and
+bring 108 back after them with the same walls measured again. No code
+moved; the word is recorded in the queue.
+
+Both stakes were measured again on 1203cd5d with one binary, md5
+36ccc148, the same as the reference print of m849. Each run was
+`library check .msl --only <model> --refused`, its command kept beside it
+in `/tmp/m861/*_ref.cmd`, and no `OXIDELICA_` variable was set.
+
+Question 134: `Modelica.Fluid.Examples.PumpingSystem` refuses at run with
+the assertion that `pumps.port_b.m_flow` went above its max of its limit,
+at 141.42361630492672, byte for byte the line at `/tmp/m850/raw.txt:129`.
+The message still names the bound by a placeholder because `describe`
+(`compile/params/evaluate.rs:142`) prints only numbers and names, and
+`bound_asserts` is at line 93. Neither address has moved.
+
+Question 135: `RollingWheelSetPulling` and `RollingWheelSetDriving` refuse
+with the same singular Jacobian in the `wheelSet.wheelSetJoint` loop. Their
+full refusal lines are byte for byte equal to `/tmp/m850/raw.txt:152` and
+`:151`, compared on the whole line rather than on a prefix. The
+seven-line reproducer `S0.mo` from m853 was still alive. It refuses on the
+head with a singular Jacobian of the same loop at t = 0, and a copy now
+sits in the park beside the earlier one, so it does not depend on `/tmp`
+any longer. The other holders of 135 (m853, m854, m855) were copied there
+as well.
+
+No wall moved, so the attribution by rollback keys had nothing to do.
