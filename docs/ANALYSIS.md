@@ -101400,3 +101400,46 @@ md5 `ccfadd9c...`. Map: `park/m853_rwsp_family.md`.
 
 Nothing in `crates/` changed. The question for Roman is drafted in the
 map: two models, two roads, neither measured.
+
+## The desk half of k, reshot on head a8c806d6
+
+The November desk half of the step-bounds table died with `/tmp/m718`
+and `/tmp/m716`, and the queue of questions stopped on it. This shift
+reshot it. The probe patch of m716 still applied cleanly with a
+three-way apply; the rebased copy and every file below are kept in the
+park (`m854_*`), not in `/tmp` alone.
+
+### The corpus with the bounds probe
+
+Probe binary md5 20400931, `OXIDELICA_STEP_BOUNDS_PROBE=1`, root
+`.msl`: 1026 example models, 986 flatten and 863 run, runnable 897 /
+867 / 813 (`/tmp/m854/bounds.txt`, md5 4f442d74). That is the desk
+reference to the model, so the key moves no count, as in November. It
+printed 2432 probe lines over 75 models (November: 2406 over 73).
+
+### What left and what came
+
+Refused models that left a bound: 15, against 16 in November.
+`ReferenceAir.MoistAir2` left the list because it now runs; it still
+crosses its bounds at t = 0 inside trial points. No model came. Models
+that run through a NaN: 21, as in November, and the ten of them the
+November chapter named are all among them. The other eleven November
+names were never written down outside the lost files, so they cannot be
+compared; the fresh list replaces them.
+
+### The fresh desk half
+
+The 37 names (15 refused, 21 through a NaN, and `MoistAir2`) were each
+run once with `--only` from the root, with the clean head binary (md5
+36ccc148), on a quiet desk, under a 15 minute ceiling. None reached the
+ceiling, and every outcome equals the corpus: 22 run and 15 refuse. The
+flatten halves sum to 367 s and the run halves to 715 s; the dearest
+are the BranchingPipes and SeriesPipes models at 49 to 98 s of running
+each, four of them refused. The table is `park/m854_k_desk_half.tsv`,
+with its witness beside it, and it is the input question 119 waited
+for.
+
+A reading of road (b) for the wheel set breed is in
+`park/m854_wheelset_road_b.md`: for a square block a solver-only drop
+of the redundant row does not exist, because the block must also free
+the unknown that reduction demoted. Nothing in `crates/` changed.
