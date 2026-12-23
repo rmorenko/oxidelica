@@ -101491,3 +101491,34 @@ point, about 110 to 150 lines over four or five files. A verdict taken
 at a point is the same question as the dead column ceiling at
 `solvers/mod.rs:1282`, so it waits for Roman's word. Nothing was
 edited.
+
+## The runner's corpus model by model, and question 122 closed
+
+The hand-started pass `kmeasure.yml` (run 51214470103 on c772989a,
+completed success) printed the whole `--slow 1100` table on the runner
+for the first time: 1026 example models, 986 flatten, 863 run; runnable
+897, 867, 813. The totals were flattening 3684 s and running 3422 s.
+
+Joined name by name with the desk half of 37 models taken on 22
+December, the ratio runner over desk is 1.830 at the median for
+flattening (1.656 to 3.779) and 1.733 for running. The far end is
+`ThreeSprings` (3.78 and 4.84), then the two `TestsWithFluid` air media
+near 2.6 to 2.9 and `BranchingPipes2` and `3` near 2.5. The Spice3
+`Oscillator` runs at 1.212, inside the window 1.1362 to 1.7725 that the
+two work counters allowed for it, near its bottom.
+
+What the pass cannot answer is also worth stating. It runs without
+`--list` and prints no work per model, so whether a model ran is not in
+it, and the projection by work (points and newton on the runner over
+the desk) can still only be checked as a sum: 1.268 and 1.244 against
+the 1.274 and 1.256 recorded in November. A time ratio of about 1.75
+per model against a work ratio of about 1.25 says the runner is slower
+per unit of work as well as doing more of it. The flattening totals go
+the other way (3684 s against 5234 s on the desk), so the cheap mass of
+models must flatten faster on the runner while the dear ones flatten
+slower. Nothing in the bands, floors or centres was moved.
+
+Question 122, the Newton start after a step back taking a vector from
+past a zero crossing, was closed by Roman without a fix (word (b), 23
+December): it is taken up again when the full horizon line returns.
+Both models it concerns run in the corpus as it stands.
