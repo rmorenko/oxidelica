@@ -101921,3 +101921,32 @@ has to reach states and not only algebraic names. Whatever records the
 angular velocity of an orientation has to mark `w_a` as well as `R.w`, or
 every root state is taken for a position. How to record that without a
 test on the spelling is the question that goes to Roman.
+
+### The top row of the census, split by layer
+
+A census on the head (`/tmp/m865/census.txt`, raw half in
+`/tmp/m865/raw.txt`) equals the reference `park/m850_census.txt`: 40 models
+in 20 rows would not flatten, and 123 in 28 rows would not run. The top row
+of the run half, 26 models refused as structurally singular with an
+equation that constrains no state, is four families by the equation it
+names:
+
+- 16 classes checked as parts, with a free pin of the top level (`n2.i = 0`,
+  `flange_b.tau = 0`): the op-amp circuits, `Nand`, `RealSwitch`, the two
+  analysers, the two Spice3 transistors, four flux tube components and the
+  two `SpringDamperNoRelativeStates`. These are not examples.
+- 6 in MultiBody, all on an orientation or a rolling contact:
+  `PrismaticConstraint`, `SphericalConstraint`,
+  `PointGravityWithPointMasses2`, `RollingWheel`, `Engine1a` and `Cylinder`.
+  The member `RollingWheel` names, `rollingWheel.v_0[2] - body.v_0[2]`, is
+  the kind the ledger was checked on in `S0`.
+- 2 in Fluid with a zero port flow: `BatchPlant_StandardWater` and
+  `TanksWithOverflow`.
+- 2 singles: `IMC_DOL_CommonLeakage` and `FullRobot`.
+
+`RollingWheel`, `PrismaticConstraint`, `SphericalConstraint` and
+`PointGravityWithPointMasses2` refuse the same way under the head, the
+parked ledger and the ox12 experiment. The question of how to record an
+orientation's angular velocity therefore stands in front of these six
+models as well as the two wheel sets. The map is
+`park/m865_census_top_map.md`.
