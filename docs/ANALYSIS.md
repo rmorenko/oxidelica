@@ -101701,3 +101701,22 @@ any longer. The other holders of 135 (m853, m854, m855) were copied there
 as well.
 
 No wall moved, so the attribution by rollback keys had nothing to do.
+
+## m862: the word on question 134, and the reference census copied out of /tmp
+
+Roman's word on question 134, 23 December: close it without a change. The
+refusal of `PumpingSystem` is right, since the check valve makes the limit
+zero and 141.42 kg/s of reverse flow went through it, and the value that
+broke the limit is already printed as a number. The question comes back
+when a second consumer of numeric limits appears, or at the stage of
+Modelica compliance. No code moved, the wall at `/tmp/m850/raw.txt:129`
+stands as it was, and the word is recorded in the queue.
+
+Every equality of walls for questions 134, 135 and 108 stands on the
+census of m850, which lived only in `/tmp`. Its `raw.txt` and `census.txt`
+are now copied into the park, md5 1f0a6f31 and e220e354 on both sides. The
+reference runs of the 108 stake from m860 (`*_ref.txt` and `*.env` for
+IMC_DOL_CommonLeakage, PrismaticConstraint and
+PointGravityWithPointMasses2) were alive and are copied too, all md5
+equal. No `.cmd` files were found in `/tmp/m860`, so none were copied. The
+`.env` files and the map of m860 carry those walls.
