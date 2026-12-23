@@ -101443,3 +101443,51 @@ A reading of road (b) for the wheel set breed is in
 `park/m854_wheelset_road_b.md`: for a square block a solver-only drop
 of the redundant row does not exist, because the block must also free
 the unknown that reduction demoted. Nothing in `crates/` changed.
+
+## m855: a runner pass model by model, question 122 on the head, and road (a) for the wheel set
+
+### The runner's table
+
+Roman chose (a) for question 119. `.github/workflows/kmeasure.yml` is a
+job of its own, started by hand, that builds the compiler and runs
+`library check .msl --slow 1100`, keeping the print as the artifact
+`kmeasure`. It holds no floor and `ci.yml` is untouched. The first run
+was dispatched on the commit that adds it (run 51214470103); its print
+is for the next review to read.
+
+### Question 122 reshot
+
+Binary md5 36ccc148 (the reference). The corpus is no witness here:
+`library check --only` runs ten steps, and in ten steps both `TwoMass`
+and `ParallelPumpDropOut` run (37 and 47 points). The full horizon,
+through `simulate` on the library file, still refuses both, with the
+November text and the November times to the digit: `TwoMass` on a loop
+of seven that does not mention `pipe1.flowPort_a.h` at
+t = 0.6932949526129243, the pump on the same loop without
+`pipe1.flowPort_b.h` at t = 0.37999999996610667, both raised at
+`solvers/mod.rs:2851`. The Newton trail repeats the November back step
+from past the crossing: `TwoMass` converges at 0.7332 with loop flows
+-0.332 and -0.166 and restarts at 0.6933 from a vector of the step
+before; the pump converges at t = 0.4 with flows of about 2e-12 and
+restarts at 0.38 from that vector. The two solver changes since
+November are inert on both models: `OXIDELICA_NO_BACK_DIFF=1` and
+`OXIDELICA_NO_START_SWITCH_REASK=1` give the same refusal at the same
+time, and the corpus work of all four switch runs is equal to the byte.
+So the wall stands where it stood, the mechanism has not moved, and
+question 122 goes forward as measured. The files are in `/tmp/m855`,
+each with a `.cmd` witness.
+
+### Road (a) for the wheel set, by reading
+
+A rank test inside reduction is already in the tree:
+`dependent_row_check` (`compile/reduce/ties.rs:54`, default under
+`OXIDELICA_SUPPLY_ONCE=5`) refuses a member whose differentiated row
+the system already holds. It reads linear rows only (`hidden.rs`, the
+comment above `dependent_row_real`), and the wheel set's redundant row
+follows from the no-slip rows through the cosine and sine of the wheel
+angles, which are not linear in the names. So road (a) is a widening of
+that test to rows linear in the unknowns with coefficients taken at a
+point, about 110 to 150 lines over four or five files. A verdict taken
+at a point is the same question as the dead column ceiling at
+`solvers/mod.rs:1282`, so it waits for Roman's word. Nothing was
+edited.
