@@ -1,0 +1,47 @@
+name: k measure
+
+# The price of the corpus model by model, on the runner. The desk prints
+# `--slow` freely, but the runner's library job prints only totals, so a
+# question about where the runner spends its minutes had no answer but a
+# guess from the desk's table. This job answers it on demand: one pass
+# over the main corpus with the whole table (`--slow 1100` is safe,
+# the print is bounded by `.take(many)` in the CLI). It is started by
+# hand, judges nothing and holds no floor; ci.yml is left as it is.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kmeasure:
+    name: the corpus model by model
+    runs-on: ubuntu-latest
+    # The same ceiling as the library job's main pass in ci.yml.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Pinned to the release the floors were measured against, as in
+      # ci.yml.
+      - name: The standard library
+        uses: actions/checkout@v5
+        with:
+          repository: modelica/ModelicaStandardLibrary
+          ref: v4.1.0
+          path: .msl
+
+      - name: Read it model by model
+        run: |
+          cargo build --release -p oxidelica-cli
+          ./target/release/oxidelica library check .msl --slow 1100 2>&1 | tee kmeasure.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kmeasure
+          path: kmeasure.txt
