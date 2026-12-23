@@ -101720,3 +101720,44 @@ IMC_DOL_CommonLeakage, PrismaticConstraint and
 PointGravityWithPointMasses2) were alive and are copied too, all md5
 equal. No `.cmd` files were found in `/tmp/m860`, so none were copied. The
 `.env` files and the map of m860 carry those walls.
+
+## m863: road (a) for question 135 tried as a probe, and parked
+
+Roman's word on question 135, 23 December: build road (a), the dependence
+check of index reduction widened past linear rows, behind a rollback key,
+with the refused row checked again at later points, and judge it by a
+corpus pair and the heavy pair. Victims mean no merge.
+
+The head binary first. A plain `cargo build --release` of the workspace
+gave md5 b0d6b3dd, not the reference 36ccc148, though the two commits
+since the reference touch only this file. The difference is the build and
+not the code: the workspace build unifies the features of the crates
+differently, and `cargo build --release -p oxidelica-cli`, the build the
+preflight makes, gives 36ccc148 exactly.
+
+The probe widened the check to rows read at the start: what the written
+starts, the parameters and the definitions give a value to stands in for a
+coefficient, and the check runs over the rest. Three ways of choosing the
+columns were tried on the seven-line `S0.mo`, and none of them fired once:
+
+- the names the start leaves without a value: there are none on the
+  wheelSet rows, because the definitions give the velocities and the
+  accelerations a value of zero as readily as the positions;
+- the names the member's own differentiation brought in;
+- the names differentiation brought in over the whole walk of reduction.
+
+The last two fail for one reason. The dependence of the no-slip rows
+passes through the model's own velocity equations, whose names no ledger
+marks, so those rows take no part in the check. What the check needs is
+the derivative order of every name, which says which names are
+coefficients at a point and which are columns. Nothing in the structure
+records that order, which is the same missing origin that stopped road
+(b). Guessing the split from the start values would be a guess, and a
+ledger of orders is wider than the map allowed. So the probe is parked
+with its patch, nothing was merged, and the corpus pair was not run,
+since the probe changed nothing in the small model.
+
+The witnesses of 135 kept in `/tmp/m852`, seven files, were copied into
+the park with equal md5. The copy of the 108 witnesses made by m862 was
+checked against the m860 map, and all six files have the md5 its record
+gives.
