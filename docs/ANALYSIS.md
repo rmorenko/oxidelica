@@ -101592,3 +101592,44 @@ A correction to the m857 chapter. "OneAxis was taken without a word" is
 wrong. The bordered choice in 925eb1f2 was merged on Roman's word (a) of 21
 December, under the rule from m832. What went without a word is the tie of
 question 127 itself, which still stands on FullRobot.
+
+## m859: the word on question 127, and question 128 measured again
+
+Roman answered question 127 on 23 December with road (a). The tie between
+direct and through weights at the repeated victim choice is closed with no
+change to the code. It comes back when the first structurally singular wall
+of FullRobot (`axis1.gear.spring.phi_rel`) falls and the tie becomes that
+model's first wall.
+
+Question 128 was measured again on the head, b431afcd. Both parked patches
+had rotted after `compile.rs` was split: their hunks now sit in
+`compile/compile_at.rs`, four spaces shallower, and one loop needed
+`algebraic_eqs.iter()`. The adapted patch is in the park as
+`m859_read_reach_kind_with_probes.patch`, and it applies to the head. Probe
+binary `/tmp/m859/ox1`, md5 918258361de13c41a181f124d0cc1214. The switch
+`OXIDELICA_PARAM_VALUE_STATED` already in main (`compile_at.rs:1829`) has
+the same meaning as the one in the m794 patch (ffd3bcbc), so the patch adds
+only the read-reach chain, the flow-equation exclusion and its probes.
+
+Each model was run alone with `--only` from `.msl`, off and on, twice. "On"
+means the chain, the parameter switch and `NOFLOWEQ` together. Files are in
+`/tmp/m859`, with an `.env` witness beside each.
+
+| Model                   | off   | on    | parameter switch alone |
+| ----------------------- | ----- | ----- | ---------------------- |
+| ThreeSprings            | 0 run | 1 run | 0 run                  |
+| InverseParameterization | 1 run | 0 run | 1 run                  |
+| MomentumBalanceFittings | 1 run | 1 run | 1 run                  |
+
+The trade is still one model won for one lost. The victim fails on the
+Newton direction of the algebraic loop on `pump.port_a.m_flow`.
+`LineForceWithTwoMasses` was already probed under the chain by m836 and does
+not come alive, so the stake does not grow. No corpus pair was taken,
+because the trade is not merged without a word.
+
+Two leftovers from m857 are settled. `SimpleNaturalGas` is two models:
+`IdealGases.SimpleNaturalGas` is refused at a singular initialization on
+`volume.m`, and `SimpleNaturalGasFixedComposition` runs. The RtlInverter
+line in the m857 family table counted zero because the search used only the
+tail of the name. The full name is `Spice3BenchmarkRtlInverter`, and its
+refusal is an underdetermined algebraic loop on `der(Q1.vbx)`.
