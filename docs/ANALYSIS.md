@@ -101950,3 +101950,27 @@ parked ledger and the ox12 experiment. The question of how to record an
 orientation's angular velocity therefore stands in front of these six
 models as well as the two wheel sets. The map is
 `park/m865_census_top_map.md`.
+
+### A tank whose overflow pipe is shut from both ends
+
+`TanksWithOverflow` refuses on `lowerTank.ports[2].m_flow = 0`, which is
+the vessel's own branch for a port above the fluid level that forbids
+outflow (`Modelica/Fluid/Vessels.mo:381`). The mode trail
+(`OXIDELICA_NEWTON_TRAIL=1`, `/tmp/m865/twf_trail.txt`) shows how it is
+reached. At `t = 0` the first round of `settle_modes` takes the inflow
+branch for both ends of the overflow pipe, `lowerTank.ports[2]` and
+`upperTank.ports[3]`, which is what the starts say. The second round reads
+names from the chosen branches. Among them is `s[i] = ports[i].m_flow`,
+whose start is a zero nobody wrote, so the inflow condition turns false and
+both ends move to the last branch. Under `OXIDELICA_NO_MODES_READ_BRANCHES=1`
+(`/tmp/m865/twf_trail_nrb.txt`) the start is right and the run goes on. The
+upper tank moves to that branch at `t = 5`, the lower one at `t = 10`, and
+the rebuild at `t = 10` refuses on the same row.
+
+So there are two layers. The second round takes an unwritten zero for a
+value, a zero that stands in for an absence (`modes/settle.rs:91` to `105`),
+and `portsData_height[i]`, defined only inside the `use_portsData` branch,
+is read the same way. Under those sits a mode in which the pipe's flow is
+fixed from both of its ends, which is a structural question of its own.
+`BatchPlant_StandardWater` refuses the same way with and without the key.
+Nothing was changed, and the notes are in `park/m865_census_top_map.md`.
