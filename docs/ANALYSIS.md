@@ -101522,3 +101522,48 @@ Question 122, the Newton start after a step back taking a vector from
 past a zero crossing, was closed by Roman without a fix (word (b), 23
 December): it is taken up again when the full horizon line returns.
 Both models it concerns run in the corpus as it stands.
+
+## m857: questions 124 and 127 measured again on the head
+
+Every number here comes from single `--only` runs from the root `.msl` with
+the reference binary (md5 36ccc148, head 07bc6ea9). The outputs are in
+`/tmp/m857` and the map is in `park/m857_smpm.md`. No code changed.
+
+The four permanent-magnet machines still refuse at the walls they hit in
+November. `SMPM_CurrentSource` in Machines and in QuasiStatic hit an
+algebraic loop that does not converge in 60 Newton iterations at the start.
+`SMPM_ResistiveBraking` and the FundamentalWave current source hit a
+singular Jacobian. The mechanism under the wall has moved, though. Reduction
+7 no longer settles the rotor angle by a tie: it takes the angle, retreats,
+and on the second pass takes `smpm.airGap.psi_mr[1]`. The angle is then lost
+at reduction 15, a current sum of the voltage sensor, which has exactly one
+candidate, `smpm.phiMechanical`. Forcing the current at reduction 7, which
+was the November recipe, leaves the model structurally singular instead.
+Question 124(1), a threshold for a near-zero weight in a tie, therefore no
+longer touches the reduction that decides these models, and it has no known
+model at stake.
+
+Question 124(2) is unchanged. `dddX[1]` is -0.711 in MoistAir and -1.214 in
+FlueGasSixComponents, below the minimum of 0 that the type Density carries,
+and `Pr` is 1.95e7 in Essotherm650, above its maximum of 1e5. Three models
+are at stake.
+
+Question 124(3): the run half of the m850 census, counted between its
+section bounds, holds 123 models. 53 of them carry helper paths
+(Utilities, BaseClasses, Internal, Interfaces, Components, Partial): 21
+refuse on a parameter, 17 are unbalanced, 12 are structurally singular and 3
+refuse for other reasons. That leaves about 70 models in the real queue. The
+path test is a proxy and was not probed model by model. Five models from
+the November family table now run: GearType2, ThyristorBridge2mPulse,
+MoistAir1, MoistAir2 and AmplifierWithOpAmpDetailed.
+
+### OneAxis was taken without a word
+
+`RobotR3.OneAxis` runs on the head, checked live. The bordered choice on a
+repeated victim (925eb1f2) took it without a word on question 127. That
+used up the first of the question's two roads. FullRobot is the only model
+still at stake. Its first wall is now a structurally singular
+`axis1.gear.spring.phi_rel` equation, with 13 others of the subset tried.
+The victim probe shows `Jmotor.phi` still demoted on all six axes, so the
+tie between direct and through weights is still alive. The joint-angle
+link has shrunk to axis 1.
