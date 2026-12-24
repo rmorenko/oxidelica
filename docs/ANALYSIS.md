@@ -102040,3 +102040,18 @@ row is not an upper bound in general. A row `0 = v - der(x)` would give `x`
 order one from `v`. So link six is a new question and not the next step of
 the same chain. The chain is past five links, so by the rule for deep
 chains the map goes to a second reader.
+
+### Family B never asks the ledger
+
+The shift then probed four more models of family B from the census map:
+`PrismaticConstraint`, `SphericalConstraint`, `PointGravityWithPointMasses2`
+and `Engine1a` (`/tmp/m866/B_*.txt`). None of them consults the point check
+even once. Their member reaches no state, so the first attempt ends before
+the ledger is asked, and that is the refusal "constrains no state". Where
+the ledger does answer, it only skips the member it was asked about, so a
+verdict would still leave the first attempt refused. `RollingWheel` is the
+one model of the family that reaches the check, and it stops at link six.
+Steps (1) and (2) as built therefore cannot move family B. What that family
+lacks is a rule for a member with an empty reach whose row the system
+already holds at the point, and that is a question about the attempt loop,
+not about derivative orders.
