@@ -102176,3 +102176,39 @@ m869 counted member 0 as nonlinear in 22 of the 26. Part of that count belongs t
 ### Where the instrument is blind
 
 The point is not consistent: held rows with a residual above 1e-6 number up to 143 (`BatchPlant_StandardWater`), and the largest residual is 1.7e5 (`TanksWithOverflow`). Six models have columns that are neither unknowns nor states and are read as variables, for example 38 in `BatchPlant_StandardWater` and the friction mode flags in `FullRobot`. Rows that cannot be read at the point, holding `atan2`, `sin` or events, number up to 208 per model and are left out of the held set. So an independent verdict may hide a dependence that runs through them. In `PointGravityWithPointMasses2` member 0 is `-der(freeMotion.frame_a.R.T[1,1]) = 0`. The probe read the `der` as its own coordinate, and no held row names it, so the gap of 1.000 holds by construction. Whether `der` columns should be coordinates is a question for Roman.
+
+## Shift m871: algebraic loops outside MultiBody, a first survey
+
+This shift was a survey and built nothing. It covers the 22 models whose run half refuses in an algebraic loop, as
+listed in the m850 reference census (`park/m850_raw.txt`, rows without `(part)` and outside `Mechanics.MultiBody`).
+Head c20ef504, binary md5 b0d6b3ddb5459e6a7a5a5e7b5a5b34ea. Every command was logged before it ran
+(`/tmp/m871/r.log`), and each output is in `/tmp/m871/<model>.txt`.
+
+### Ledger
+
+All 22 already have a map in the park, from shifts m687, m698, m781, m790 and m857
+(`park/m871_loop_ledger.md`, one row per model with the refusal quoted). None was reopened.
+
+### Fresh traces
+
+14 representatives were traced with `simulate` under `OXIDELICA_NEWTON_TRAIL=1`. All 14 refuse on this head with
+the same text as in m850, so nothing has moved. The mechanisms, each with its trace file:
+
+- First full Newton step goes non-finite: SeriesPipes1 (start residual 8.29e3 at t = 8e-4, 3 NaN steps),
+  TestTemperature1 (1.45e3 at t = 0, 13 NaN steps) and MeasuringTemperature (1.6e6, 40 NaN steps). By the older
+  maps, BranchingPipes2/3/4 have the same shape, which makes six models. TestTemperature1 now fails at t = 0, where
+  m781 recorded 2e-4. The instant moved and the wall did not.
+- A step past the valid range of the medium onto a flat residual: R134a1, where p goes 3e5, then 1.0e6, then
+  -2.53e6 with the residual fixed at 0.9718. R134a2 is mapped as the same mechanism.
+- A three-phase stator in an isolated star behind an open switch. The loop converges and is then refused as
+  underdetermined. IMC_DOL_Polyphase was traced, and IMS_Start_Polyphase is the same by the older map.
+- Dead column of a Spice3 junction at zero bias: Spice3BenchmarkDifferentialPair and Spice3BenchmarkRtlInverter.
+  The solver refuses this by design.
+- Ideal switches in parallel at an event: PolyphaseRectifier and the quasi-static Rectifier.
+- Four single models: Nand, LossyGearDemo2, TestSuddenExpansion and TestJunctionTraceSubstances.
+
+### Map
+
+The map is in `park/m871_loop_map.md`. The step groups together hold eight models, and a change to the step is a
+question for Roman. The only buildable group of two or more is the star stator. The m781 attempt at it lost
+eleven models, so it needs a narrower form. No trace reached JAC_H.
