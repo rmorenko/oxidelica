@@ -102128,6 +102128,5 @@ probe build of the ledger, and that is left open.
 Later in the shift the counts of the price were taken after all, using the
 m866 probe build on `PlanarFourbar` (`/tmp/m867/pf_off.txt` and
 `pf_on.txt`). With the ledger on, reductions went from 69 to 71, while
-reduction passes went from 193 to 411 and candidates from 1216893 to
-2953532. So the cost lies in attempts beyond member 0 re-running the
+reduction passes went from 193 to 411 and candidates from 1216893 to 2953532. So the cost lies in attempts beyond member 0 re-running the
 passes, and the reductions themselves barely grew.
