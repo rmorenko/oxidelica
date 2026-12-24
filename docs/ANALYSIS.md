@@ -102287,3 +102287,53 @@ One model out of eight is below the threshold of two, so no corpus pair was run.
 in `park/m873_domain_step.{patch,md}`, and it was not measured on the heavy basket. What stands in the way of
 the rest is the Jacobian at the start point, which is a question for Roman. The single-model baselines for
 any future change to the step are in `/tmp/m873/base_*.txt` (eight files, `simulate` with the Newton trail).
+
+## Shift m874: FD-step sensitivity at the start point of the F1+F2 group
+
+The m873 domain step left seven of the eight F1+F2 models refusing at the Jacobian. The question for this
+shift was whether the direction of the first full Newton step is an artefact of the finite-difference step.
+No code was changed. Every probe ran the head binary (`471db213`, `/tmp/m874/ox1`, md5
+a8222c56b903633394381fdb45a6f364) under the existing key `OXIDELICA_FD_STEP` (`solvers/mod.rs:13`, default
+1e-8) at 1e-11, 1e-5 and 1e-3. Every command and its environment is in `/tmp/m874/journal.txt`.
+
+### TestTemperature1
+
+`simulate` with the Newton trail (`/tmp/m874/tt1_h*.txt`; the 1e-8 file is byte for byte equal to
+`/tmp/m873/base_TestTemperature1.txt`). At t = 2e-4 the first full step from a residual of 0.28 sends the
+pressure to -3.45e5 at 1e-8, 1e-5 and 1e-3 alike. The large components of the same step scale as 1/h: one goes
+2.6e10, 2.1e10 and 2.1e9 at 1e-8, 1e-5 and 1e-3. Those are columns whose true derivative is about zero. At
+1e-11 the model refuses earlier, at t = 0. The direction in pressure does not move with h. What moves is the
+size of the near-dead columns, and no h makes the step finite.
+
+### The eight models
+
+| model                | 1e-8             | 1e-11          | 1e-5   | 1e-3           |
+| -------------------- | ---------------- | -------------- | ------ | -------------- |
+| SeriesPipes1         | t = 8e-4, 3.77e4 | same           | same   | same           |
+| BranchingPipes2      | t = 8e-4, 3.06e6 | 3.30e6         | 3.06e6 | 3.07e6         |
+| BranchingPipes3      | t = 8e-4, 1.58e3 | 1.60e3         | 1.58e3 | earlier, t = 0 |
+| BranchingPipes4      | t = 8e-4, 2.32e2 | same           | same   | same           |
+| TestTemperature1     | t = 2e-4, 5.5e11 | earlier, t = 0 | 2.4e9  | 2.2e8          |
+| MeasuringTemperature | refused at t = 0 | runs           | runs   | runs           |
+| R134a1               | t = 0, 0.97      | same           | same   | same           |
+| R134a2               | t = 0, 1.37      | same           | same   | same           |
+
+Each cell gives the instant of the refusal and the residual it starts from (`/tmp/m874/sim_*_h*.txt` with
+`simulate`, `/tmp/m874/h*_*.txt` with `library check .msl --only`). The 1e-8 refusal of `MeasuringTemperature`
+was taken again on the same binary (`/tmp/m874/ctl_MT_default.txt`). `R134a1` sits on a floor of 0.97 at every
+h, which confirms with a second instrument that there is no root along the pressure.
+
+One model moves. `MeasuringTemperature` runs at all three of the other steps and refuses at the default. Its
+wall is the resolution of the difference, the same kind as MoistAir in shift 672. The other seven do not
+move, so for them the Jacobian is honest.
+
+Five controls run under all three steps, 15 of 15 (`SpringWithMass`, FundamentalWave `SMPM_VoltageSource`,
+`TestJunctionIdeal`, `IMC_DOL_Polyphase`, `IMS_Start_Polyphase`; `/tmp/m874/ctl_h*.txt`). The running corpus
+and the heavy basket were not measured. The step is global, so nothing was merged.
+
+### MoistAir on head
+
+`Modelica.Media.Examples.ReferenceAir.MoistAir1` and `MoistAir2` both run on the head with no key
+(`/tmp/m874/moistair_*.txt`). The zero column that shift 672 met at the start no longer stops them.
+
+In one line: the direction moves with h for `MeasuringTemperature` only, and does not move for the other seven.
