@@ -102387,3 +102387,32 @@ rows on both sides. By name, two models left, `IMC_DOL_Polyphase` and
 arrived. No model changed its kind of wall. `SMPM_ResistiveBraking` keeps the singular
 loop, but the loop now opens with `smpm.airGap.gamma` and not with
 `smpm.airGap.i_sr[1]`, as m875 already found. Nothing was repaired in this shift.
+
+## Shift m877: a clean corpus pair of the final hidden-at-stumble form
+
+Question 108 was answered (b), so the map of victim choice was not taken and the
+time went to single-model probes instead. One binary, `/tmp/m877/ox1` (md5
+a8222c56b903633394381fdb45a6f364, head dd2e7077), `library check .msl --list --slow 60`,
+the halves one after the other on a quiet desk. Off is `OXIDELICA_NO_HIDDEN_AT_STUMBLE=1`
+(`/tmp/m877/off.env`), on is the default (`/tmp/m877/on.env` holds no key). Files
+`/tmp/m877/c_off.txt` and `/tmp/m877/c_on.txt`:
+
+| half | flatten | run | runnable flat / run | flattening | running |
+| ---- | ------: | --: | ------------------: | ---------: | ------: |
+| off  |     986 | 863 |           867 / 813 |      5381s |   1820s |
+| on   |     986 | 865 |           867 / 815 |      5235s |   1796s |
+
+The lists differ by exactly two lines, `IMC_DOL_Polyphase` and `IMS_Start_Polyphase`
+added on the on side, with no victims. That is the m849 expectation to the line. The
+flattening counters are equal to the digit (286557 classes, 95303345 expansions,
+1404430 bodies, 1821896852 names). The run counters move a little: 24402901 to 24401119
+points, 36082964 to 36079101 Newton steps, 727 to 749 Jacobians, 1403474 to 1406932
+damped. The run half is 24s cheaper on the on side, which is inside the drift of this
+desk, so the change costs nothing a pair can see. Both `--slow 60` tops have the same
+models in the same order. The summary is in `park/m877_hidden_pair.md`.
+
+Single probes off/on/off under `--only` (`/tmp/m877/po_<model>_<half>.txt`, each with its
+`.env`): `IMC_DOL_Polyphase` is refused in 0.60s off and runs in 1.77s on;
+`IMS_Start_Polyphase` is refused in 0.83s and 0.81s off and runs in 3.17s on. So the
+two wins cost about 3.5s of run time together, and that is what running them costs.
+Nothing was changed in the compiler.
