@@ -102442,3 +102442,9 @@ directory). E6 stops the run as it should, but names the output point after the
 crossing (0.6 at an interval of 0.1, 0.75 at 0.25), the same narrowing the map already
 states for `min` and `max`. Both counterexamples are items 12 and 13 of the map's list;
 neither chapter moved, the reasons given there. Nothing was changed in the compiler.
+
+Six more probes after the push, same binary and directory, all as the map says: a
+`when` over a vector condition fires at both crossings (`E7`, `n = 2`); an `if` on a
+parameter may have unequal branches (`E8`, `x = 3`); `change` and `edge` count one turn
+each (`E9`); a comprehension over two iterators (`A5`, sum 18); `A*transpose(A)` (`A6`,
+`[1, 2] = 11`); `fill`, `identity`, `ones` and `zeros` (`A7`, 11).
