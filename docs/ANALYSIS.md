@@ -102212,3 +102212,49 @@ the same text as in m850, so nothing has moved. The mechanisms, each with its tr
 The map is in `park/m871_loop_map.md`. The step groups together hold eight models, and a change to the step is a
 question for Roman. The only buildable group of two or more is the star stator. The m781 attempt at it lost
 eleven models, so it needs a narrower form. No trace reached JAC_H.
+
+## Shift m872: the hidden-constraint search asked where the matching stumbles
+
+The star stator of the m871 map, IMC_DOL_Polyphase and IMS_Start_Polyphase, is won by asking the search for a
+constraint hidden in a sum of linear equations at the point where the matching stumbles, and not only after a
+matching that succeeded. Commit 1a1273eb makes it the default, with `OXIDELICA_NO_HIDDEN_AT_STUMBLE=1` to go back.
+
+### Where the row came from
+
+A probe under `OXIDELICA_VICTIM_PROBE` on the small model `park/m781_Open3.mo` showed the stumble: reduction 11
+differentiates `tb.starpoint.i = 0`, the balance of an isolated star, and the machine loop comes out
+underdetermined. Under the switch the same stumble is answered by `im.stator.zeroInductor.m *
+im.stator.zeroInductor.i0 = 0`, which is the star's zero-sequence current pinned alone.
+
+### Narrowing, step by step
+
+Every form was measured with `--only` on the two targets and the eleven victims of the wide m781 form:
+
+- Gate (a) alone, the stumbled row read as an integer row with a search over the whole system: no ceiling on
+  the rewrite, and `Open3` turned for five minutes on the same rewrite. With a ceiling and a check that the
+  rewrite differs from what stands, both targets run.
+- Gate (b), the search on the subset the failed matching walked through: both targets run, and 4 of the 11
+  victims fall (ResonanceCircuits, IMC_Initialize, SMEE_LoadDump, GyroscopicEffects). The probe showed that
+  these rewrites relate two names, such as rotor angles, frame positions or a signal adaptor.
+- A third gate keeps only a constraint that names exactly one unknown or state. Both targets run and all 11
+  victims run.
+
+### The corpus pair of m872
+
+One binary, ox6b (md5 557c49ac), with `--slow 60` on both halves (`/tmp/m872/off.txt`, `/tmp/m872/on.txt`). Off
+printed 986 / 863, runnable 867 / 813. On printed 986 / 865, runnable 867 / 815. The run lists are equal line
+for line except for the two targets, and there are no victims. Running took 1827 s off and 1831 s on (+0.2%).
+Flattening took 5940 s off and 5956 s on, and no conclusion is drawn from that difference. The victim
+witnesses hold, 14 of 14 (`/tmp/m872/witness_on.txt`). The heavy models were not measured.
+
+The floors were raised from the on half less the three known swings: run 862 and runnable run 812.
+
+### What the test suite can and cannot see
+
+The unit test in `hidden.rs` covers the two gates. Five small stars (`/tmp/m872/Toy*.mo`) run with or without
+the change, so a model small enough for the suite does not reach this path. The corpus is its only witness.
+
+### Narrowness on the rest of the map
+
+The other twenty models of the m871 ledger were run with `--only`, off and on, on the same binary. None moved
+in either direction (`/tmp/m872/narrow20.txt`).
