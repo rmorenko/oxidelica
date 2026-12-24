@@ -605,6 +605,11 @@ fn reduce_index_once(
     let mut denominator_reads: DenominatorReads = Default::default();
     let reads_kept = eq_reads_enabled();
     let mut last_failed: Option<usize> = None;
+    // The search asked at a stumble has a size of its own: each answer
+    // rewrites one equation, and a rewrite the matching stumbles on
+    // again must not be rewritten for ever.
+    let mut stumble_rewrites = 0usize;
+    const MAX_STUMBLE_REWRITES: usize = 32;
     let (matched_eq, eq_vars, n_alg) = loop {
         let eq_vars = incidence_of(&algebraic_eqs, &unknowns);
 
@@ -656,6 +661,58 @@ fn reduce_index_once(
             }
             break (matched_eq, eq_vars, n_alg);
         };
+
+        // A star whose zero-sequence current is pinned by the sum of
+        // several linear rows, met where the matching stumbles rather
+        // than after it succeeds: an isolated star behind an open
+        // switch stops the matching on its own balance,
+        // `tb.starpoint.i = 0`, and differentiating that row leaves the
+        // machine's loop underdetermined (`IMC_DOL_Polyphase`,
+        // /tmp/m872). The search is asked here only in its narrowest
+        // form, because the wide one - asked at every stumble over the
+        // whole system - cost eleven models (park m781): the row
+        // stumbled on must be one the search reads, the search runs on
+        // the subset the failed matching walked through, and what it
+        // finds must pin one name alone and differ from what stands.
+        if hidden_constraint_enabled()
+            && crate::hidden::hidden_at_stumble_enabled()
+            && stumble_rewrites < MAX_STUMBLE_REWRITES
+            && crate::hidden::reads_as_linear_row(
+                &algebraic_eqs[failed_eq],
+                &unknowns,
+                &states,
+                params,
+            )
+        {
+            let mut subset: Vec<usize> = vec![failed_eq];
+            for (v, seen) in visited.iter().enumerate() {
+                if *seen {
+                    if let Some(e) = matched_eq[v] {
+                        subset.push(e);
+                    }
+                }
+            }
+            let sub_eqs: Vec<(Expr, Expr)> =
+                subset.iter().map(|&e| algebraic_eqs[e].clone()).collect();
+            let found = crate::hidden::hidden_constraint(&sub_eqs, &unknowns, &states, params)
+                .map(|(i, lhs)| (subset[i], lhs))
+                .filter(|(i, lhs)| algebraic_eqs[*i] != (lhs.clone(), Expr::Number(0.0)))
+                .filter(|(_, lhs)| crate::hidden::pins_one_name(lhs, &unknowns, &states));
+            if let Some((replaced, lhs)) = found {
+                if probing_victims() {
+                    eprintln!(
+                        "hidden-at-stumble: {} = 0, stumbled on {} = {}",
+                        lhs.describe(),
+                        algebraic_eqs[failed_eq].0.describe(),
+                        algebraic_eqs[failed_eq].1.describe()
+                    );
+                }
+                stumble_rewrites += 1;
+                algebraic_eqs[replaced] = (lhs, Expr::Number(0.0));
+                worked.forget(replaced);
+                continue;
+            }
+        }
 
         if reductions >= MAX_INDEX_REDUCTIONS {
             let (lhs, rhs) = &algebraic_eqs[failed_eq];

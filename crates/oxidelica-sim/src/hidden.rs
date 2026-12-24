@@ -149,6 +149,55 @@ fn combine(
     Some(out)
 }
 
+/// Whether the search is asked where the matching stumbled, before an
+/// index reduction. On by default; `OXIDELICA_NO_HIDDEN_AT_STUMBLE=1`
+/// reduces at the stumble as before, so that one binary gives both.
+pub(crate) fn hidden_at_stumble_enabled() -> bool {
+    std::env::var("OXIDELICA_NO_HIDDEN_AT_STUMBLE").as_deref() != Ok("1")
+}
+
+/// Whether a constraint names exactly one unknown or state - the
+/// zero-sequence current of a star, `m*i0 = 0` - rather than a relation
+/// among several, which is what the matching and reduction already
+/// handle and what the wide form of the search at a stumble broke.
+pub(crate) fn pins_one_name(lhs: &Expr, unknowns: &[String], states: &[String]) -> bool {
+    let mut refs = Vec::new();
+    lhs.collect_refs(&mut refs);
+    let mut named: Vec<&str> = refs
+        .iter()
+        .map(|r| &**r)
+        .filter(|r| states.iter().any(|s| s == r) || unknowns.iter().any(|u| u == r))
+        .collect();
+    named.sort_unstable();
+    named.dedup();
+    named.len() == 1
+}
+
+/// Whether one equation reads as an integer combination of unknowns and
+/// states - the coin the search mints. The narrow form of asking the
+/// search at a stumble asks it only where the equation stumbled on is
+/// one of its own rows.
+pub(crate) fn reads_as_linear_row(
+    equation: &(Expr, Expr),
+    unknowns: &[String],
+    states: &[String],
+    params: &crate::compile::FxMap<String, f64>,
+) -> bool {
+    let unknown: HashSet<&str> = unknowns.iter().map(String::as_str).collect();
+    let mut column_of: HashMap<&str, usize> = HashMap::new();
+    for name in unknowns.iter().chain(states) {
+        let next = column_of.len();
+        column_of.entry(name.as_str()).or_insert(next);
+    }
+    let mut row = LinearRow {
+        columns: BTreeMap::new(),
+        rest: Vec::new(),
+    };
+    read_terms(&equation.0, 1, &column_of, &unknown, params, &mut row)
+        .and_then(|()| read_terms(&equation.1, -1, &column_of, &unknown, params, &mut row))
+        .is_some()
+}
+
 /// An equation every unknown has cancelled out of and a state has not:
 /// which equation it may stand in for, and the equation itself as
 /// `lhs = 0`.
@@ -584,6 +633,36 @@ mod tests {
         assert_eq!(
             dependent_row_real(&eqs, &unknowns, &[], &Default::default(), 1),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn the_search_at_a_stumble_takes_only_a_star_current_pinned_alone() {
+        // The narrow form asked where the matching stumbles: the row
+        // stumbled on must read as one of the search's own rows, and
+        // what comes back must pin a single name - the zero-sequence
+        // current of an isolated star, `3*i0 = 0` - rather than relate
+        // several, which is what cost the wide form eleven models.
+        let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let unknowns = names(&["p1", "p2", "p3", "ist"]);
+        let states = names(&["i0", "i1", "i2", "i3"]);
+        let params = Default::default();
+        let star = (parse("ist"), Expr::Number(0.0));
+        assert!(reads_as_linear_row(&star, &unknowns, &states, &params));
+        let product = (parse("p1 * p2"), Expr::Number(0.0));
+        assert!(!reads_as_linear_row(&product, &unknowns, &states, &params));
+        assert!(pins_one_name(&parse("3 * i0"), &unknowns, &states));
+        assert!(!pins_one_name(&parse("i1 - i2"), &unknowns, &states));
+        let system = vec![
+            (parse("3 * i0"), parse("p1 + p2 + p3")),
+            (parse("ist"), parse("p1 + p2 + p3")),
+            (parse("ist"), Expr::Number(0.0)),
+        ];
+        let (_, lhs) = hidden_constraint(&system, &unknowns, &states, &params).unwrap();
+        assert!(
+            pins_one_name(&lhs, &unknowns, &states),
+            "{}",
+            lhs.describe()
         );
     }
 }

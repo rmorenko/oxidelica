@@ -2084,7 +2084,14 @@ FLATTEN_FLOOR=986
 # pair /tmp/m849/pair_off.txt and pair_on.txt (binary ox1, md5
 # b0d6b3dd) printed 986 / 863 on against 860 off, no victims, running
 # 1790 s off and 1793 s on, so 863 less the same three swings.
-RUN_FLOOR=860
+# And 862 = 865 - 3: the hidden-constraint search asked where the
+# matching stumbles, made the default, won IMC_DOL_Polyphase and
+# IMS_Start_Polyphase. The pair /tmp/m872/off.txt and on.txt (binary
+# ox6b, md5 557c49ac) printed 986 / 865 on against 863 off, run lists
+# equal but for the two, no victims, running 1827 s off and 1831 s on,
+# so 865 less the same three swings (SpringWithMass,
+# SMPM_VoltageSource FW, TestJunctionIdeal).
+RUN_FLOOR=862
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2688,7 +2695,9 @@ RUNNABLE_FLATTEN_FLOOR=867
 # the pair of m845, so 811 - 3 = 808. Roman's word of 2026-12-22.
 # The switches asked before the start: SMEE_DOL and SMEE_Rectifier,
 # 811 -> 813 on /tmp/m849/pair_on.txt, so 813 - 3 = 810.
-RUNNABLE_RUN_FLOOR=810
+# The search at a stumble: IMC_DOL_Polyphase and IMS_Start_Polyphase,
+# 813 -> 815 on /tmp/m872/on.txt, so 815 - 3 = 812.
+RUNNABLE_RUN_FLOOR=812
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
