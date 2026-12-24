@@ -697,7 +697,7 @@ fn reduce_index_once(
             let found = crate::hidden::hidden_constraint(&sub_eqs, &unknowns, &states, params)
                 .map(|(i, lhs)| (subset[i], lhs))
                 .filter(|(i, lhs)| algebraic_eqs[*i] != (lhs.clone(), Expr::Number(0.0)))
-                .filter(|(_, lhs)| crate::hidden::pins_one_name(lhs, &unknowns, &states));
+                .filter(|(_, lhs)| crate::hidden::pins_one_name(lhs, &unknowns, &states, params));
             if let Some((replaced, lhs)) = found {
                 if probing_victims() {
                     eprintln!(

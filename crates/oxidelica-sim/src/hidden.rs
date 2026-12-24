@@ -156,21 +156,33 @@ pub(crate) fn hidden_at_stumble_enabled() -> bool {
     std::env::var("OXIDELICA_NO_HIDDEN_AT_STUMBLE").as_deref() != Ok("1")
 }
 
-/// Whether a constraint names exactly one unknown or state - the
-/// zero-sequence current of a star, `m*i0 = 0` - rather than a relation
-/// among several, which is what the matching and reduction already
-/// handle and what the wide form of the search at a stumble broke.
-pub(crate) fn pins_one_name(lhs: &Expr, unknowns: &[String], states: &[String]) -> bool {
-    let mut refs = Vec::new();
-    lhs.collect_refs(&mut refs);
-    let mut named: Vec<&str> = refs
-        .iter()
-        .map(|r| &**r)
-        .filter(|r| states.iter().any(|s| s == r) || unknowns.iter().any(|u| u == r))
-        .collect();
-    named.sort_unstable();
-    named.dedup();
-    named.len() == 1
+/// Whether a constraint is one name held linearly with an integer
+/// coefficient and nothing else that moves - the zero-sequence current
+/// of a star, `m*i0 = 0` - rather than a relation among several names,
+/// or a name under a function, which is what the matching and reduction
+/// already handle and what the wide form of the search at a stumble
+/// broke.
+pub(crate) fn pins_one_name(
+    lhs: &Expr,
+    unknowns: &[String],
+    states: &[String],
+    params: &crate::compile::FxMap<String, f64>,
+) -> bool {
+    let unknown: HashSet<&str> = unknowns.iter().chain(states).map(String::as_str).collect();
+    let mut column_of: HashMap<&str, usize> = HashMap::new();
+    for name in unknowns.iter().chain(states) {
+        let next = column_of.len();
+        column_of.entry(name.as_str()).or_insert(next);
+    }
+    let mut row = LinearRow {
+        columns: BTreeMap::new(),
+        rest: Vec::new(),
+    };
+    if read_terms(lhs, 1, &column_of, &unknown, params, &mut row).is_none() {
+        return false;
+    }
+    row.columns.retain(|_, v| *v != 0);
+    row.columns.len() == 1 && row.rest.is_empty()
 }
 
 /// Whether one equation reads as an integer combination of unknowns and
@@ -644,23 +656,34 @@ mod tests {
         // current of an isolated star, `3*i0 = 0` - rather than relate
         // several, which is what cost the wide form eleven models.
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let unknowns = names(&["p1", "p2", "p3", "ist"]);
+        let unknowns = names(&["p1", "p2", "p3", "istar"]);
         let states = names(&["i0", "i1", "i2", "i3"]);
         let params = Default::default();
-        let star = (parse("ist"), Expr::Number(0.0));
+        let star = (parse("istar"), Expr::Number(0.0));
         assert!(reads_as_linear_row(&star, &unknowns, &states, &params));
         let product = (parse("p1 * p2"), Expr::Number(0.0));
         assert!(!reads_as_linear_row(&product, &unknowns, &states, &params));
-        assert!(pins_one_name(&parse("3 * i0"), &unknowns, &states));
-        assert!(!pins_one_name(&parse("i1 - i2"), &unknowns, &states));
+        assert!(pins_one_name(&parse("3 * i0"), &unknowns, &states, &params));
+        assert!(!pins_one_name(
+            &parse("i1 - i2"),
+            &unknowns,
+            &states,
+            &params
+        ));
+        assert!(!pins_one_name(
+            &parse("1 - i1 * i1"),
+            &unknowns,
+            &states,
+            &params
+        ));
         let system = vec![
             (parse("3 * i0"), parse("p1 + p2 + p3")),
-            (parse("ist"), parse("p1 + p2 + p3")),
-            (parse("ist"), Expr::Number(0.0)),
+            (parse("istar"), parse("p1 + p2 + p3")),
+            (parse("istar"), Expr::Number(0.0)),
         ];
         let (_, lhs) = hidden_constraint(&system, &unknowns, &states, &params).unwrap();
         assert!(
-            pins_one_name(&lhs, &unknowns, &states),
+            pins_one_name(&lhs, &unknowns, &states, &params),
             "{}",
             lhs.describe()
         );
