@@ -102262,3 +102262,28 @@ the change, so a model small enough for the suite does not reach this path. The 
 
 The other twenty models of the m871 ledger were run with `--only`, off and on, on the same binary. None moved
 in either direction (`/tmp/m872/narrow20.txt`).
+
+## Shift m873: a step that respects the medium's domain, parked
+
+Roman's answer on the F1+F2 group of the m871 map was to build only what the solver lacks: a descent check on
+the point the retreat from a NaN residual lands on, and a bound on the medium's pressure for R134a. Both were
+built behind `OXIDELICA_DOMAIN_STEP=1` on one binary (`/tmp/m873/ox2`, md5 0918c172a0a73c62652f8c4e5376b83c).
+The bound is read from the declaration's `min` attribute, evaluated once per algebraic (`algebraic_min`), not
+from any name. A full step that carries an unknown below its `min` from a point inside goes to the line search,
+and the line search accepts only a point inside.
+
+### What the eight models did
+
+Measured with `library check .msl --only`, off and on (`/tmp/m873/off_*.txt`, `/tmp/m873/on2_*.txt`):
+`BranchingPipes3` runs under the key (36 s). The other seven still refuse. `SeriesPipes1` now refuses after
+711 s instead of 90 s, standing on an arithmetic floor at t = 5e-6. `BranchingPipes4` meets a new wall, an IF97
+saturation call at too low a pressure. `TestTemperature1` moves its floor from 5.5e11 to 8.0e6 but still
+refuses: its first full step from a residual of 0.28 is 1e11 in size, so the fault is the direction at the
+start and not the length of the step. `R134a1` stays inside its bound, but its residual stands at about 11.5
+with no root along the pressure. Five controls run under the key: `SpringWithMass`, the FundamentalWave
+`SMPM_VoltageSource`, `TestJunctionIdeal` and both m872 targets (`/tmp/m873/ctl_*.txt`).
+
+One model out of eight is below the threshold of two, so no corpus pair was run. The patch and its numbers are
+in `park/m873_domain_step.{patch,md}`, and it was not measured on the heavy basket. What stands in the way of
+the rest is the Jacobian at the start point, which is a question for Roman. The single-model baselines for
+any future change to the step are in `/tmp/m873/base_*.txt` (eight files, `simulate` with the Newton trail).
