@@ -102324,7 +102324,7 @@ was taken again on the same binary (`/tmp/m874/ctl_MT_default.txt`). `R134a1` si
 h, which confirms with a second instrument that there is no root along the pressure.
 
 One model moves. `MeasuringTemperature` runs at all three of the other steps and refuses at the default. Its
-wall is the resolution of the difference, the same kind as MoistAir in shift 672. The other seven do not
+wall depends on the difference step, as MoistAir's did in shift 672, but the window below shows a band and not a threshold. The other seven do not
 move, so for them the Jacobian is honest.
 
 Five controls run under all three steps, 15 of 15 (`SpringWithMass`, FundamentalWave `SMPM_VoltageSource`,
@@ -102335,5 +102335,13 @@ and the heavy basket were not measured. The step is global, so nothing was merge
 
 `Modelica.Media.Examples.ReferenceAir.MoistAir1` and `MoistAir2` both run on the head with no key
 (`/tmp/m874/moistair_*.txt`). The zero column that shift 672 met at the start no longer stops them.
+
+### The window of MeasuringTemperature
+
+A scan of the step on the same binary (`/tmp/m874/ctl_h*_MeasuringTemperature.txt`) shows that it runs at
+1e-11, 1e-10, 1e-6, 1e-5 and 1e-3, and refuses with the same loop at t = 0 at 1e-9, 3e-9, 5e-9, 1e-8, 2e-8,
+3e-8, 1e-7 and 3e-7. The refusal is a band of about two and a half decades that holds the default, with
+running on both sides of it. That is not a step that is simply too small or too large. A rule that moves the
+default would only move the model to the edge of the band, so it is evidence for a question and not a fix.
 
 In one line: the direction moves with h for `MeasuringTemperature` only, and does not move for the other seven.
