@@ -102366,3 +102366,24 @@ moved while the wall did not. TestJunctionTraceSubstances still turns NaN
 before any Newton step, in two calls of the MoistAir `T_phX` root search that
 do not bracket the root. The MoistAir wall that left in m874 is a different
 one. Nothing was repaired in this shift.
+
+## Shift m876: the walls of question 108 and the census after hidden-at-stumble
+
+Measured on a5b171d8 with `/tmp/m876/ox1` (md5 a8222c56b903633394381fdb45a6f364),
+`library check .msl --refused --only <name>`, files `/tmp/m876/w_<name>.txt`. All three
+models still stop at the structurally singular wall, with the same member as in the
+m850 census and with the 31 other equations of the singular subset tried:
+
+- `IMC_DOL_CommonLeakage`: same wall, same member,
+  `aimc0.stator.electroMagneticConverter.singlePhaseElectroMagneticConverter[5].port_p.V_m.im = ...[4].port_n.V_m.im`.
+- `PrismaticConstraint`: same wall, same member, `bodyOfConstraint.body.frame_a.R.T[1,3] = 2 * (...)`.
+- `PointGravityWithPointMasses2`: same wall, same member, `-der(freeMotion.frame_a.R.T[1,1]) = 0`.
+
+The census on the same tree (`/tmp/m876/census.txt`, raw `/tmp/m876/raw.txt`) against
+m850 (`/tmp/m850/census.txt`), counted between the section headers: the flatten half
+stays at 40 models in 20 rows, and the run half goes from 123 to 121 models with 28
+rows on both sides. By name, two models left, `IMC_DOL_Polyphase` and
+`IMS_Start_Polyphase`, which is the pair the hidden-at-stumble change won. None
+arrived. No model changed its kind of wall. `SMPM_ResistiveBraking` keeps the singular
+loop, but the loop now opens with `smpm.airGap.gamma` and not with
+`smpm.airGap.i_sr[1]`, as m875 already found. Nothing was repaired in this shift.
