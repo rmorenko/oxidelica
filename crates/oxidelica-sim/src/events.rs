@@ -760,7 +760,16 @@ impl CompiledModel {
                     else {
                         continue;
                     };
-                    fired[index][branch] = true;
+                    // Every edge seen in this round is spent in it, the
+                    // ones a higher branch shadowed as much as the one that
+                    // fired: `when a ... elsewhen b` is `edge(a)` before
+                    // `edge(b)`, and a `b` that rose with `a` must not fire
+                    // on the next round of the same event (8.3.5).
+                    for b in 0..clause.branches.len() {
+                        if now[index][b] && !before_event[index][b] {
+                            fired[index][b] = true;
+                        }
+                    }
                     acted = true;
                     for action in &clause.branches[branch].actions {
                         match action {

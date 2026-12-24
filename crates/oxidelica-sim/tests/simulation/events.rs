@@ -1713,3 +1713,20 @@ fn a_clutch_ringing_between_two_sliding_modes_comes_to_rest_stuck() {
     let last = result.rows.last().unwrap();
     assert!((last[0] - 0.1).abs() < 1e-9, "stopped at t = {}", last[0]);
 }
+
+#[test]
+fn elsewhen_fires_one_branch_when_two_conditions_rise_together() {
+    // 8.3.5: `when a ... elsewhen b` is a priority list on one event. Both
+    // rise at t = 0.5; only the first branch may act, and the second must
+    // not fire on the next round of the same event iteration.
+    let result = run("model E Boolean a = time > 0.5; Boolean b = time > 0.5; \
+         discrete Real y(start = 0, fixed = true); \
+         discrete Integer n(start = 0, fixed = true); \
+         equation when a then y = 1; n = pre(n) + 1; \
+         elsewhen b then y = 2; n = pre(n) + 10; end when; \
+         annotation(experiment(StopTime=1.0, Interval=0.1)); end E;");
+    let y = result.columns.iter().position(|c| c == "y").unwrap();
+    let n = result.columns.iter().position(|c| c == "n").unwrap();
+    let last = result.rows.last().unwrap();
+    assert_eq!((last[y], last[n]), (1.0, 1.0));
+}
