@@ -102171,7 +102171,7 @@ The member 0 of `PrismaticConstraint` is the alias `world.frame_b.R.T[3,3] = fix
 
 ### What this says about m869
 
-m869 counted member 0 as nonlinear in 22 of the 26. Part of that count belongs to its reader: the affine reader in the m869 probe sends the number 0 to `real_of`, which refuses zero, so `n2.i = 0` was called "nonlinear or constant term". The production reader `read_real` has the arm for zero (hidden.rs:343). The probe copy did not. So "the dependence runs through nonlinear rows" stands only for the six independent MultiBody and machine models. For the 18 the dependence is linear, with unit coefficients.
+m869 counted member 0 as nonlinear in 22 of the 26. Part of that count belongs to its reader: the affine reader in the m869 probe sends the number 0 to `real_of`, which refuses zero, so `n2.i = 0` was called "nonlinear or constant term". The production reader `read_real` has the arm for zero (hidden.rs:344). The probe copy did not. So "the dependence runs through nonlinear rows" stands only for the six independent MultiBody and machine models. For the 18 the dependence is linear, with unit coefficients.
 
 ### Where the instrument is blind
 
