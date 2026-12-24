@@ -102082,3 +102082,45 @@ shift (`/tmp/m866/heavy.sh`, commands in `/tmp/m866/h.cmd`). Its output goes
 to `/tmp/m866/h_off.txt` and `h_on.txt`, and `/tmp/m866/heavy.done` marks
 its end. It outlives the shift on purpose and is no orphan before that file
 exists. Its verdict belongs to the next review.
+
+## m867: a second reader of the m866 map, and what family B refuses on
+
+Nothing in the compiler changed. Three findings, all from prints.
+
+The heavy pair of m866 was still running when this shift began: the off
+half at 16 of 17 models, process 36806 with 63 minutes of CPU, the on half
+not yet started, and `/tmp/m866/heavy.done` absent. It was left alone. Its
+verdict belongs to the next review.
+
+### Link six read again
+
+`/tmp/m866/rw_bound.txt` (89 lines of the bound probe on `RollingWheel`)
+confirms link six with one correction. `s` appears in one row only, the
+alias `r_road_0[1] = s`, where both sides are unbounded, and it is never
+under a derivative. `delta_0[1..3]` stand bare in three implicit contact
+rows, and every one of those rows holds at least two unbounded names. So a
+rule that bounds a bare name through one implicit row would not fire here
+at all, even where it is sound. It is sound only where the row's partial
+derivative in that name is nonzero at the point. What would bound the
+contact geometry is a square block of rows that is regular at the point.
+That makes a seventh link, and it raises a question for Roman: may an order
+bound lean on a block that is regular only at the start point? Map:
+`park/m867_second_reader.md`.
+
+### Family B
+
+The existing victim probe, run on the clean head binary
+(`/tmp/m867/B_*.txt`, commands in `/tmp/m867/b.cmd`), shows why each member
+of the refusing reduction was let go. In `Engine1a` (reduction 98),
+`PointGravityWithPointMasses2` (63), `PrismaticConstraint` (18) and
+`SphericalConstraint` (34), every member is turned away because it would
+add a row the system already holds, or would differentiate an equation a
+second time. Each held row is the derivative of a fixed frame's constant
+set to zero. So the members are redundant rather than inconsistent, and
+the attempt loop has no outcome for "redundant". The map and its price
+(about 30 to 60 lines at `once.rs:1582-1605`, with risk to the 28 models in
+the "constrains no state" row) are in `park/m867_attempt_loop.md`. Nothing
+was built.
+
+The structure of the 19% price was not measured: counting calls needs a
+probe build of the ledger, and that is left open.
