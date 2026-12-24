@@ -102345,3 +102345,24 @@ running on both sides of it. That is not a step that is simply too small or too 
 default would only move the model to the edge of the band, so it is evidence for a question and not a fix.
 
 In one line: the direction moves with h for `MeasuringTemperature` only, and does not move for the other seven.
+
+## Shift m875: the F1+F2 line closed, and the loop ledger checked at head
+
+The F1+F2 line is closed until Compliance by Roman's word of 24 December.
+The two probes are done: at the start point the Jacobian is honest for seven
+of the eight models, and only MeasuringTemperature refuses, inside a band of
+FD steps from 1e-9 to 3e-7 around the default. The domain-aware step stays
+parked, unmerged, and the eight models stand where they stood.
+
+The loop ledger was taken on c20ef504, before the hidden-at-stumble change.
+It was checked again on 83bb466c with `library check .msl --refused --only`
+for the twelve names outside F1+F2 and outside the won Polyphase pair. The
+binary has md5 a8222c56b903633394381fdb45a6f364, and the files are
+/tmp/m875/f<#>.txt. All twelve still refuse and none runs. Ten refuse at the
+same wall, with the same kind and the same time as in the table.
+SMPM_ResistiveBraking keeps its kind (singular Jacobian) and its time
+(t = 0.004), but its loop now opens with `smpm.airGap.gamma`, so the members
+moved while the wall did not. TestJunctionTraceSubstances still turns NaN
+before any Newton step, in two calls of the MoistAir `T_phX` root search that
+do not bracket the root. The MoistAir wall that left in m874 is a different
+one. Nothing was repaired in this shift.
