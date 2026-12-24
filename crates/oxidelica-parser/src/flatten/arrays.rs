@@ -1218,7 +1218,7 @@ pub(super) fn expand_call(
     // layer works out whole: any other built-in keeps its dot, which is
     // how the passes after this one tell it from a namesake.
     let name = match name.strip_prefix('.') {
-        Some(bare @ ("sum" | "product" | "min" | "max" | "vector" | "scalar"))
+        Some(bare @ ("sum" | "product" | "min" | "max" | "vector" | "matrix" | "scalar"))
             if args.len() == 1 && !imported_builtins_kept() && registry.get(bare).is_none() =>
         {
             bare
@@ -1380,7 +1380,7 @@ pub(super) fn expand_call(
         // an empty array has nothing to start from at all.
         // `sum`, `product`, `min`, `max` and `vector`: one value
         // read off a whole array.
-        ("sum" | "product" | "min" | "max" | "vector", 1) => {
+        ("sum" | "product" | "min" | "max" | "vector" | "matrix", 1) => {
             folded_over_an_array(name, &args[0], shapes, registry, scope, imports, depth)
         }
         // `scalar(A)` is the one element of an array whose every

@@ -455,6 +455,36 @@ pub(super) fn folded_over_an_array(
             value.flatten_into(&mut items);
             Ok(Value::Array(items.into_iter().map(Value::Scalar).collect()))
         }
+        // `matrix(A)` is `A` with two dimensions (10.4): a number is
+        // 1x1, a vector of n a column n x 1, a matrix itself. Any
+        // dimension past the second must be one long and is dropped;
+        // one that is not is refused by name rather than folded away.
+        ("matrix", 1) => {
+            let value = recur(&args[0])?;
+            let shape = value.shape();
+            if shape.iter().skip(2).any(|length| *length != 1) {
+                return Err(format!(
+                    "`matrix` reads an array whose dimensions past the second are one long, \
+                     and `{}` is of shape {shape:?}",
+                    match &args[0] {
+                        Expr::Ref(name) => name.clone(),
+                        other => format!("{other:?}"),
+                    }
+                ));
+            }
+            let rows = shape.first().copied().unwrap_or(1);
+            let columns = shape.get(1).copied().unwrap_or(1);
+            let mut items = Vec::new();
+            value.flatten_into(&mut items);
+            let mut items = items.into_iter();
+            Ok(Value::Array(
+                (0..rows)
+                    .map(|_| {
+                        Value::Array(items.by_ref().take(columns).map(Value::Scalar).collect())
+                    })
+                    .collect(),
+            ))
+        }
         // `zeros(n)`, `zeros(n, m)`, `zeros(n, m, k)` - as many
         // dimensions as it is given, and the same for `ones`.
         _ => unreachable!("only the folds reach here"),

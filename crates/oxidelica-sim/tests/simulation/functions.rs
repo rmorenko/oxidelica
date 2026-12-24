@@ -5582,3 +5582,27 @@ fn a_walked_array_of_operator_records_is_a_row_per_record() {
         last_of(&result, "z")
     );
 }
+
+#[test]
+fn matrix_promotes_a_vector_to_a_column() {
+    // 10.4: matrix({4,5}) is 2x1, and vector of it is {4,5} again.
+    let result = run("model A Real d[2]; Real q; \
+         equation d = vector(matrix({4, 5})) * (1 + 0 * time); q = 10 * d[1] + d[2]; \
+         annotation(experiment(StopTime=1.0, Interval=0.5)); end A;");
+    let q = result.columns.iter().position(|c| c == "q").unwrap();
+    assert_eq!(result.rows.last().unwrap()[q], 45.0);
+}
+
+#[test]
+fn matrix_refuses_a_third_dimension_longer_than_one() {
+    let why = parse_model(
+        "model A parameter Real b[2, 2, 2] = fill(1, 2, 2, 2); Real m[2, 2]; \
+         equation m = matrix(b) * time; end A;",
+    )
+    .unwrap_err()
+    .message;
+    assert!(
+        why.contains("`matrix` reads") && why.contains("`b`"),
+        "{why}"
+    );
+}
