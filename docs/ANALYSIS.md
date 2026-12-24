@@ -102130,3 +102130,13 @@ m866 probe build on `PlanarFourbar` (`/tmp/m867/pf_off.txt` and
 `pf_on.txt`). With the ledger on, reductions went from 69 to 71, while
 reduction passes went from 193 to 411 and candidates from 1216893 to 2953532. So the cost lies in attempts beyond member 0 re-running the
 passes, and the reductions themselves barely grew.
+
+## Shift m868: the heavy pair, the walls of 108 and a third outcome that never fires
+
+CI on d32b0cdf, run 51484082009, finished green. Its twin d51c9418, run 51484041494, failed on coverage and linters, and d32b0cdf repaired that.
+
+The heavy pair m866 finished on both halves with exit code 0 (peak memory 2.4 GB off, 3.8 GB on). Both halves read 17 models, 17 flatten and 1 runs, and the run lists are equal line for line, so there are no victims and no wins. The run half went from 3014 s to 3433 s. That number is dirty, because a review and other shifts were running beside the pair, so it is quoted as a sign only.
+
+Roman's word on question 135 was the shelf. The ledger patch and its maps stay parked, and question 108 is back on the table. Its walls were reshot on head d32b0cdf with a binary whose md5 equals the reference 36ccc148. The refusals of IMC_DOL_CommonLeakage, PrismaticConstraint and PointGravityWithPointMasses2 match /tmp/m850/raw.txt byte for byte, so the stake stands at three models.
+
+The first road he named was a third outcome for the attempt loop, which would drop a member that the system already holds instead of refusing it. Before anything was built, a probe asked the two exact-identity judges about the equation the matching stumbled on: is it an identical row elsewhere in the system, and does its residual follow from the alias classes? The probe covered all 26 models of the "constrains no state" row. The answer was false on both counts in 26 of 26. The rows the earlier map called held belong to the differentiated members, which the loop already lets go. Member 0 is held by no exact identity in any model of the row. An outcome judged that way would never fire, and any looser judge would be a test on spelling. So nothing was built. The cards are park/m868_108_walls.md and park/m868_third_outcome.md.
