@@ -102055,3 +102055,30 @@ Steps (1) and (2) as built therefore cannot move family B. What that family
 lacks is a rule for a member with an empty reach whose row the system
 already holds at the point, and that is a question about the attempt loop,
 not about derivative orders.
+
+### The pair, the census and the heavy pair
+
+The gates had gone green, so the corpus pair was taken as well, with one
+binary `ox7`, `--slow 60` on both halves and a 24 GB ceiling
+(`/tmp/m866/{off,on}.txt`, the commands beside them). Both halves flatten
+986 models and run 863, with 867 and 813 runnable. The run lists have md5
+`cee38eb5`, the etalon of m849, in both halves. There are no victims and no
+wins. The run half went from 1781 s to 2120 s, which is 19% and far over the
+ceiling of 6%. The carriers that `--slow` names are refused MultiBody models.
+`PlanarFourbar` went from 9.4 s to 79.4 s, `Engine1a` from 14.8 s to 62.2 s,
+the wheel sets from about 15 s to about 30 s, and a dozen more rose by 5 to
+10 s each. So the patch is not to be merged as it stands, even apart from
+moving nothing.
+
+The census with the patched build (`/tmp/m866/census.txt`) has the same
+counted sections as the etalon `park/m850_census.txt`: 40 models in 20 rows
+would not flatten, and 123 models in 28 rows would not run. Three models
+moved between rows. `SMPM_ResistiveBraking` and `PlanarFourbar` now refuse
+as "constrains no state", and `PointGravityWithPointMasses2` names another
+equation in the same row.
+
+The heavy pair, with the same binary and key, was started at the end of the
+shift (`/tmp/m866/heavy.sh`, commands in `/tmp/m866/h.cmd`). Its output goes
+to `/tmp/m866/h_off.txt` and `h_on.txt`, and `/tmp/m866/heavy.done` marks
+its end. It outlives the shift on purpose and is no orphan before that file
+exists. Its verdict belongs to the next review.
