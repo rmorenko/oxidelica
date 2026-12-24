@@ -101974,3 +101974,69 @@ is read the same way. Under those sits a mode in which the pipe's flow is
 fixed from both of its ends, which is a structural question of its own.
 `BatchPlant_StandardWater` refuses the same way with and without the key.
 Nothing was changed, and the notes are in `park/m865_census_top_map.md`.
+
+## m866: the angular velocity recorded, and where the ledger still goes blind
+
+Shift 866 put step (2) of question 135 on top of the parked order ledger.
+Step (2) is the flattener's record of which names are angular velocities.
+The head was `3f9b76b9`. The clean binary matched the etalon (`36ccc148`),
+and the ox12 experiment of shift 865 applied cleanly as step (1). The
+combined patch, with its notes, is `park/m866_order_ledger2.patch` and
+`park/m866_order_ledger2.md`. Nothing went into `main`.
+
+### What the flattener now records
+
+The flat model carries a new list, `Model::angular_velocities`. It holds
+the scalars of the field `w` of every instance that the flattener's own
+record table files under the resolved class
+`Modelica.Mechanics.MultiBody.Frames.Orientation`. The class comes from
+the table and not from the spelling of a path. The ledger closes this list
+over bare aliases `a = b`, so a body's `w_a` joins its frame's `R.w`, and a
+state inside the class takes order one as its root instead of zero.
+
+The gate probe found a second root of the blindness. `revolute1.w` is a
+state whose position `phi` had been demoted. Its `der(phi) = w` was by then
+an algebraic row, so `w` was rooted at zero, and through `R_rel.w = e*w` it
+dragged every frame's `R.w` down to zero. A state tied to a `der(...)` by an
+algebraic row is no longer a root, and it is bounded by its rows the way an
+unknown is. Two unit tests cover the two rules, and each went red with its
+fix taken out.
+
+### Gates sighted, consumer silent
+
+The gates went green on all three models. On `S0`, `body1.w_a[1..3]` and
+`frame_a.R.w[1,3]` came out at order one in all 32 reductions. On both
+wheel sets they did so in all 43 reductions, and so did `revolute1.frame_a.R.w[3]`,
+the base that shift 865 found blind. Every zero left in the probe output is
+a true constant, such as a fixed frame's `R.w = 0`.
+
+The outcome did not move. With one binary (`ox7`, md5 `bc78dc83`) and the
+key `OXIDELICA_NO_ORDER_LEDGER=1` as the off half, `S0` gave the same
+singular loop of 34 names both ways. `RollingWheelSetPulling` was refused
+both ways and its run went from 7.7 s to 14.0 s. `RollingWheelSetDriving`
+went from 8.6 s to 15.0 s, and `RollingWheel` from 4.9 s to 5.2 s. The
+files are `/tmp/m866/s0_{off7,on7}.txt`, `/tmp/m866/only7_*` and
+`/tmp/m866/rw_{off,on}.txt`. Since no model moved, the corpus pair, the
+census and the heavy pair were not run. A victims measurement is still owed
+if the patch is ever taken up.
+
+### The chain behind the silence
+
+Each probe took one link, and the commands are in `/tmp/m866/g.cmd`:
+
+1. The record of (2).
+2. Velocity states whose position was demoted were rooted at zero.
+3. Names of the member's own order were frozen at a start of 0.0.
+4. Settling stopped at a residual copy `w - der_theta = 0`.
+5. Unrooted states got no bounds from their rows.
+6. Not taken. In `RollingWheel`, `s`, `r_road_0`, `delta_0`, `vContact_0`
+   and `f_wheel_0` have no bound (`/tmp/m866/rw_bound.txt`).
+
+The road coordinate `s` is fixed only by the implicit row
+`0 = delta_0 . e_long_0`, so the names that hang from it stay columns, and
+every contact row becomes a product of two columns, which elimination
+cannot read (`/tmp/m866/rw_unread.txt`). A bound taken through an implicit
+row is not an upper bound in general. A row `0 = v - der(x)` would give `x`
+order one from `v`. So link six is a new question and not the next step of
+the same chain. The chain is past five links, so by the rule for deep
+chains the map goes to a second reader.
