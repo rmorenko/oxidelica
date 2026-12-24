@@ -102416,3 +102416,29 @@ Single probes off/on/off under `--only` (`/tmp/m877/po_<model>_<half>.txt`, each
 `IMS_Start_Polyphase` is refused in 0.83s and 0.81s off and runs in 3.17s on. So the
 two wins cost about 3.5s of run time together, and that is what running them costs.
 Nothing was changed in the compiler.
+
+## Shift m878: probes of chapters 8 and 10 of the coverage map
+
+Both chapters stand at Mostly, and the map says anything it does not list works. One
+binary, `/tmp/m878/ox1` (md5 a8222c56b903633394381fdb45a6f364, head 20d395bb, in
+`/tmp/m878/journal.txt`), `simulate --stop 1`, models in `/tmp/m878`.
+
+| probe | claim                                                 | outcome                               |
+| ----- | ----------------------------------------------------- | ------------------------------------- |
+| E1    | 8.3.5: the first of two branches turning at once wins | counterexample: `y = 2, n = 10`       |
+| E2    | 8.3.6: `reinit(x, 0)` at 0.5 with `der(x) = 1`        | passes, `x(1) = 0.5`                  |
+| E3    | 8.3.2: `for` over `1:n`, `n = 2*k`, `k = 3`           | passes, sum 21                        |
+| E4    | 8.3.4: unbalanced run-time `if` branches are an error | honest refusal naming both counts     |
+| E5    | 8.6: initial equation `x = 2` with `when initial()`   | passes, `x(1) = 0.73576 = 2/e`, `c=7` |
+| E6    | 8.3.7: `assert` broken in the middle of the run       | honest refusal, reported at t = 0.6   |
+| A1    | 10.5: `end` inside a slice, `v[end-2:end]`            | passes, `{3, 4, 5}`                   |
+| A2    | 10.3.1: `cat`, `vector`, `matrix`                     | counterexample: `matrix` unknown      |
+| A3    | 12.4.6: scalar function called on a vector            | passes, `{1, 4, 9}`, sum 14           |
+| A4    | 10.3: `size(p, 1)` in a dimension                     | passes, sum 4, `n = 4`                |
+
+E1 is a wrong number, the worst kind: the same condition in both branches of one
+`when` takes the `elsewhen`, on `dopri45` and on `rk4` (`E1b`, `E1c` and `E1r` in the same
+directory). E6 stops the run as it should, but names the output point after the
+crossing (0.6 at an interval of 0.1, 0.75 at 0.25), the same narrowing the map already
+states for `min` and `max`. Both counterexamples are items 12 and 13 of the map's list;
+neither chapter moved, the reasons given there. Nothing was changed in the compiler.
