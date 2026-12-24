@@ -102238,6 +102238,10 @@ Every form was measured with `--only` on the two targets and the eleven victims 
   these rewrites relate two names, such as rotor angles, frame positions or a signal adaptor.
 - A third gate keeps only a constraint that names exactly one unknown or state. Both targets run and all 11
   victims run.
+- The preflight then caught that the third gate counted names and not terms: `2 - x*x - 1 = 0` passed as one
+  name, and the unit test of the constraint ceiling met a different wall. The gate now requires one name held
+  linearly with an integer coefficient and nothing else that moves. On that final binary (ox12, md5 a8222c56)
+  both targets and all 11 victims were run again with `--only`, and all 13 run.
 
 ### The corpus pair of m872
 
