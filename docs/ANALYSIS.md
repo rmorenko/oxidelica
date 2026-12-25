@@ -102634,3 +102634,36 @@ in the MSL text. Roman's word on items 52/53 arrived during the shift: carry the
 of a local constant through inlining for Hysteresis, keep the honest refusal for the
 thyristors, and do not merge `literal_any`. Following the brief, nothing for units was
 built, and the brief for the word belongs to the parse. Map: `park/m883_units_six.md`.
+
+## Shift m884: a test without the library, and the unit of a body's constant carried
+
+The test `a_unit_refusal_can_be_asked_where_it_was_made` (cli.rs:1346) imported
+`Modelica.Units.SI`. The CI runners have no standard library, so it failed there with
+`unknown type SI.Length` while passing on a desk that holds `.msl`. Two local unit types
+now say the same thing to the judge. Commit 3b143daf, pushed at once.
+
+Roman's word on item 52 was to carry the unit of a local constant through inlining. The
+Everett function (`FluxTubes/Utilities/everett.mo:19`) declares `SI.MagneticFluxDensity
+unitT = 1` and multiplies by it. Inlining folded it to a bare 1, and check.rs:560 read
+`kg.s-2.A-1 against 1`. The small model `/tmp/m884/H1.mo` was red without the change on
+`/tmp/m884/ox0` (head 3b143daf, md5 b3c8bd68f2401494facec77aeb158bb5). The change mints
+such a local as a name the flat model declares with its unit, through the carrier a
+medium's constant already uses (`mint_local_constant`, flatten/constants.rs). Three
+conditions apply: the value names nothing, the unit is not 1, and the call is being
+inlined into an equation and no parameter is being settled. With the change, H1 runs
+with J = 0.95. The test `a_local_constant_keeps_its_unit_through_inlining` goes red under
+`OXIDELICA_NO_LOCAL_UNIT_MINT=1`. Commit 26738e90.
+
+The corpus pair ran `/tmp/m884/ox0` against `/tmp/m884/ox2` (md5
+7c262c8066bc28e2c407e5914a2df996), `--list --slow 60` on both halves. Files are `/tmp/m884/p_off.txt` and
+`p_on.txt`. Flatten 986 to 987, run 865 to 866, runnable 867/815 to 868/816. The sorted
+flat and ran lists, 1851 and 1853 lines, differ by `HysteresisModelComparison` alone, in
+both lists: one model won, 0 victims. The halves ran side by side, so the time is not
+judged (run 2282 s against 2243 s). Floors are left to the judge's print. The heavy
+models were not measured.
+
+The next flattening group by size is the seven C functions, all probed. They are
+`scanReal` (2, a sibling of the built `scanInteger`, the cheapest candidate), the
+`usertab` tests (3, C written in an annotation, an honest refusal), `writeRealMatrix`
+(1) and `getenv` (1). All are raised at inlining.rs:540. Map:
+`park/m884_c_functions.md`. Nothing was built for them.
