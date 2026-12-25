@@ -102448,3 +102448,42 @@ Six more probes after the push, same binary and directory, all as the map says: 
 parameter may have unequal branches (`E8`, `x = 3`); `change` and `edge` count one turn
 each (`E9`); a comprehension over two iterators (`A5`, sum 18); `A*transpose(A)` (`A6`,
 `[1, 2] = 11`); `fill`, `identity`, `ones` and `zeros` (`A7`, 11).
+
+## Shift m879: the elsewhen priority and matrix, mended
+
+Both counterexamples of shift m878 are mended, items 12 and 13 of the map's list.
+
+E1. The event iteration chose the first branch that had just risen and had not fired,
+and marked only that branch as spent. With `a` and `b` both rising at 0.5, round one
+fired `a`, and round two of the same event found `b` still a fresh edge and fired it as
+well: `y = 2`, `n = 10` (`OXIDELICA_EVENT_TRAIL` on `/tmp/m879/ox1`, md5
+a8222c56b903633394381fdb45a6f364, the binary of the m877 reference). Now every edge seen
+in a round is spent in it, and the run ends at `y = 1`, `n = 1`. Test
+`elsewhen_fires_one_branch_when_two_conditions_rise_together`, red without the change at
+`(2.0, 10.0)`.
+
+A2. `matrix(A)` is now read as 10.4 promotes: a number to 1x1, a vector of n to an n x 1
+column, a matrix as itself, dimensions past the second dropped when one long and refused
+by name otherwise. Only the compiler's own name is read, as with `vector`. The probe
+gives `q = 305`. Tests `matrix_promotes_a_vector_to_a_column` and
+`matrix_refuses_a_third_dimension_longer_than_one`, both red without the change. In the
+library `matrix(` appears only inside the bodies of `Math.Matrices` (Riccati and
+Sylvester solvers), which no corpus example calls.
+
+Before the corpus, the 53 running examples drawing on the four classes that write
+`elsewhen` (`MathBoolean`, `Digital`, `Math.Random`, `SoftStartControl`) were run one
+by one under both binaries (`/tmp/m879/p2.txt`): all 53 run under both, and 22 take one
+or two output points fewer, which is the second round of an event no longer taken.
+`HalfAdder`'s full trajectory is byte for byte the same under both (5015 lines, 10
+events).
+
+One corpus run with both changes, `/tmp/m879/ox4` (in `/tmp/m879/journal.txt`), against
+`/tmp/m877/c_on.txt`, the print of the same code tree without them: flatten 986 = 986 and
+run 865 = 865, both lists equal line for line; runnable 867 / 815 on both. Running half
+1796 s to 1814 s (+1.0%), flattening 5235 s to 5522 s, the latter with the 53 single
+runs sharing the desk, so not a cost of a change that does not touch flattening's
+counted work. No victims, no wins.
+
+Not measured on the heavy models: the preflight ran with `--quick`, and neither change
+was timed on `scripts/heavy_models.txt`. The quick preflight passed
+(`/tmp/m879/preflight.txt`), its library step printing 986 / 865 and 867 / 815.

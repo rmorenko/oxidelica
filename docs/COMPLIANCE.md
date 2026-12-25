@@ -975,21 +975,20 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     where there are eleven: the tick at 0.5 is lost. Without the switch
     both count eleven.
 12. Ch. 8: of a `when` and its `elsewhen` turning true at one instant,
-    the `elsewhen` is taken, where 8.3.5 gives the first branch
-    priority. With `when a then y = 1; n = pre(n) + 1; elsewhen b then
-y = 2; n = pre(n) + 10; end when` and `a`, `b` both `time > 0.5`,
-    the run ends at `y = 2`, `n = 10` where `y = 1`, `n = 1` is owed,
-    on `dopri45` and `rk4` alike, and so it does with the same `a` in
-    both branches or with `time > 0.5` written twice. Conditions that
-    turn at different instants are taken in order. Probe m878 `E1`.
-    Chapter 8 stays at Mostly: the wrong answer needs two branches of one
-    clause turning at once, which is narrow, though it is a wrong number
-    and not a refusal.
-13. Ch. 10: `matrix` is not known - `vector(matrix({4, 5}))` is refused
-    with "unknown function `matrix`", where 10.3.1 lists it beside
-    `vector` and `scalar`; `vector({{4}, {5}})` alone runs to `{4, 5}`.
-    Probe m878 `A2`. Chapter 10 stays at Mostly: one conversion
-    function refused by name is a gap, not a wrong answer.
+    the `elsewhen` was taken, where 8.3.5 gives the first branch
+    priority (probe m878 `E1`: `y = 2`, `n = 10` where `y = 1`, `n = 1`
+    is owed). Mended: the event iteration spent only the edge of the
+    branch that fired, so the shadowed one fired on the next round of
+    the same event; every edge seen in a round is now spent in it. Test
+    `elsewhen_fires_one_branch_when_two_conditions_rise_together`.
+    Chapter 8 stays at Mostly.
+13. Ch. 10: `matrix` was not known - `vector(matrix({4, 5}))` was
+    refused with "unknown function `matrix`" (probe m878 `A2`). Mended:
+    `matrix` promotes to two dimensions and refuses by name an argument
+    with a dimension past the second longer than one. Tests
+    `matrix_promotes_a_vector_to_a_column` and
+    `matrix_refuses_a_third_dimension_longer_than_one`. Chapter 10 stays
+    at Mostly.
 
 The rest came back as the map says:
 
