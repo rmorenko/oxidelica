@@ -863,76 +863,6 @@ impl<'a> EvalCtx<'a> {
     }
 }
 
-#[cfg(test)]
-mod eval_context_tests {
-    use super::EvalCtx;
-    use crate::code::eval;
-    use oxidelica_parser::{BinOp, Expr};
-    use std::sync::Arc;
-
-    /// The struct literal this helper replaced in sixteen places, and
-    /// the helper, must work the same expression out to the same bits -
-    /// otherwise the move was not a move. The expression reads both the
-    /// clock and a name, so a context carrying any other time, or any
-    /// other table, fails.
-    #[test]
-    fn the_helper_and_the_literal_it_replaced_agree_to_the_bit() {
-        let vars = FromIterator::from_iter([("a".to_string(), 0.25)]);
-        let expr = Expr::Bin(
-            BinOp::Add,
-            Arc::new(Expr::Time),
-            Arc::new(Expr::Ref("a".to_string())),
-        );
-        let by_hand = EvalCtx {
-            vars: &vars,
-            time: 0.5,
-            programs: None,
-            depth: 0,
-        };
-        let through_helper = EvalCtx::without_bodies(&vars, 0.5);
-        let left = eval(&expr, &by_hand).expect("the literal evaluates it");
-        let right = eval(&expr, &through_helper).expect("so does the helper");
-        assert_eq!(
-            left.to_bits(),
-            right.to_bits(),
-            "a pure move keeps the bits"
-        );
-        assert_eq!(
-            left.to_bits(),
-            0.75f64.to_bits(),
-            "and the bits are the sum"
-        );
-    }
-
-    /// What the name promises is that the bodies are withheld, and that
-    /// is the whole of why the context exists: offering them here would
-    /// let a call be walked in sixteen places that were written not to
-    /// walk one. The depth is zero for the same reason - there is no
-    /// walk under way to be at a depth in.
-    #[test]
-    fn the_bodies_are_withheld_and_nothing_has_been_walked() {
-        let vars = FromIterator::from_iter([("a".to_string(), 2.0)]);
-        let ctx = EvalCtx::without_bodies(&vars, 3.0);
-        assert!(ctx.programs.is_none(), "the bodies are withheld");
-        assert_eq!(ctx.depth, 0, "and no walk has gone any depth");
-        assert_eq!(ctx.time, 3.0, "the clock is the one handed in");
-        assert_eq!(ctx.vars.get("a"), Some(&2.0), "over the names handed in");
-    }
-
-    /// A caller hands in `f64::NAN` where no clock is running, so that
-    /// an expression reading the clock answers with a number that is not
-    /// one. A helper that fixed the time at zero would answer a
-    /// plausible value instead, which is the mistake this project has
-    /// paid for three times under the name `unwrap_or(0.0)`.
-    #[test]
-    fn a_clock_that_is_not_running_stays_not_a_number() {
-        let vars = Default::default();
-        let ctx = EvalCtx::without_bodies(&vars, f64::NAN);
-        let answer = eval(&Expr::Time, &ctx).expect("time evaluates");
-        assert!(answer.is_nan(), "a clock that is not running is not a zero");
-    }
-}
-
 /// What an expression comes to over a table of settled values, or
 /// nothing where it cannot be worked out.
 ///
@@ -1256,4 +1186,74 @@ pub struct SimResult {
     /// counted, so the number is the model's and not the solver's. Two
     /// solvers that agree on a model agree on it to the unit.
     pub events: usize,
+}
+
+#[cfg(test)]
+mod eval_context_tests {
+    use super::EvalCtx;
+    use crate::code::eval;
+    use oxidelica_parser::{BinOp, Expr};
+    use std::sync::Arc;
+
+    /// The struct literal this helper replaced in sixteen places, and
+    /// the helper, must work the same expression out to the same bits -
+    /// otherwise the move was not a move. The expression reads both the
+    /// clock and a name, so a context carrying any other time, or any
+    /// other table, fails.
+    #[test]
+    fn the_helper_and_the_literal_it_replaced_agree_to_the_bit() {
+        let vars = FromIterator::from_iter([("a".to_string(), 0.25)]);
+        let expr = Expr::Bin(
+            BinOp::Add,
+            Arc::new(Expr::Time),
+            Arc::new(Expr::Ref("a".to_string())),
+        );
+        let by_hand = EvalCtx {
+            vars: &vars,
+            time: 0.5,
+            programs: None,
+            depth: 0,
+        };
+        let through_helper = EvalCtx::without_bodies(&vars, 0.5);
+        let left = eval(&expr, &by_hand).expect("the literal evaluates it");
+        let right = eval(&expr, &through_helper).expect("so does the helper");
+        assert_eq!(
+            left.to_bits(),
+            right.to_bits(),
+            "a pure move keeps the bits"
+        );
+        assert_eq!(
+            left.to_bits(),
+            0.75f64.to_bits(),
+            "and the bits are the sum"
+        );
+    }
+
+    /// What the name promises is that the bodies are withheld, and that
+    /// is the whole of why the context exists: offering them here would
+    /// let a call be walked in sixteen places that were written not to
+    /// walk one. The depth is zero for the same reason - there is no
+    /// walk under way to be at a depth in.
+    #[test]
+    fn the_bodies_are_withheld_and_nothing_has_been_walked() {
+        let vars = FromIterator::from_iter([("a".to_string(), 2.0)]);
+        let ctx = EvalCtx::without_bodies(&vars, 3.0);
+        assert!(ctx.programs.is_none(), "the bodies are withheld");
+        assert_eq!(ctx.depth, 0, "and no walk has gone any depth");
+        assert_eq!(ctx.time, 3.0, "the clock is the one handed in");
+        assert_eq!(ctx.vars.get("a"), Some(&2.0), "over the names handed in");
+    }
+
+    /// A caller hands in `f64::NAN` where no clock is running, so that
+    /// an expression reading the clock answers with a number that is not
+    /// one. A helper that fixed the time at zero would answer a
+    /// plausible value instead, which is the mistake this project has
+    /// paid for three times under the name `unwrap_or(0.0)`.
+    #[test]
+    fn a_clock_that_is_not_running_stays_not_a_number() {
+        let vars = Default::default();
+        let ctx = EvalCtx::without_bodies(&vars, f64::NAN);
+        let answer = eval(&Expr::Time, &ctx).expect("time evaluates");
+        assert!(answer.is_nan(), "a clock that is not running is not a zero");
+    }
 }
