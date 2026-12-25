@@ -102589,3 +102589,48 @@ shape `[0]`. Even with the shape restored, `singular_values_call` refuses a 0 by
 and the size of `nullSpace`'s output depends on computation. The best a fix could do is
 move the model to another kind, never make it run. A fix to `fill`'s shape is also shared
 by every model, so it needs a corpus pair. Map: `park/m882_testmatrices3.md`.
+
+## Shift m883: the width of an empty matrix, and the six unit refusals placed
+
+Head 3f566994. Floors untouched.
+
+An empty matrix lost its width. `fill(0, 0, 3)` is a matrix of no rows and three
+columns, and it expands to a list of nothing. A value reads its shape off its first
+element, so this one said `[0]`, and a matrix handed from one body to the next arrived
+as a vector. The smallest model that shows it is a local `Real N[:, :] = fill(0, 0, 3)`
+passed through a tuple assignment into a second body that asks `size(C, 1) + 10 *
+size(C, 2)`. The head refuses it with `size(..., 2): {} is of shape [0]`, and the fix
+gives 30.
+
+Probing walked six roads, and each one dropped the axes on its own: `expand_call`,
+`resolve` (a parameter binding), the call of a statement, the tuple assignment, the
+binding of an argument to an input, and a `[:, :]` local sized from nothing. All six
+now read the shape from what wrote it: the stated lengths of a `fill`, or a name bound
+to an empty literal written back as the `fill` that states its lengths. The test
+`an_empty_matrix_keeps_its_width_through_bodies` goes red without the change. Commit
+b2ce27a9.
+
+The corpus pair used `/tmp/m883/ox0` (head, md5 502723c11d738083461c75489169f661) against
+`/tmp/m883/ox3` (md5 3b35bdea96aa680edb34cbc96c8e4838), with `--list --slow 60` on both
+halves. Files are `/tmp/m883/p_off.txt` and `p_on.txt`. Both halves give 986 flatten / 865
+run and runnable 867 / 815. The sorted flat and ran lists, 1851 lines each, are equal
+line for line: 0 victims and 0 wins. The run half took 2396 s against 2404 s, but the
+halves ran side by side, so the time is not judged. On flattening, expansions went
+95303345 to 95303400 and names 1821896852 to 1821896869, so the change does touch work.
+The run counters are equal to the digit. The heavy models were not measured.
+
+`TestMatrices3` moved kind. The refusal `dgesvd is handed its matrix in a shape this
+compiler cannot read: Some([0])` became `transpose works on a matrix, and fill(0, 0, 0)
+is of shape [0]`. This is a kind moved and not a model won. The next wall is the same
+fault in `transpose` (builtins.rs:47 reads the expanded value's shape). Behind that stands
+the refusal that `singular_values_call` writes on purpose for a 0 by 0 matrix.
+
+The six unit refusals of the flattening census were probed with `OXIDELICA_WHERE=1` on
+ox0. All six were placed, with texts in `/tmp/m883/units_where_full.txt`. The two thyristors
+are raised at check.rs:654 (a literal with no unit, item 53). Graetz, Hysteresis and
+R134a are raised at check.rs:560, and SimpleAir at check.rs:612. Hysteresis is a unit lost
+when `unitT` is substituted (item 52). Graetz, R134a and SimpleAir are real mismatches
+in the MSL text. Roman's word on items 52/53 arrived during the shift: carry the unit
+of a local constant through inlining for Hysteresis, keep the honest refusal for the
+thyristors, and do not merge `literal_any`. Following the brief, nothing for units was
+built, and the brief for the word belongs to the parse. Map: `park/m883_units_six.md`.
