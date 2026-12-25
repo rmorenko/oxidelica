@@ -1338,6 +1338,37 @@ fn a_refusal_can_be_asked_where_it_was_made() {
     );
 }
 
+/// A refusal of the unit judge answers the same switch. The judge words
+/// several of its mismatches alike, so which place spoke was read off
+/// the source by hand; and without the switch the text stays as it was,
+/// because the census counts refusals by their words.
+#[test]
+fn a_unit_refusal_can_be_asked_where_it_was_made() {
+    let file = TempFile::new(
+        "unitwhere.mo",
+        "model U import SI = Modelica.Units.SI; \
+         parameter SI.Length l = 1; SI.Time t; equation t = l; end U;",
+    );
+    let quiet = bin().arg("simulate").arg(file.path()).output().unwrap();
+    let quiet = stdout(&quiet) + &stderr(&quiet);
+    assert!(quiet.contains("unit mismatch in `t = l`"), "{quiet}");
+    assert!(!quiet.contains(".rs:"), "unasked-for place: {quiet}");
+
+    let loud = bin()
+        .env("OXIDELICA_WHERE", "1")
+        .arg("simulate")
+        .arg(file.path())
+        .output()
+        .unwrap();
+    let loud = stdout(&loud) + &stderr(&loud);
+    assert!(loud.contains("unit mismatch in `t = l`"), "{loud}");
+    assert!(
+        loud.replace('\\', "/")
+            .contains("oxidelica-parser/src/check.rs:"),
+        "no place given: {loud}"
+    );
+}
+
 /// `--refused` names each model that did not flatten with what stopped
 /// it. A count of a kind says how many models stand at a barrier, not
 /// how many a fix would release: behind one barrier there is usually

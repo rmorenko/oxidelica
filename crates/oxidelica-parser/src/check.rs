@@ -557,13 +557,13 @@ impl UnitLayer {
     fn equation(&self, lhs: &Expr, rhs: &Expr) -> Result<(), String> {
         let (left, right) = (self.infer(lhs)?, self.infer(rhs)?);
         if clashes(left, right) {
-            return Err(format!(
+            return Err(here(format!(
                 "unit mismatch in `{} = {}`: {} against {}",
                 lhs.describe(),
                 rhs.describe(),
                 left.text(),
                 right.text()
-            ));
+            )));
         }
         Ok(())
     }
@@ -572,12 +572,12 @@ impl UnitLayer {
         let target = self.vars.get(name).copied().unwrap_or(Units::Any);
         let given = self.infer(value)?;
         if clashes(target, given) {
-            return Err(format!(
+            return Err(here(format!(
                 "unit mismatch in `{name} := {}`: {} against {}",
                 value.describe(),
                 target.text(),
                 given.text()
-            ));
+            )));
         }
         Ok(())
     }
@@ -609,14 +609,14 @@ impl UnitLayer {
                 match op {
                     BinOp::Add | BinOp::Sub => {
                         if clashes(ua, ub) {
-                            return Err(format!(
+                            return Err(here(format!(
                                 "cannot {} `{}` ({}) and `{}` ({})",
                                 if *op == BinOp::Add { "add" } else { "subtract" },
                                 a.describe(),
                                 ua.text(),
                                 b.describe(),
                                 ub.text()
-                            ));
+                            )));
                         }
                         Ok(merge(ua, ub))
                     }
@@ -628,13 +628,13 @@ impl UnitLayer {
             Expr::Rel(_, a, b) => {
                 let (ua, ub) = (self.infer(a)?, self.infer(b)?);
                 if clashes(ua, ub) {
-                    return Err(format!(
+                    return Err(here(format!(
                         "cannot compare `{}` ({}) with `{}` ({})",
                         a.describe(),
                         ua.text(),
                         b.describe(),
                         ub.text()
-                    ));
+                    )));
                 }
                 Ok(Units::Weak)
             }
@@ -651,14 +651,14 @@ impl UnitLayer {
                 self.infer(condition)?;
                 let (yes, no) = (self.infer(then)?, self.infer(otherwise)?);
                 if clashes(yes, no) {
-                    return Err(format!(
+                    return Err(here(format!(
                         "the branches of `if {}` disagree: `{}` is {}, `{}` is {}",
                         condition.describe(),
                         then.describe(),
                         yes.text(),
                         otherwise.describe(),
                         no.text()
-                    ));
+                    )));
                 }
                 Ok(merge(yes, no))
             }
@@ -708,12 +708,12 @@ impl UnitLayer {
                         if dim != Dim::ONE
                             && !matches!(operator_name(name), "log" | "log10" | "exp")
                         {
-                            return Err(format!(
+                            return Err(here(format!(
                                 "the argument of `{name}` must be dimensionless, \
                                  but `{}` has unit {}",
                                 arg.describe(),
                                 dim.text()
-                            ));
+                            )));
                         }
                     }
                 }
@@ -723,11 +723,11 @@ impl UnitLayer {
                 if let (Some(a), Some(b)) = (args.first(), args.get(1)) {
                     let (ua, ub) = (self.infer(a)?, self.infer(b)?);
                     if clashes(ua, ub) {
-                        return Err(format!(
+                        return Err(here(format!(
                             "the arguments of `atan2` disagree: {} against {}",
                             ua.text(),
                             ub.text()
-                        ));
+                        )));
                     }
                 }
                 Ok(Units::Weak)
@@ -746,11 +746,11 @@ impl UnitLayer {
                 for arg in args {
                     let units = self.infer(arg)?;
                     if clashes(result, units) {
-                        return Err(format!(
+                        return Err(here(format!(
                             "the arguments of `{name}` disagree: {} against {}",
                             result.text(),
                             units.text()
-                        ));
+                        )));
                     }
                     result = merge(result, units);
                 }
@@ -770,11 +770,11 @@ impl UnitLayer {
     fn power(&self, base: Units, exponent: &Expr) -> Result<Units, String> {
         if let Units::Of(dim) = self.infer(exponent)? {
             if dim != Dim::ONE {
-                return Err(format!(
+                return Err(here(format!(
                     "an exponent must be dimensionless, but `{}` has unit {}",
                     exponent.describe(),
                     dim.text()
-                ));
+                )));
             }
         }
         match base {
@@ -822,6 +822,23 @@ fn product(a: Units, b: Units, sign: i32) -> Units {
         (Units::Of(x), Units::Weak) => Units::Of(x),
         (Units::Weak, Units::Of(y)) => Units::Of(Dim::ONE.combine(y, sign)),
         (Units::Of(x), Units::Of(y)) => Units::Of(x.combine(y, sign)),
+    }
+}
+
+/// A unit refusal, with the file and line that raised it when the run
+/// was asked for them with `OXIDELICA_WHERE=1` - the same switch the
+/// simulator's refusals answer to. The unit judge has several places
+/// that word a mismatch alike, and which of them spoke was read off
+/// the source by hand until this. Without the switch the message is
+/// untouched to the byte, since the census counts refusals by text.
+#[track_caller]
+fn here(message: String) -> String {
+    match std::env::var_os("OXIDELICA_WHERE").is_some() {
+        true => {
+            let at = std::panic::Location::caller();
+            format!("{message} [{}:{}]", at.file(), at.line())
+        }
+        false => message,
     }
 }
 
