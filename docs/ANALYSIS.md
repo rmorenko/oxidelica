@@ -102557,3 +102557,35 @@ step from an infinite residual in the loop of `vAK`. It wins nothing that runs, 
 weakens every product with a constant, and no corpus pair was taken for it. The
 heavy models were not measured. `OXIDELICA_WHERE=1` adds no file and line to a unit
 refusal, so the lines above were read off the judge.
+
+## Shift m882: the price of the unit word, No.99 remeasured, and the unit judge told where
+
+Head 313e28e6, binary `/tmp/m882/ox` (md5 bb2971ab1269cf18df5952fb9e4cf647).
+Floors untouched.
+
+The No.99 remeasure: `DynamicPipeEnergyConservationCheck2` under `--with-heavy --only`
+ran to the end under the cap wrapper (exit 0, peak 0.2 GB). Flattening took 117 s against
+November's 115 s, and running 100 s against 2986 s. It refuses with the same text,
+`assertion failed at t = 0.010000: Steady state was not yet reached at StopTime`, so the
+question stands as it was worded and is now about thirty times cheaper to ask. The desk
+was busy, so this compares orders of magnitude, not percentages.
+Map: `park/m882_dpecc2.md`.
+
+The price of the word on items 52/53: the probe binary `/tmp/m882/oxl` (head plus
+`park/m881_literal_any.diff`, built outside the tree) refuses
+`HysteresisModelComparison` without the key, with the head's text and the head's work
+to the digit. With `OXIDELICA_LITERAL_ANY=1` set (witness in `/tmp/m882/r.log`), the model
+flattens and runs: 2916 points, 4475 Newton steps. So behind the unit wall there is no
+further wall. The word is worth one run here, on top of the two flattened thyristors.
+Nobody has checked these numbers against a reference. The patch is not merged.
+Map: `park/m882_unit_word_price.md`.
+
+The unit judge now answers `OXIDELICA_WHERE=1` at its nine refusals (9c47b9cd). On the
+G1 probe, the text without the switch is byte for byte the head's, and with the switch it
+ends `[crates/oxidelica-parser/src/check.rs:560]`. A CLI test goes red without the change.
+
+`TestMatrices3` is parked. Its `fill(0,0,0)` reaches `dgesvd` as the one-dimensional
+shape `[0]`. Even with the shape restored, `singular_values_call` refuses a 0 by 0 matrix,
+and the size of `nullSpace`'s output depends on computation. The best a fix could do is
+move the model to another kind, never make it run. A fix to `fill`'s shape is also shared
+by every model, so it needs a corpus pair. Map: `park/m882_testmatrices3.md`.
