@@ -102673,3 +102673,50 @@ With time left, `scanReal` was built in the park by the road of `scanInteger`
 Both `TestExamplesCalculator` and `TestStrings` move one wall, to
 `ModelicaStrings_scanString`. No model was won and no merge is proposed. The chain is
 not walked to its end.
+
+## Shift m885: the string scanners walked to their end, and the depth row placed
+
+The chain behind `scanReal` was walked to its end in the park, and nothing was merged.
+On top of the m884 patch, `ModelicaStrings_scanString` and
+`ModelicaStrings_scanIdentifier` were built by the same road as `scanInteger`. Each
+writes its index and its text through pointers. The index is answered as a number under
+a `$nextIndex` name, and the text by the string layer (strings.rs `text_of`). Both follow
+`ModelicaStrings.c` closely. In a quoted string only `\"` is escaped and keeps its
+backslash, and an empty pair of quotes counts as no string. An identifier starts with an
+ASCII letter and goes on with letters, digits and `_`. Their switches are
+`OXIDELICA_NO_SCAN_STRING` and `OXIDELICA_NO_SCAN_IDENTIFIER`. Binaries are
+`/tmp/m885/ox0` to `ox2`, with their md5 in `/tmp/m885/r.log`.
+
+The links were probed with `library check .msl --only` on `TestStrings` and
+`TestExamplesCalculator`. Link 2 moved both models from `scanString` to
+`scanIdentifier`, and under its switch they went back. Link 3 ended the C walls. Both
+models now refuse with "a String has no value an equation can hold", which is a
+different family. In `TestStrings` the assert is `token.string == "string text"`, and a
+String field of a record assigned in a walked body is not among the settled texts. In
+`TestExamplesCalculator` the call `calculator("2+3*(4-1)")` is not walked to a number at
+all. No model was won, so the brief's rule (merge only a chain that ends in both running)
+parks it: `park/m885_scan_chain.{diff,md}`. The three unit tests test the scans directly
+and are not turned red by the switches. A flatten-level test is still owed before any
+merge.
+
+The depth row of the census (4 models, plus the two singles of the same text) was probed
+model by model, with the ceiling left at 32. There are three mechanisms. In
+`RealFFT1` and `Rectifier6pulseFFT` a left spine of about 174 `Add` nodes is refused in
+`expand_at`. Each term is the per-element expansion of `y_buf[iTick] := y`, and the
+spine is ours. In `RAM` an else-if chain of 80 table entries is followed by
+`names::resolve`. In `GenerateRandomNumbers` the expression is small (231 characters),
+and the depth comes from call expansion recursing. Peak RSS was 188 to 240 MB. Every
+model probed has a C function behind the wall (`ModelicaFFT_kiss_fftr`,
+`writeRealMatrix`, `ModelicaRandom_xorshift64star`) or an unprobed file read (`RAM`). So
+a raised ceiling would win nothing here. Map: `park/m885_depth.md`.
+
+The judge of 1d818a65 (run 51814579292, job 160200829379) went red on a work centre
+alone, not on the counts. Its counts were 987 flatten and 866 run, runnable 868 and 816,
+the same as the desk pair of m884. The red line was "jacobians is 905 against 797 written
+here (1.135508x)". The per-model work lines of the two runner artifacts were diffed,
+from the green judge of 3b143daf (run 51809525507) to this one (`/tmp/m885/jg.txt` against
+`jr.txt`). They differ in one model only. `HysteresisModelComparison`, the model m884
+won, builds 113 Jacobians on the runner. On the desk it builds 30
+(`OXIDELICA_WORK_EACH=1 --only`). The whole rise is that one winner's own work. A move of
+13.6% is above the 5% a centre may move without a word, so the centre is left at 797 and
+the question goes to Roman. The floors are not raised over a red judge.
