@@ -1346,8 +1346,8 @@ fn a_refusal_can_be_asked_where_it_was_made() {
 fn a_unit_refusal_can_be_asked_where_it_was_made() {
     let file = TempFile::new(
         "unitwhere.mo",
-        "model U import SI = Modelica.Units.SI; \
-         parameter SI.Length l = 1; SI.Time t; equation t = l; end U;",
+        "model U type L = Real(unit = \"m\"); type Tm = Real(unit = \"s\"); \
+         parameter L l = 1; Tm t; equation t = l; end U;",
     );
     let quiet = bin().arg("simulate").arg(file.path()).output().unwrap();
     let quiet = stdout(&quiet) + &stderr(&quiet);
