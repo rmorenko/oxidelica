@@ -5594,6 +5594,23 @@ fn matrix_promotes_a_vector_to_a_column() {
 }
 
 #[test]
+fn matrix_gives_a_vector_the_shape_of_a_column() {
+    // 10.4: matrix({4,5}) is 2x1. The test above cannot tell a column
+    // from the vector it came from, since `vector` undoes either; here
+    // the column times a row must be the 2x2 outer product, whose
+    // corner reads 5 * 3, and the column must say it is one wide.
+    // A binding of `m[2, 1]` alone is no witness: it was measured to
+    // accept the bare vector as well.
+    let result = run(
+        "model A parameter Real m[2, 2] = matrix({4, 5}) * {{2, 3}}; Real q; \
+         equation q = (m[2, 2] + 100 * size(matrix({4, 5}), 2)) * (1 + 0 * time); \
+         annotation(experiment(StopTime=1.0, Interval=0.5)); end A;",
+    );
+    let q = result.columns.iter().position(|c| c == "q").unwrap();
+    assert_eq!(result.rows.last().unwrap()[q], 115.0);
+}
+
+#[test]
 fn matrix_refuses_a_third_dimension_longer_than_one() {
     let why = parse_model(
         "model A parameter Real b[2, 2, 2] = fill(1, 2, 2, 2); Real m[2, 2]; \
