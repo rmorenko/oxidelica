@@ -102667,3 +102667,9 @@ The next flattening group by size is the seven C functions, all probed. They are
 `usertab` tests (3, C written in an annotation, an honest refusal), `writeRealMatrix`
 (1) and `getenv` (1). All are raised at inlining.rs:540. Map:
 `park/m884_c_functions.md`. Nothing was built for them.
+
+With time left, `scanReal` was built in the park by the road of `scanInteger`
+(`park/m884_scan_real.diff`, switch `OXIDELICA_NO_SCAN_REAL`, binary `/tmp/m884/ox3`).
+Both `TestExamplesCalculator` and `TestStrings` move one wall, to
+`ModelicaStrings_scanString`. No model was won and no merge is proposed. The chain is
+not walked to its end.
