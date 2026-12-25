@@ -102487,3 +102487,49 @@ counted work. No victims, no wins.
 Not measured on the heavy models: the preflight ran with `--quick`, and neither change
 was timed on `scripts/heavy_models.txt`. The quick preflight passed
 (`/tmp/m879/preflight.txt`), its library step printing 986 / 865 and 867 / 815.
+
+## Question 97 reshot on head, the column witness, and the flattening groups
+
+Shift m880, binary `/tmp/m880/ox1` built from 88ddbb77 (md5 and revision in
+`/tmp/m880/journal.txt`). No compiler code changed.
+
+### The material of question 97 on head
+
+The refusal is born at `crates/oxidelica-sim/src/compile/init/solve.rs:1060`.
+`ThreePhaseTransformerWithRectifier` is refused at run with 21 initial equations
+(12 written, 9 demoted fixed starts) and 4 pinned starts for 23 unknowns, two over;
+taken without the surplus the problem is singular, because nothing pins
+`transformer.core3.Hstat` and `transformer.core3.MagRel`. `GearType1` has 2 written
+equations and 2 pinned starts for 3 unknowns, and each of the four single omissions
+still fails, on the friction mode `bearingFriction.sa`, which no equation mentions at
+t = 0. `NonCircularPipes` and `AmplifierWithOpAmpDetailed` both run on head, so both
+leave the question. Both remaining models are over-determined, and dropping one
+condition does not settle either: the question is now two policies (drop a
+consistent surplus, then pin what is left by start) rather than one. Texts and
+probes are in `/tmp/m880/p_*.txt`.
+
+### A witness for the shape `matrix` gives
+
+`matrix_promotes_a_vector_to_a_column` read `matrix({4,5})` back through `vector`,
+which undoes a column and a bare vector alike. The new test
+`matrix_gives_a_vector_the_shape_of_a_column` multiplies the column by the row
+`{{2, 3}}` and adds the width `size(matrix({4,5}), 2)`: it reads 115. With the
+`matrix` branch turned into the identity locally (not committed) it went red, and a
+first form binding `Real m[2, 1] = matrix({4, 5})` was dropped because it stayed
+green under the identity as well.
+
+### The flattening groups without a closing word
+
+One model per group, seven of seven, under `OXIDELICA_WHERE=1` (`/tmp/m880/p3.txt`):
+outside C functions (`WriteRealMatrixToFile`, born at `flatten/inlining.rs:540`),
+expression depth (`Rectifier6pulseFFT` and `RAM`, `flatten/algorithms.rs:123` under
+the ceiling in `flatten/scoping.rs`), units (`Graetz`, `check.rs:561`), FORTRAN
+(`TestMatrices`, `dgglse`, the same place as C), flexible table sizes
+(`CombiTable1Dv.Test25_usertab`, `flatten/components.rs:910`), clocks
+(`AbsoluteClocks` at `flatten/clocks.rs:912`, `ImplicitEuler` at `:597`), and the
+singles (Strings, file reading, an unassigned String output, and `TestMatrices3`,
+whose `dgesvd` is handed a matrix of shape `[0]`). No group is cheap. Twelve models
+stand on an outside runtime and six on the depth of the walk, which AGENTS.md
+already records as a ceiling that cannot simply be raised. Only the units, one model
+at a time, and the empty shape of `TestMatrices3` are within a shift, and the second
+only uncovers FORTRAN behind it.
