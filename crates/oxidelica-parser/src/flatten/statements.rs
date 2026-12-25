@@ -65,7 +65,8 @@ pub(super) fn execute(
                 fold,
             )?,
             Statement::TupleAssign(targets, value) => {
-                let value = substitute_refs(value, bindings);
+                let value = sizes_of_the_empty(value, bindings, sizes);
+                let value = substitute_refs(&value, bindings);
                 let Expr::Call(name, raw_args) = &value else {
                     return Err(
                         "the right side of a tuple assignment must be a function call".into(),
@@ -87,7 +88,16 @@ pub(super) fn execute(
                     .iter()
                     .map(|arg| expand(arg, &shapes, registry, scope, imports, depth + 1))
                     .collect::<Result<Vec<_>, String>>()?;
-                let argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
+                let mut argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
+                // An empty argument expands to `[0]` whatever its shape;
+                // the `fill` it was written back as says every axis.
+                for (shape, arg) in argument_shapes.iter_mut().zip(raw_args.iter()) {
+                    if shape.as_slice() == [0] {
+                        if let Some(whole) = super::arrays::empty_shape_stated(arg, &shapes) {
+                            *shape = whole;
+                        }
+                    }
+                }
                 let arguments: Vec<Expr> = values
                     .into_iter()
                     .map(|value| substitute_refs(&value.into_expr(), bindings))
@@ -284,7 +294,7 @@ pub(super) fn execute(
                     .map(|(place, arg)| match statement_args_late() {
                         true => expand(arg, &shapes, registry, scope, imports, depth + 1),
                         false => expand(
-                            &substitute_refs(arg, bindings),
+                            &substitute_refs(&sizes_of_the_empty(arg, bindings, shapes.sizes), bindings),
                             &shapes,
                             registry,
                             scope,
@@ -297,7 +307,17 @@ pub(super) fn execute(
                         false => Err(why),
                     }))
                     .collect::<Result<Vec<_>, String>>()?;
-                let argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
+                let mut argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
+                // An empty argument expands to `[0]` whatever its shape;
+                // a name bound to one still has it in the table.
+                for (shape, arg) in argument_shapes.iter_mut().zip(args.iter()) {
+                    if shape.as_slice() == [0] {
+                        let written = sizes_of_the_empty(arg, bindings, shapes.sizes);
+                        if let Some(whole) = super::arrays::empty_shape_stated(&written, &shapes) {
+                            *shape = whole;
+                        }
+                    }
+                }
                 let arguments: Vec<Expr> = values
                     .into_iter()
                     .map(|value| substitute_refs(&value.into_expr(), bindings))
@@ -836,6 +856,7 @@ fn one_assignment(
     // equation may, and it is resolved where it was
     // written - in this class, not at the call site.
     let value = substitute_class_constants(value, registry, scope, imports, &[]);
+    let value = sizes_of_the_empty(&value, bindings, sizes);
     let value = substitute_refs(&value, bindings);
     // Through the array layer, so `c := a .* b` binds a whole
     // array and a scalar stays a scalar.
@@ -2503,4 +2524,30 @@ fn resubstitute_all() -> bool {
 /// before, so that one binary can be measured both ways.
 fn resubstitute_condition() -> bool {
     std::env::var_os("OXIDELICA_RESUBSTITUTE_CONDITION").is_some()
+}
+
+/// A name bound to an empty literal, written back as the `fill` that
+/// says its whole shape. Substituted in as itself, an empty array is
+/// `{}`, and `{}` has no first element to read the rest of its shape
+/// from: a matrix of no rows and three columns handed to a body was
+/// asked its width and answered as a vector, and handed on again it
+/// reached `dgesvd` as `[0]`. The name still stands here, and the
+/// table under it still says every axis; a `fill` written in place is
+/// what every reader of lengths already understands. Only for the
+/// empty: a value with something in it says its own shape.
+fn sizes_of_the_empty(
+    expr: &Expr,
+    bindings: &HashMap<String, Expr>,
+    sizes: &HashMap<String, Vec<i64>>,
+) -> Expr {
+    if let Expr::Ref(held) = expr {
+        let empty = matches!(bindings.get(held), Some(Expr::Array(items)) if items.is_empty());
+        if let (true, Some(shape)) = (empty, sizes.get(held).filter(|shape| shape.len() > 1)) {
+            let mut args = vec![Expr::Number(0.0)];
+            args.extend(shape.iter().map(|length| Expr::Number(*length as f64)));
+            return Expr::Call("fill".to_string(), args);
+        }
+        return expr.clone();
+    }
+    expr.map_children(&mut |child| sizes_of_the_empty(child, bindings, sizes))
 }

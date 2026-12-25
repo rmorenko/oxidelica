@@ -1677,6 +1677,18 @@ pub(super) fn expand_call(
                     // The shape each argument turned out to have is
                     // what a `[:]` input takes its length from.
                     let mut argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
+                    // An empty array has no first element to read the
+                    // rest of its shape from, so `fill(0, 0, 0)` came
+                    // out as `[0]` and a matrix arrived as a vector.
+                    // The lengths it was written with, or declared
+                    // with, still say every axis.
+                    for (shape, arg) in argument_shapes.iter_mut().zip(args) {
+                        if shape.as_slice() == [0] {
+                            if let Some(whole) = empty_shape_stated(arg, shapes) {
+                                *shape = whole;
+                            }
+                        }
+                    }
                     let arguments: Vec<Expr> =
                         values.into_iter().map(|value| value.into_expr()).collect();
                     let arguments =
@@ -4070,4 +4082,26 @@ fn settled_truth(expr: &Expr) -> Option<bool> {
         },
         _ => None,
     }
+}
+
+/// The whole shape of an argument that expanded to no elements, from
+/// what wrote it: the lengths of a `fill`, `zeros` or `ones` given in
+/// place, or the declared lengths of a name. `None` where neither says
+/// more than one axis, so the expansion's own `[0]` stands.
+pub(super) fn empty_shape_stated(arg: &Expr, shapes: &Shapes) -> Option<Vec<i64>> {
+    let whole: Vec<i64> = match arg {
+        Expr::Call(name, args) if matches!(name.as_str(), "fill" | "zeros" | "ones") => {
+            let axes = if name == "fill" {
+                args.len().checked_sub(1)?
+            } else {
+                args.len()
+            };
+            (0..axes)
+                .map(|axis| super::constants::array_length(arg, axis))
+                .collect::<Option<_>>()?
+        }
+        Expr::Ref(name) => shapes.sizes.get(name.as_str())?.clone(),
+        _ => return None,
+    };
+    (whole.len() > 1 && whole.first() == Some(&0)).then_some(whole)
 }

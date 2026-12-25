@@ -842,6 +842,7 @@ pub(super) fn resolve(
                 }
                 None => Vec::new(),
             };
+            let written = args;
             let args: Result<Vec<Expr>, String> = args
                 .iter()
                 .enumerate()
@@ -868,6 +869,30 @@ pub(super) fn resolve(
                         .map(|arg| match arg {
                             Expr::Ref(name) => sizes.get(name).cloned().unwrap_or_default(),
                             _ => Vec::new(),
+                        })
+                        .collect();
+                    // A `fill`, `zeros` or `ones` written in place says
+                    // its lengths outright. Expanded, an empty one has
+                    // no first element to read the rest of its shape
+                    // from: `fill(0, 0, 3)` reached the body as a list
+                    // of nothing, and a matrix of no rows and three
+                    // columns was asked its width as a vector. So the
+                    // shape is read from the call as written.
+                    let shapes: Vec<Vec<i64>> = shapes
+                        .into_iter()
+                        .zip(written.iter())
+                        .map(|(shape, written)| match (shape.is_empty(), written) {
+                            (true, Expr::Call(name, given))
+                                if matches!(name.as_str(), "fill" | "zeros" | "ones") =>
+                            {
+                                let axes = given.len() - usize::from(name == "fill");
+                                (0..axes)
+                                    .map(|axis| super::constants::array_length(written, axis))
+                                    .collect::<Option<Vec<i64>>>()
+                                    .filter(|whole| whole.len() > 1)
+                                    .unwrap_or(shape)
+                            }
+                            _ => shape,
                         })
                         .collect();
                     // The body is entered at the depth the call was

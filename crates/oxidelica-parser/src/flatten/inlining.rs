@@ -1859,6 +1859,28 @@ fn worked_body(
                 .map(|length| length as i64)
             })
             .collect();
+        // A local declared `[:, :]` is as long as its binding, and a
+        // binding written as `fill(0, 0, 0)` says every axis while its
+        // expansion, a list of nothing, says one. Read from the call,
+        // so a matrix of no rows is not handed on as a vector.
+        let measured = measured.or_else(|| {
+            let binding = component.binding.as_ref()?;
+            let Expr::Call(name, args) = binding else {
+                return None;
+            };
+            let axes = match name.as_str() {
+                "fill" => args.len().checked_sub(1)?,
+                "zeros" | "ones" => args.len(),
+                _ => return None,
+            };
+            (axes == component.dimensions.len())
+                .then(|| {
+                    (0..axes)
+                        .map(|axis| super::constants::array_length(binding, axis))
+                        .collect::<Option<Vec<i64>>>()
+                })
+                .flatten()
+        });
         if let Some(measured) = measured {
             sizes.insert(component.name.clone(), measured);
         }
@@ -2722,7 +2744,23 @@ fn bind_the_arguments(
             let resolved = record_argument(class, registry, arg);
             let arg = resolved.as_ref().unwrap_or(arg);
             if bind_record_argument(class, input, arg, registry, bindings)? {
-                bindings.insert(input.name.clone(), arg.clone());
+                // An empty argument is bound as the `fill` that says its
+                // whole shape, not as `{}`: substituted into the body,
+                // `{}` has no first element to read the rest of its
+                // shape from, and a matrix of no rows went on to the
+                // next body, and to `dgesvd`, as a vector.
+                let whole = given_shapes
+                    .get(&input.name)
+                    .filter(|shape| shape.len() > 1 && shape.contains(&0));
+                let bound = match (arg, whole) {
+                    (Expr::Array(items), Some(shape)) if items.is_empty() => {
+                        let mut args = vec![Expr::Number(0.0)];
+                        args.extend(shape.iter().map(|length| Expr::Number(*length as f64)));
+                        Expr::Call("fill".to_string(), args)
+                    }
+                    _ => arg.clone(),
+                };
+                bindings.insert(input.name.clone(), bound);
             }
             position += 1;
         }

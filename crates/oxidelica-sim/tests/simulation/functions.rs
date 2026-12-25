@@ -5623,3 +5623,26 @@ fn matrix_refuses_a_third_dimension_longer_than_one() {
         "{why}"
     );
 }
+
+#[test]
+fn an_empty_matrix_keeps_its_width_through_bodies() {
+    // `fill(0, 0, 3)` is a matrix of no rows and three columns, and it
+    // expands to a list of nothing: with no first row to read the width
+    // off, it was handed to the next body as the vector `[0]` and
+    // `size(C, 2)` refused. That is how `Matrices.nullSpace` reached
+    // `dgesvd` with the 0x0 matrix of `ModelicaTest.Math.Matrices3`
+    // as `[0]`. Here it goes through a local, a tuple assignment and a
+    // second body, and must still be three wide: 0 + 10 * 3.
+    let result = run("model A \
+           function h3 input Real C[:, :]; output Integer k; output Integer j; \
+           algorithm k := size(C, 1) + 10 * size(C, 2); j := 1; end h3; \
+           function h2 input Real B[:, :]; output Integer k; output Integer j; \
+           algorithm (k, j) := h3(B); end h2; \
+           function g output Integer k; protected Real N[:, :] = fill(0, 0, 3); Integer j; \
+           algorithm (k, j) := h2(N); end g; \
+           parameter Integer c = g(); Real q; \
+         equation q = c * (1 + 0 * time); \
+         annotation(experiment(StopTime=1.0, Interval=0.5)); end A;");
+    let q = result.columns.iter().position(|c| c == "q").unwrap();
+    assert_eq!(result.rows.last().unwrap()[q], 30.0);
+}
