@@ -102533,3 +102533,27 @@ stand on an outside runtime and six on the depth of the walk, which AGENTS.md
 already records as a ceiling that cannot simply be raised. Only the units, one model
 at a time, and the empty shape of `TestMatrices3` are within a shift, and the second
 only uncovers FORTRAN behind it.
+
+### The units family on flattening, six of six
+
+Each of the six models that the unit judge refuses in flattening was probed on head
+(`/tmp/m881/full.txt`), and each mechanism has a small model that refuses with the
+same text (`/tmp/m881/s/*.mo`). Three are the library's own units and stay refused:
+`Graetz` because `SI.LinearTemperatureCoefficientResistance` is ohms per kelvin
+(`Units.mo:615`), giving siemens against siemens squared at `check.rs:561`;
+`SimpleAir` because `Media/package.mo:6281` adds `R_gas*log(p/reference_p)` to a
+dimensionless sum without `/cp_const` (`check.rs:613`); and `R134a_pTX_phX_all`
+because `ModelicaTest/Media.mo:995` declares `dT` a `PerUnit` beside `der(T)`.
+`HysteresisModelComparison` is the judge's fault, but not in `check.rs`: the
+constant `unitT` reaches it as a bare `1`, so its tesla is lost in substitution.
+The two thyristors refuse at `check.rs:655` because the whole literal `10000` in
+`Thyristor.mo:53` is read as dimensionless, which is the open item 53.
+
+A trial that lets a product with a literal factor claim no unit, behind the key
+`OXIDELICA_LITERAL_ANY`, was parked in `park/m881_literal_any.diff`. Asked one model
+at a time, both thyristors flatten and neither runs: `SimpleTriacCircuit` exceeds
+the evaluation budget at t = 1e-6 s, and `ThyristorBehaviourTest` stops on a Newton
+step from an infinite residual in the loop of `vAK`. It wins nothing that runs, it
+weakens every product with a constant, and no corpus pair was taken for it. The
+heavy models were not measured. `OXIDELICA_WHERE=1` adds no file and line to a unit
+refusal, so the lines above were read off the judge.
