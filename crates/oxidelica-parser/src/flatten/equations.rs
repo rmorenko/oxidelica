@@ -1288,7 +1288,11 @@ pub(super) fn flatten_equations(
             consts: local_consts,
             records: records_here,
         };
-        let value = expand(&expr, &shapes, registry, scope, imports, 0)?;
+        // And where a body's local keeps its unit as a name.
+        let value = {
+            let _road = constants::BodyRoad::now();
+            expand(&expr, &shapes, registry, scope, imports, 0)?
+        };
         records_written_out(value, &shapes, registry, &|e| {
             expand(e, &shapes, registry, scope, imports, 0)
         })

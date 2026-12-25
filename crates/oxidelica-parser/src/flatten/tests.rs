@@ -1376,3 +1376,24 @@ fn size_reads_the_width_an_empty_fill_states() {
         3
     );
 }
+
+#[test]
+fn a_local_constant_keeps_its_unit_through_inlining() {
+    // `MFD unitT = 1` says one tesla. Folded into the equation as a
+    // bare 1 the unit judge read tesla against nothing and refused a
+    // sound model: the Everett function of the hysteresis examples.
+    let m = parse_model(
+        "model H type MFD = Real(unit = \"T\"); \
+         function g input Real M(unit = \"1\"); output MFD J; protected MFD unitT = 1; \
+         algorithm J := unitT * M; end g; \
+         parameter Real M(unit = \"1\") = 0.95; MFD J; equation J = g(M); end H;",
+    )
+    .unwrap();
+    let carried = m
+        .components
+        .iter()
+        .find(|c| c.name.ends_with("g.unitT"))
+        .expect("the local is declared by the flat model");
+    assert_eq!(carried.unit.as_deref(), Some("T"));
+    assert_eq!(carried.binding, Some(crate::ast::Expr::Number(1.0)));
+}

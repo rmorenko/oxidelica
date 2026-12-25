@@ -1948,7 +1948,29 @@ fn worked_body(
                     &class.imports,
                     depth,
                 ) {
-                    Some(number) if component.dimensions.is_empty() => Expr::Number(number),
+                    // A number the body alone fixes, declared with a
+                    // unit, keeps the unit by becoming a name the flat
+                    // model declares: see `mint_local_constant`.
+                    Some(number) if component.dimensions.is_empty() => {
+                        let fixed = !holds_a_name(binding);
+                        fixed
+                            .then(|| {
+                                let unit = super::constants::unit_of_declaration(
+                                    registry,
+                                    component,
+                                    &class.name,
+                                    &class.imports,
+                                )?;
+                                super::constants::mint_local_constant(
+                                    &class.name,
+                                    &component.name,
+                                    number,
+                                    &unit,
+                                )
+                            })
+                            .flatten()
+                            .unwrap_or(Expr::Number(number))
+                    }
                     _ => bound,
                 };
                 // A local array may be read by a later local, so it

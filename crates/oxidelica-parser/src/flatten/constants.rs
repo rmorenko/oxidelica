@@ -3173,3 +3173,99 @@ mod record_array_fields {
         }));
     }
 }
+
+/// A local of a function body whose declaration gives it a unit and
+/// whose value is a number fixed by the body alone.
+///
+/// `SI.MagneticFluxDensity unitT = 1` of the Everett function is how a
+/// body says "one tesla", and folded into the equation the call
+/// becomes it was a bare 1: the dimensional layer then read tesla
+/// against nothing and refused a sound model. The digit lost what the
+/// declaration said, so on the road where nothing folds, the local
+/// becomes a name the flat model declares with its unit - the same
+/// carrier a medium's constant already travels in. The name is the
+/// class's path and the local's, which says one number only because
+/// the value is asked to hold no name at all.
+/// `OXIDELICA_NO_LOCAL_UNIT_MINT` folds the digit as before.
+pub(super) fn mint_local_constant(owner: &str, name: &str, value: f64, unit: &str) -> Option<Expr> {
+    if unit.is_empty()
+        || unit == "1"
+        || !ON_BODY_ROAD.with(|on| on.get())
+        || SETTLING_PARAMETER.with(|on| on.get())
+        || !super::lookup::REGISTRY_STANDS.with(|stands| stands.get())
+        || std::env::var_os("OXIDELICA_NO_LOCAL_UNIT_MINT").is_some()
+    {
+        return None;
+    }
+    let minted = format!("{owner}.{name}");
+    let agrees = MINTED.with(|held| {
+        let mut held = held.borrow_mut();
+        match held.get(&minted) {
+            Some((known, _)) => *known == value,
+            None => {
+                held.insert(minted.clone(), (value, Some(unit.to_string())));
+                true
+            }
+        }
+    });
+    if !agrees {
+        return None;
+    }
+    ANY_MINTED.with(|any| any.set(true));
+    Some(Expr::Ref(minted))
+}
+
+/// The unit a declaration gives, written on it or carried by the type
+/// alias it names, followed along aliases of aliases.
+pub(super) fn unit_of_declaration(
+    registry: &HashMap<&str, &ClassDef>,
+    component: &Component,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    if let Some(unit) = &component.unit {
+        return Some(unit.clone());
+    }
+    let mut named = component.type_name.clone();
+    let mut scope = scope.to_string();
+    let mut imports = imports.to_vec();
+    for _ in 0..MAX_DEPTH {
+        let found = lookup(registry, &named, &scope, &imports)?;
+        if let Some(unit) = &found.alias_unit {
+            return Some(unit.clone());
+        }
+        let (next, _) = found.alias_of.as_ref()?;
+        if next == &named {
+            return None;
+        }
+        named = next.clone();
+        scope = found.name.clone();
+        imports = found.imports.clone();
+    }
+    None
+}
+
+thread_local! {
+    /// Whether the call being inlined stands in an equation of a model,
+    /// where what the body hands back is not folded any further.
+    static ON_BODY_ROAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Hold [`ON_BODY_ROAD`] while an equation's calls are inlined, and
+/// put it back after. Apart from [`EquationRoad`], which opens the
+/// medium's mint and is held only while the equation's own names are
+/// substituted: a body's locals and a medium's constants are two
+/// carriers, and opening one is no reason to open the other.
+pub(super) struct BodyRoad(bool);
+
+impl BodyRoad {
+    pub(super) fn now() -> BodyRoad {
+        BodyRoad(ON_BODY_ROAD.with(|on| on.replace(true)))
+    }
+}
+
+impl Drop for BodyRoad {
+    fn drop(&mut self) {
+        ON_BODY_ROAD.with(|on| on.set(self.0));
+    }
+}
