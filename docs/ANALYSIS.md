@@ -102720,3 +102720,41 @@ won, builds 113 Jacobians on the runner. On the desk it builds 30
 (`OXIDELICA_WORK_EACH=1 --only`). The whole rise is that one winner's own work. A move of
 13.6% is above the 5% a centre may move without a word, so the centre is left at 797 and
 the question goes to Roman. The floors are not raised over a red judge.
+
+## Shift m887: a tuple's record taken apart, and the string chain ends in two runs
+
+The chain of string scanners parked by m885 (`park/m885_scan_chain.diff`) applied to the
+head unchanged. Its fourth link was probed rather than read. A temporary print of the
+asserts reaching `resolve_strings` showed `token.string`, `token.tokenType` and
+`token.boolean` as bare names. The writer is the tuple assignment of the statements layer
+(`statements.rs`, `Statement::TupleAssign`): `(token, i) := scanToken(...)` bound the
+whole record under `token`, while a record assigned whole was already taken apart into
+its fields. The tuple now does the same, behind `OXIDELICA_NO_TUPLE_RECORD_SPLIT`.
+
+The same link carried `TestExamplesCalculator`, which m885 had placed on a recursion with
+no bottom. Under the switch the calculator stands on "an expression did not come to an end
+here, nested deeper than the compiler follows": the whole token records swell the
+expression past the depth the compiler follows. Split, the parser unrolls to 11 and 0.5.
+
+Two flatten-level tests pay m885's debt. One reads a record filled from a tuple, and is
+red under its switch. The other checks scanString and scanIdentifier answered in a
+walked body, and is red under either scan switch.
+
+The pair used one binary (`/tmp/m887/ox1`, md5 89c0d440), halves one after the other, with
+all four switches against none (`/tmp/m887/off.txt`, `on.txt`). Flatten went 987 to 990,
+run 866 to 869, runnable 868/816 to 871/819. The three won are `TestStrings`,
+`TestExamplesCalculator` and `readRealParameterModel`. There are no victims, and the run
+lists are equal line for line apart from the three. The run half went 1799 s to 1793 s.
+The 14 witnesses are identical to m885's. The heavy models were not measured. The floors
+are left for the judge.
+
+The NO_BOTTOM family was then counted with a probe over the whole corpus
+(`/tmp/m887/probe.txt`, 990/869, peak 8.0 GB). 247 models leave a call standing on it,
+and 190 of them run, since the run walks the call. For the 57 that do not run, it is never
+the wall the census names, apart from the known depth row of six. None of the functions
+is a self-recursive parser. They are derivative circles (`resolve2_der`,
+`specificEnthalpy_pTX`) and deep nesting (IF97). No model stands on an un-unrollable
+recursion, so an interpreter for one would win nothing measured.
+`ModelicaTest.Utilities.Internal` sets the environment variable it reads, so getenv alone
+does not depend on the desk. But before it the test makes, renames and removes directories
+and changes the working directory. Maps: `park/m887_recursive.md`, `park/m887_getenv.md`.
