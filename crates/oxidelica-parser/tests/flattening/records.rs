@@ -1515,3 +1515,62 @@ fn a_record_handed_whole_to_a_component_above_it_is_measured_first() {
     assert!(names.contains(&"i.d.T[3,2]"), "{names:?}");
     assert!(!names.contains(&"i.d.T[4,2]"), "{names:?}");
 }
+
+#[test]
+fn a_record_filled_from_a_tuple_answers_for_its_string_field() {
+    // `(token, i) := scanToken(...)` is how the library's scanners hand
+    // back a record, and a check of `token.string` after it is how its
+    // tests read one. Kept whole under its own name, the record left
+    // `token.string` a bare name nobody had settled, and the check was
+    // refused as a String standing where a number belongs.
+    let source = "record Tok String string; Integer kind; end Tok; \
+         function scan input Integer k; output Tok t; output Integer next; \
+           algorithm t.string := if k > 0 then \"word\" else \"\"; t.kind := k; next := k + 1; \
+         end scan; \
+         function check output Boolean ok; protected Tok token; Integer i; \
+           algorithm (token, i) := scan(2); \
+           assert(i == 3 and token.kind == 2 and token.string == \"word\", \"scan failed\"); \
+           ok := true; \
+         end check; \
+         model M Boolean result; algorithm when initial() then result := check(); end when; \
+           annotation(experiment(StopTime = 0)); end M;";
+    let model = parse_model(source).expect("the tuple's record is taken apart");
+    let checks = format!("{:?}", model.asserts);
+    assert!(!checks.contains("token.string"), "{checks}");
+}
+
+#[test]
+fn the_string_scanners_answer_a_check_while_flattening() {
+    // The quoted-string and identifier scans of the library's C,
+    // answered here the way the C answers them, so a check over what
+    // they found is settled before the run. Under
+    // `OXIDELICA_NO_SCAN_STRING` or `OXIDELICA_NO_SCAN_IDENTIFIER` the
+    // call is left to a run that carries no strings, and refused.
+    let source = "function scanS input String string; input Integer startIndex; \
+           output Integer nextIndex; output String string2; \
+           external \"C\" ModelicaStrings_scanString(string, startIndex, nextIndex, string2); \
+         end scanS; \
+         function scanI input String string; input Integer startIndex; \
+           output Integer nextIndex; output String identifier; \
+           external \"C\" ModelicaStrings_scanIdentifier(string, startIndex, nextIndex, identifier); \
+         end scanI; \
+         function check output Boolean ok; protected Integer i; Integer j; String s; String t; \
+           algorithm (i, s) := scanS(\" \\\"string text\\\" x=3\", 1); \
+           (j, t) := scanI(\" x_12=2;\", 1); \
+           assert(i == 15 and s == \"string text\" and j == 6 and t == \"x_12\", \"scan failed\"); \
+           ok := true; \
+         end check; \
+         model M Boolean result; algorithm when initial() then result := check(); end when; \
+           annotation(experiment(StopTime = 0)); end M;";
+    let model = parse_model(source).expect("both scans are answered");
+    let checks: Vec<String> = model
+        .asserts
+        .iter()
+        .map(|(c, _)| format!("{c:?}"))
+        .collect();
+    let checks = checks.join(" ");
+    assert!(
+        !checks.contains("scan") && checks.contains("15.0"),
+        "{checks}"
+    );
+}

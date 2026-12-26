@@ -2505,9 +2505,15 @@ fn body_written_elsewhere(
         // read 12 where the index after the number is 3, without a word,
         // and the tuple of the wrapper refused for want of a second.
         // Each output now takes the place the C writes for it.
-        if call.called == "ModelicaStrings_scanInteger"
+        if (call.called == "ModelicaStrings_scanInteger"
+            || (call.called == "ModelicaStrings_scanReal"
+                && std::env::var_os("OXIDELICA_NO_SCAN_REAL").is_none())
+            || (call.called == "ModelicaStrings_scanString"
+                && std::env::var_os("OXIDELICA_NO_SCAN_STRING").is_none())
+            || (call.called == "ModelicaStrings_scanIdentifier"
+                && std::env::var_os("OXIDELICA_NO_SCAN_IDENTIFIER").is_none()))
             && call.answer.is_none()
-            && call.arguments.len() == 5
+            && call.arguments.len() == external::scan_arity(&call.called)
             && std::env::var_os("OXIDELICA_NO_SCAN_OUTPUTS").is_none()
         {
             // The three inputs the C is handed, bound to the wrapper's
@@ -2516,27 +2522,29 @@ fn body_written_elsewhere(
             // is asked of the first three alone. `scanInteger(s)` with
             // the start left to its default of one is how the library
             // writes it.
+            // `scanString` takes two inputs, the number scans three.
+            let inputs = external::scan_arity(&call.called) - 2;
             let inputs_only = crate::ast::ExternalCall {
-                arguments: call.arguments[..3].to_vec(),
+                arguments: call.arguments[..inputs].to_vec(),
                 ..call.clone()
             };
             let bound = external_arguments_bound(class, args, &inputs_only, registry)?;
             let handed: Vec<Expr> = match bound {
                 Some(bound) => bound,
-                None => args[..args.len().min(3)].to_vec(),
+                None => args[..args.len().min(inputs)].to_vec(),
             };
             let handed = handed.as_slice();
             let written = |at: usize| match &call.arguments[at] {
                 Expr::Ref(name) => Some(name.clone()),
                 _ => None,
             };
-            let (Some(next), Some(number)) = (written(3), written(4)) else {
+            let (Some(next), Some(number)) = (written(inputs), written(inputs + 1)) else {
                 return Err(outside_this_language(class));
             };
             let answer = |output: &Component| {
                 if output.name == next {
                     Some(Expr::Call(
-                        external::SCAN_INTEGER_NEXT.to_string(),
+                        external::next_index_of(&call.called).to_string(),
                         handed.to_vec(),
                     ))
                 } else if output.name == number {

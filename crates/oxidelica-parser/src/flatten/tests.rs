@@ -1397,3 +1397,41 @@ fn a_local_constant_keeps_its_unit_through_inlining() {
     assert_eq!(carried.unit.as_deref(), Some("T"));
     assert_eq!(carried.binding, Some(crate::ast::Expr::Number(1.0)));
 }
+
+#[test]
+fn a_real_is_scanned_the_way_the_library_c_scans_it() {
+    use super::external::scan_real;
+    assert_eq!(scan_real("  -1.5e2 x", 1.0, false), Some((9.0, -150.0)));
+    assert_eq!(scan_real("3.", 1.0, false), Some((3.0, 3.0)));
+    assert_eq!(scan_real("+2", 1.0, true), Some((1.0, 0.0)));
+    assert_eq!(scan_real("1e", 1.0, false), Some((1.0, 0.0)));
+    assert_eq!(scan_real("abc", 1.0, false), Some((1.0, 0.0)));
+}
+
+#[test]
+fn a_string_is_scanned_the_way_the_library_c_scans_it() {
+    use super::external::scan_string;
+    let found = scan_string(" \"string text\" x=3", 1.0);
+    assert_eq!(found, Some((15.0, "string text".to_string())));
+    assert_eq!(scan_string("x", 1.0), Some((1.0, String::new())));
+    assert_eq!(scan_string(" \"open", 1.0), Some((1.0, String::new())));
+    assert_eq!(scan_string("\"\"", 1.0), Some((1.0, String::new())));
+    assert_eq!(
+        scan_string("\"a\\\"b\"", 1.0),
+        Some((7.0, "a\\\"b".to_string()))
+    );
+}
+
+#[test]
+fn an_identifier_is_scanned_the_way_the_library_c_scans_it() {
+    use super::external::scan_identifier;
+    assert_eq!(
+        scan_identifier(" x_12=2;", 1.0),
+        Some((6.0, "x_12".to_string()))
+    );
+    assert_eq!(scan_identifier("  1x", 1.0), Some((1.0, String::new())));
+    assert_eq!(
+        scan_identifier("  abc = 3;   ", 11.0),
+        Some((11.0, String::new()))
+    );
+}

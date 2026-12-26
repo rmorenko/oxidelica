@@ -47,6 +47,12 @@ pub(super) fn answered_here(called: &str) -> bool {
             | "ModelicaInternal_getcwd"
             | "ModelicaStrings_scanInteger"
             | SCAN_INTEGER_NEXT
+            | "ModelicaStrings_scanReal"
+            | SCAN_REAL_NEXT
+            | "ModelicaStrings_scanString"
+            | SCAN_STRING_NEXT
+            | "ModelicaStrings_scanIdentifier"
+            | SCAN_IDENTIFIER_NEXT
             | "ModelicaStandardTables_CombiTable1D_minimumAbscissa"
             | "ModelicaStandardTables_CombiTable1D_maximumAbscissa"
             | "ModelicaStandardTables_CombiTable1D_getValue"
@@ -236,7 +242,182 @@ pub(super) fn number_of(
                 false => Some(number),
             }
         }
+        // The real twin, written through the same two pointers in the
+        // same order.
+        ("ModelicaStrings_scanReal", 2 | 3) | (SCAN_REAL_NEXT, 2 | 3) => {
+            let text = text(0)?;
+            let from = const_eval(args.get(1)?, numbers)?;
+            let unsigned = match args.get(2) {
+                None => false,
+                Some(given) => const_eval(given, numbers)? != 0.0,
+            };
+            let (next, number) = scan_real(&text, from, unsigned)?;
+            match name == SCAN_REAL_NEXT {
+                true => Some(next),
+                false => Some(number),
+            }
+        }
+        // The index after a quoted string; the string itself is text,
+        // and the string layer answers it.
+        (SCAN_STRING_NEXT, 2) => {
+            let text = text(0)?;
+            let from = const_eval(args.get(1)?, numbers)?;
+            Some(scan_string(&text, from)?.0)
+        }
+        (SCAN_IDENTIFIER_NEXT, 2) => {
+            let text = text(0)?;
+            let from = const_eval(args.get(1)?, numbers)?;
+            Some(scan_identifier(&text, from)?.0)
+        }
         _ => None,
+    }
+}
+
+/// The index answer of `ModelicaStrings_scanString`.
+pub(super) const SCAN_STRING_NEXT: &str = "ModelicaStrings_scanString$nextIndex";
+
+/// How many arguments the C of a scan is handed: its inputs and then
+/// its two outputs by pointer.
+pub(super) fn scan_arity(called: &str) -> usize {
+    match called {
+        "ModelicaStrings_scanString" | "ModelicaStrings_scanIdentifier" => 4,
+        _ => 5,
+    }
+}
+
+/// `ModelicaStrings_scanString` as the library's C writes it: white
+/// space, then a string in double quotes, a quote with a backslash
+/// before it kept inside with its backslash, and an empty pair of
+/// quotes taken for no string. The answer is the index after the closing
+/// quote and the characters between the quotes as written; where there
+/// is no such string, `startIndex` and the empty string. `None` where
+/// the start is not a whole number of one or more.
+pub(super) fn scan_string(text: &str, from: f64) -> Option<(f64, String)> {
+    if from.fract() != 0.0 || from < 1.0 {
+        return None;
+    }
+    let letters: Vec<char> = text.chars().collect();
+    let at_char = |at: usize| (at <= letters.len()).then(|| letters[at - 1]);
+    let failed = Some((from, String::new()));
+    let mut at = from as usize;
+    while at_char(at).is_some_and(char::is_whitespace) {
+        at += 1;
+    }
+    if at_char(at) != Some('"') {
+        return failed;
+    }
+    let mut end = at + 1;
+    loop {
+        match at_char(end) {
+            None => return failed,
+            Some('"') if at_char(end - 1) != Some('\\') => break,
+            Some(_) => end += 1,
+        }
+    }
+    // The C answers an empty pair of quotes as no string at all.
+    if end == at + 1 {
+        return failed;
+    }
+    let inside: String = letters[at..end - 1].iter().collect();
+    Some(((end + 1) as f64, inside))
+}
+
+/// The index answer of `ModelicaStrings_scanIdentifier`.
+pub(super) const SCAN_IDENTIFIER_NEXT: &str = "ModelicaStrings_scanIdentifier$nextIndex";
+
+/// `ModelicaStrings_scanIdentifier` as the library's C writes it: white
+/// space, then an ASCII letter and after it letters, digits and `_`.
+/// Where no letter begins it, `startIndex` and the empty string; `None`
+/// where the start is not a whole number of one or more.
+pub(super) fn scan_identifier(text: &str, from: f64) -> Option<(f64, String)> {
+    if from.fract() != 0.0 || from < 1.0 {
+        return None;
+    }
+    let letters: Vec<char> = text.chars().collect();
+    let at_char = |at: usize| (at <= letters.len()).then(|| letters[at - 1]);
+    let mut at = from as usize;
+    while at_char(at).is_some_and(char::is_whitespace) {
+        at += 1;
+    }
+    if !at_char(at).is_some_and(|c| c.is_ascii_alphabetic()) {
+        return Some((from, String::new()));
+    }
+    let mut end = at + 1;
+    while at_char(end).is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+        end += 1;
+    }
+    Some((end as f64, letters[at - 1..end - 1].iter().collect()))
+}
+
+/// The second answer of `ModelicaStrings_scanReal`, as
+/// [`SCAN_INTEGER_NEXT`] is of the whole-number scan.
+pub(super) const SCAN_REAL_NEXT: &str = "ModelicaStrings_scanReal$nextIndex";
+
+/// The name under which a scan's index after the number is answered.
+pub(super) fn next_index_of(called: &str) -> &'static str {
+    match called {
+        "ModelicaStrings_scanReal" => SCAN_REAL_NEXT,
+        "ModelicaStrings_scanString" => SCAN_STRING_NEXT,
+        "ModelicaStrings_scanIdentifier" => SCAN_IDENTIFIER_NEXT,
+        _ => SCAN_INTEGER_NEXT,
+    }
+}
+
+/// `ModelicaStrings_scanReal` as the library's C writes it: white space,
+/// an optional sign (refused where `unsigned`), digits with at most one
+/// `.` and at least one digit, and an exponent whose `e` or `E` must be
+/// followed by digits. Where there is no such token the C answers
+/// `startIndex` and zero, as the whole-number scan does; `None` where
+/// the start is not a whole number of one or more.
+pub(super) fn scan_real(text: &str, from: f64, unsigned: bool) -> Option<(f64, f64)> {
+    if from.fract() != 0.0 || from < 1.0 {
+        return None;
+    }
+    let letters: Vec<char> = text.chars().collect();
+    let at_char = |at: usize| (at <= letters.len()).then(|| letters[at - 1]);
+    let mut at = from as usize;
+    while at_char(at).is_some_and(char::is_whitespace) {
+        at += 1;
+    }
+    let failed = Some((from, 0.0));
+    let signed = at_char(at).is_some_and(|c| matches!(c, '+' | '-'));
+    if unsigned && signed {
+        return failed;
+    }
+    let mut end = at + usize::from(signed);
+    let mut digits = 0;
+    while at_char(end).is_some_and(|c| c.is_ascii_digit()) {
+        end += 1;
+        digits += 1;
+    }
+    if at_char(end) == Some('.') {
+        end += 1;
+        while at_char(end).is_some_and(|c| c.is_ascii_digit()) {
+            end += 1;
+            digits += 1;
+        }
+    }
+    if digits == 0 {
+        return failed;
+    }
+    if at_char(end).is_some_and(|c| matches!(c, 'e' | 'E')) {
+        let mut exp = end + 1;
+        if at_char(exp).is_some_and(|c| matches!(c, '+' | '-')) {
+            exp += 1;
+        }
+        let first = exp;
+        while at_char(exp).is_some_and(|c| c.is_ascii_digit()) {
+            exp += 1;
+        }
+        if exp == first {
+            return failed;
+        }
+        end = exp;
+    }
+    let token: String = letters[at - 1..end - 1].iter().collect();
+    match token.parse::<f64>() {
+        Ok(number) => Some((end as f64, number)),
+        Err(_) => failed,
     }
 }
 

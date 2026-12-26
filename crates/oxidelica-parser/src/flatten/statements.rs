@@ -178,6 +178,30 @@ pub(super) fn execute(
                              targets, which is more than this compiler does"
                         ));
                     }
+                    // A record filled from a tuple - `(token, i) :=
+                    // scanToken(...)` - is taken apart into its fields,
+                    // as a record assigned whole is: kept under its own
+                    // name it answers nothing when the body goes on to
+                    // ask for `token.string`, and the check reading it
+                    // was left with a bare name nobody had settled.
+                    if std::env::var_os("OXIDELICA_NO_TUPLE_RECORD_SPLIT").is_none() {
+                        if let (Some(fields), Expr::Array(items)) = (
+                            record_fields_named(target, registry, scope, imports),
+                            &output,
+                        ) {
+                            if items.len() == fields.len() {
+                                bindings.remove(target);
+                                for (field, item) in fields.into_iter().zip(items.iter()) {
+                                    let member = format!("{target}.{field}");
+                                    if !assigned.contains(&member) {
+                                        assigned.push(member.clone());
+                                    }
+                                    bindings.insert(member, item.clone());
+                                }
+                                continue;
+                            }
+                        }
+                    }
                     if !assigned.contains(target) {
                         assigned.push(target.clone());
                     }

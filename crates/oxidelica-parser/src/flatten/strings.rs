@@ -337,6 +337,16 @@ pub(super) fn text_of(
             let path = text_of(&args[0], values, numbers)?;
             std::fs::read_to_string(&path).ok()
         }
+        // The string a quoted-string scan finds; its index is a number
+        // and answered with the other scans.
+        Expr::Call(name, args) if name == "ModelicaStrings_scanString" && args.len() == 2 => {
+            let text = text_of(&args[0], values, numbers)?;
+            Some(external::scan_string(&text, const_eval(&args[1], numbers)?)?.1)
+        }
+        Expr::Call(name, args) if name == "ModelicaStrings_scanIdentifier" && args.len() == 2 => {
+            let text = text_of(&args[0], values, numbers)?;
+            Some(external::scan_identifier(&text, const_eval(&args[1], numbers)?)?.1)
+        }
         Expr::Call(name, args) if name == "ModelicaInternal_getcwd" && args.len() <= 1 => {
             Some(std::env::current_dir().ok()?.to_string_lossy().into_owned())
         }
