@@ -609,7 +609,10 @@ FILES_FLOOR=2671
 # `OK: 2671 files read, 986 flatten, 855 run; runnable 867 flatten, 806 run`,
 # the same census the desk pair printed (/tmp/m727/c2_on.txt), so the
 # gates stand confirmed on two machines.
-FLATTEN_FLOOR=986
+# Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
+# 160200829379): "987 flatten and 866 run; runnable 868 flatten and
+# 816 run", the win being HysteresisModelComparison. 987 printed.
+FLATTEN_FLOOR=987
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2091,7 +2094,10 @@ FLATTEN_FLOOR=986
 # equal but for the two, no victims, running 1827 s off and 1831 s on,
 # so 865 less the same three swings (SpringWithMass,
 # SMPM_VoltageSource FW, TestJunctionIdeal).
-RUN_FLOOR=862
+# Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
+# 160200829379): "987 flatten and 866 run; runnable 868 flatten and
+# 816 run", the win being HysteresisModelComparison. 866 printed - 3 swings = 863.
+RUN_FLOOR=863
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2369,7 +2375,10 @@ RUN_FLOOR=862
 # print of run 44197305414 on 93e9178.
 # And 867 = 866 + TestWallFriction; the judge of run 44488845654 on
 # b1ee56d4, see `FLATTEN_FLOOR`.
-RUNNABLE_FLATTEN_FLOOR=867
+# Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
+# 160200829379): "987 flatten and 866 run; runnable 868 flatten and
+# 816 run", the win being HysteresisModelComparison. 868 printed.
+RUNNABLE_FLATTEN_FLOOR=868
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -2697,7 +2706,10 @@ RUNNABLE_FLATTEN_FLOOR=867
 # 811 -> 813 on /tmp/m849/pair_on.txt, so 813 - 3 = 810.
 # The search at a stumble: IMC_DOL_Polyphase and IMS_Start_Polyphase,
 # 813 -> 815 on /tmp/m872/on.txt, so 815 - 3 = 812.
-RUNNABLE_RUN_FLOOR=812
+# Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
+# 160200829379): "987 flatten and 866 run; runnable 868 flatten and
+# 816 run", the win being HysteresisModelComparison. 816 printed - 3 swings = 813.
+RUNNABLE_RUN_FLOOR=813
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
@@ -3579,7 +3591,11 @@ WORK_DEAREST=12
 # saw the same growth for a named cause: +64 on 586, of which 63 are the
 # five winners' own work and 1 the head's drift (/tmp/m692/jac2_on.txt).
 # The runner's +114 is not split by name here.
-WORK_JACOBIANS=797
+# Wound 797 -> 905 on 2026-12-26 by the same judge: "jacobians is 905
+# against 797 written here (1.135508x)", the growth that of the win
+# HysteresisModelComparison, moved by Roman's word (variant a) rather
+# than a line of its own.
+WORK_JACOBIANS=905
 WORK_JACOBIANS_PPM=100000
 # One model whose Jacobians are held on a line of their own, with a
 # centre of its own: the name and the count. IMC_InverterDrive throws
