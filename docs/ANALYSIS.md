@@ -102974,3 +102974,82 @@ macOS, which GitHub never gave a runner and which ran no step.
 The census after the merge (`/tmp/m892/census.txt`, raw `/tmp/m892/raw.txt`) counts 32
 refusals to flatten in 15 rows and 121 at run in 28 rows, equal line for line to that of
 m891. The new refusal has no row in it, as the pair had said. Map: `park/m892_census.md`.
+
+## Shift m893: probes of the four chapters the map called Full
+
+Chapters 2, 14, 15 and 19 had never been probed. One binary, `/tmp/m893/ox0` (md5
+6264490dea4189260128927bd711fcc4, head 6cecd867), `simulate --stop 1`, models in
+`/tmp/m893/probe`, commands in `/tmp/m893/r.log`. All four fell to Mostly in
+`docs/COMPLIANCE.md`, items 14 to 17 of its list. Nothing was changed in the compiler, so
+there was no corpus pair and no census.
+
+| chapter | probes                         | as owed                                  | counterexamples |
+| ------- | ------------------------------ | ---------------------------------------- | --------------- |
+| 14      | 52                             | arithmetic, `'0'`, `'String'`, relations | 23              |
+| 15      | 36                             | one level of any size, tank, sign change | 13              |
+| 19      | 58 pairs, 89 controls, 11 more | prefixes, derived units, roots           | see below       |
+| 2       | 44 and 64 reserved words       | numbers, comments, strings               | see below       |
+
+Chapter 14's twenty-three include more of the kinds below (`ch14_same_arity`,
+`ch14_dot_scale` and their kin), and chapter 15's thirteen are one fault in thirteen shapes.
+The counterexamples by kind, wrong numbers first:
+
+| probe                       | claim                                          | outcome                                |
+| --------------------------- | ---------------------------------------------- | -------------------------------------- |
+| `ch15_tank_boxed`           | 15.2: `inStream` through the class's own port  | `U = 0`, bare tank 10                  |
+| `ch15_msl_box`              | the same, with the library's own water sources | 321540 J/kg, unboxed 112340            |
+| `ch15_mix_and_port`         | 15.2: a junction behind a port                 | 3.0 where 4.33 is owed, as flat gives  |
+| `ch15_two_ports_one_inside` | 15.2: one component between two ports          | 52.5 where 7 is owed                   |
+| `ch15_top_port`             | 15.2: a box reads its own connected port       | 7 where 5 is owed                      |
+| `ch14_len2_msl`             | 14.5: a `Complex` times a `Complex[2]`         | `2*(2, 0) = (0, 0)`, right at length 3 |
+| `ch14_matvec`               | 14.5: a matrix of records times a vector       | `(5, 0)` where `(1, 3)` is owed        |
+| `ch14_two_by_type`          | 14.5: overloads matched by type                | `a*2 = (4, 0)`, owed `(4, 6)`          |
+| `ch14_vecvec_own`           | 14.5: the record's own scalar product          | 26, the function answers 1000          |
+| `ch14_nested_inline`        | an operator answering another record           | 1000, through a name 25                |
+| `ch2_time_input`            | 2.3.3: `time` is reserved                      | accepted, `f(3) = 10`, not 30          |
+| `ch2_num_overflow`          | a literal past the range of a double           | `inf`, and `1/a` is 0                  |
+| `ch14_vecvec_none`          | 14.5 4a: no scalar product unless declared     | accepted, answered with a sum          |
+| `ch14_ambiguous`            | 14.5: two matches are an error                 | accepted, the first by name            |
+| `ch14_ctor_nomatch`         | 14.3: no matching constructor is an error      | accepted, falls back on the fields     |
+| `ch14_nested_scalar`        | an operator answering a `Real`                 | `p*q + 1` refused for want of a `'+'`  |
+| `ch14_elementwise`          | 14.5: `.*` in terms of `'*'`                   | refused as unbalanced                  |
+| `ch14_function_record`      | a loop over an array of records in a function  | refused: unknown variable `r`          |
+| `ch14_matmat`               | 14.5: a matrix of records times a matrix       | refused as unbalanced                  |
+| `ch14_and`, `ch14_not`      | 14.1: `'and'` and `'not'` may be overloaded    | refused, naming a shape and a type     |
+| `ch19_Nm`, `ch19_illformed` | 19.1: a unit string shall match the grammar    | accepted against any unit              |
+| `ch19_debye`                | 19.1: `debye` is required                      | not read, and not said                 |
+| `ch19_lit_*`                | 19.2: unitful literals                         | refused by the parser at the quote     |
+| `ch2_type_named`            | 2.3.3: no element is called `Real`             | accepted, with the other three types   |
+| `ch2_unicode_quoted`        | A.1: a quoted identifier is printable ASCII    | accepted, and a line break too         |
+| `ch2_quoted_redundant`      | 2.3.1: `\?` is `?` in a quoted identifier      | refused, read as two names             |
+
+The stream fault reaches furthest. `stream_mix` takes an outside member's own stream
+variable where 15.2 asks for its `inStream` in the parent's set, so a component that draws
+through the port of its enclosing class is handed its own outflow back. A pass-through of two
+ports with nothing inside is right, and so is every node drawn on one level. In
+`Modelica.Fluid` the shape is that of `BasicHX` in
+`Examples/HeatExchanger.mo`, whose example flattens and does not run. Whether the fault is why
+was not measured, nor how many running models read through such a port.
+
+The length-two fault reaches the library's own `Complex`. A number or a record beside an array
+of records is one value of two fields, and where the array has two elements the fields are
+dealt out one to each. How many library models multiply so was not measured either.
+
+The map was also wrong about itself in one place: it put the floor of 1e-10 in the divisor
+alone, and the code keeps it on both halves of the fraction, on purpose. The number that
+showed it is a node where nothing flows, which mixes to 5 between 7 and 3 and would be zero
+otherwise. With flows of 1e-9, a port at rest holding 1e6 pulls a mix of 4 to 24394
+(`ch15_quiet_scale`): that is the scaling by `nominal` the map already says is dropped.
+
+Units taught a point of method. An accepted equation proves nothing, since a unit the reader
+does not know is accepted as well. Each spelling was therefore also set against `A.cd3`, which
+none of them is. Four of 89 were not read. `J/(kg.K)/m` is outside the grammar, and so are
+`m(-1/2)` and `m(+3/2)`, whose sign belongs before the parenthesis. `m.(s/kg)` is outside it
+too.
+
+Reproducers and the order of repair by price are in `park/m893_chapters.md`.
+
+The judge of dc807feb, the merge of m892, printed what the desk had: 994 flatten and 873 run,
+runnable 875 and 823 (job 161366877228, run 52179350212). The floors do not move. The run of
+the chapter after it, 52181173036, is green with the library jobs skipped, and says nothing
+about the code.

@@ -7,7 +7,7 @@ under a chapter works as specified for the subset this project covers.
 
 | Ch. | Area                          | Status  |
 | --- | ----------------------------- | ------- |
-| 2   | Lexical structure             | Full    |
+| 2   | Lexical structure             | Mostly  |
 | 3   | Operators and expressions     | Mostly  |
 | 4   | Classes, types, declarations  | Mostly  |
 | 5   | Scoping, lookup, flattening   | Partial |
@@ -19,12 +19,12 @@ under a chapter works as specified for the subset this project covers.
 | 11  | Statements and algorithms     | Partial |
 | 12  | Functions                     | Mostly  |
 | 13  | Packages                      | Mostly  |
-| 14  | Overloaded operators          | Full    |
-| 15  | Stream connectors             | Full    |
+| 14  | Overloaded operators          | Mostly  |
+| 15  | Stream connectors             | Mostly  |
 | 16  | Synchronous language elements | Mostly  |
 | 17  | State machines                | Partial |
 | 18  | Annotations                   | Mostly  |
-| 19  | Unit expressions              | Full    |
+| 19  | Unit expressions              | Mostly  |
 
 ## What works
 
@@ -123,7 +123,11 @@ initial section one or two conditions over, solved where the
 conditions agree and named where they do not
 (`a_section_two_conditions_over_is_solved_if_they_agree_and_named_if_not`).
 
-Chapter 2 is complete: every reserved word is reserved, quoted
+Chapter 2 is at Mostly, on item 17 of the list below: `time` and the
+names of the four built-in types are accepted as declared names, a
+quoted identifier may hold what its grammar leaves out, and a real too
+large for a double is read as infinity. The rest is there: the
+other 59 reserved words are reserved, quoted
 identifiers, the escape sequences, numbers with the digits missing on
 either side of the point (`13.`, `.13E2`), non-nesting block comments,
 Unicode in strings and comments and 7-bit ASCII in names all follow
@@ -291,9 +295,13 @@ inside an encapsulated one, in an equation and in a function body
 alike, where 13.2.1.1 asks for a refusal. That is why the chapter is
 not Full.
 
-**Unit expressions** (ch. 19) follow the grammar in full: the SI base
-and derived units with every prefix, the non-SI units the chapter names
-(`min`, `h`, `d`, `l`/`L`, `eV`, `deg`, `bar`), a single division with
+**Unit expressions** (ch. 19) are at Mostly, on item 16 of the list
+below: a unit the reader cannot read is accepted in silence,
+`debye` is among those, and the unitful literals of 19.2 (`5'cm'`) are
+refused by the parser. What is read follows the grammar: the SI base
+and derived units with every prefix, six of the seven non-SI units the
+chapter asks for (`min`, `h`, `d`, `l`/`L`, `eV`, `deg`) and `bar`
+beside them, a single division with
 a parenthesised compound denominator, and rational exponents written
 `m(1/2)`, which the dimensions are kept as fractions to hold exactly -
 so `sqrt` of a length is `m(1/2)` and squaring it gives the length
@@ -507,20 +515,29 @@ one takes, the arguments have to be things it has to hand — and then
 set aside: the nonlinear corrector already solves `f(x) = u` for `x`,
 so an inverse would save work rather than make anything possible.
 
-**Stream connectors** (ch. 15) are complete: `stream` variables - one
+**Stream connectors** (ch. 15) are at Mostly, on item 15 of the list
+below: a component behind a port of its own enclosing class hears that
+port's outflow where it should hear what stands outside, which is a
+wrong number. Within one level they are there: `stream` variables - one
 `flow` beside them, as the chapter requires - `inStream` and
 `actualStream`, unconnected ports, pairwise sets and junctions of any
 size. A junction weighs each port by what it pushes into the node,
-`max(-m, 0)`, so a port pushing nothing has no say in the mix; the
-regularising floor of 1e-10 is in the divisor alone, which is what
-`positiveMax` is for. Which way a port pushes depends on the side of
+with a regularising floor of 1e-10 on both halves of the fraction,
+which is what `positiveMax` is for: a port pushing nothing has a say of
+1e-10 and no more, and a node where nothing flows mixes to the plain
+average of the others. Which way a port pushes depends on the side of
 its class it sits on: a port of the class the connection is written in
 has its flow entering the node where a component's port has it
 leaving, the sign convention of 9.1.2. The one thing dropped is
 regularisation scaled by `nominal`, which follows the shallow typing
 above - `nominal` is parsed and ignored everywhere.
 
-**Overloaded operators** (ch. 14) are complete: an `operator record`
+**Overloaded operators** (ch. 14) are at Mostly, on item 14 of the list
+below: overloads are not matched by the types of their arguments, and
+the record a nested expression belongs to can be misread, and a record
+times an array of two is wrong where it has two fields, all three wrong
+numbers. `'and'`, `'or'` and `'not'` are not dispatched. The rest
+is there: an `operator record`
 may declare `'+'`, `'-'`, `'*'`, `'/'`, `'^'`, the six relational
 operators, `'constructor'`, `'0'` and `'String'`, each either as one
 function or as a package of them told apart by how many arguments they
@@ -541,8 +558,8 @@ handed a whole array of them works on each in turn - `v1 - v2` of two
 an ordinary function gets, and it reaches functions taking records
 too: `abs(v)` of a `Complex[m]` is `m` calls. The record a value belongs to is still
 worked out from the expression rather than from a type of its own, so
-an operator whose result is a different record than its operands would
-be misread.
+an operator whose result is a different record than its operands is
+misread where that result is an operand in its turn.
 
 **Synchronous elements** (ch. 16) have all four constructors and all
 the conversions. A clock is `Clock(interval)`, the exact fraction
@@ -867,8 +884,8 @@ binary with a small model, and what came back is said beside it; the
 models are kept outside the repository with the shift's notes. A probe
 is not a test, so every one of these is still owed one.
 
-Eleven came back as wrong answers, with no refusal, and are first. The
-last eight were found by putting the chapters to the binary as well, and
+Eleven came back as wrong answers, with no refusal, and are first,
+with those that later shifts found after them. Items 4 to 11 were found by putting the chapters to the binary as well, and
 moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
 
 1. Ch. 12: `zeroDerivative` is taken where the input it names moves.
@@ -1013,6 +1030,64 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `matrix_refuses_a_third_dimension_longer_than_one`. Chapter 10 stays
     at Mostly.
 
+14. Ch. 14: overloads are told apart by the number of arguments and
+    then by the alphabet, never by type, where 14.2 and 14.5 match the
+    types and refuse two matches. With `mul(P, P)` and `scale(P, Real)`
+    under one `'*'`, `a*2` of `a = (2, 3)` is `(4, 0)` where `(4, 6)` is
+    owed (probe m893 `ch14_two_by_type`); a record's own `scalarProduct`
+    over two arrays is passed over for a sum of products, 26 where the
+    function answers 1000 (`ch14_vecvec_own`), and that sum is supplied
+    also where no such function is declared and 14.5 asks for a refusal
+    (`ch14_vecvec_none`). Two functions with the same inputs are not
+    refused as ambiguous (`ch14_ambiguous`), and `P(1, 2)` falls back on
+    the fields where the declared constructor takes one argument
+    (`ch14_ctor_nomatch`). The record of a nested expression is read
+    from its operands: with `Pt - Pt` answering a `Vec`,
+    `(p - q)*(p - q)` takes the `'*'` of `Pt` and answers 1000 where
+    the same through a named `Vec` answers 25 (`ch14_nested_inline`), and
+    where `Pt * Pt` answers a `Real`, `p*q + 1` is refused for want of a
+    `'+'` (`ch14_nested_scalar`). `u .* w` over two arrays of records is
+    refused as unbalanced (`ch14_elementwise`). And a record times an
+    array of exactly as many records as it has fields is dealt out one
+    field to each: `2*v` of a `Complex v[2] = {(1, 1), (2, 0)}` ends in
+    `(0, 0)` where `(4, 0)` is owed, with the library's own `Complex`
+    too, and is right at length three (`ch14_len2_msl`,
+    `ch14_len3_msl`). A matrix of records times a vector is wrong or
+    refused by the same count (`ch14_matvec`, `ch14_matvec23_msl`). Chapter 14 moved from
+    Full to Mostly on this.
+15. Ch. 15: `inStream` inside a class does not look through the class's
+    own port. For one component joined to one outside port 15.2 gives
+    `inStream(m.h) = inStream(c.h)`; the compiler reads `c.h`, which the
+    same connection has set to the component's own outflow. A tank
+    filling at 2 from a reservoir of enthalpy 5 holds 10 after one
+    second, and with a box drawn round the tank it holds 0
+    (`ch15_tank_bare`, `ch15_tank_boxed`). With the library's own water
+    sources, a sink drawing at 300 K through such a port reads the
+    enthalpy of its own 350 K (`ch15_msl_box`). A junction behind a port errs
+    the same way, 3.0 where 4.33 is owed (`ch15_mix_and_port`), and
+    where a box reads its own port beside the connection inside it, the
+    two sides are mixed (`ch15_top_port`). The layer, by reading:
+    `stream_mix` in `crates/oxidelica-parser/src/flatten/connections.rs`
+    takes every other member's own stream variable, an outside one's
+    too; `outside_stream_equations` beside it does make the distinction.
+    Chapter 15 moved from Full to Mostly on this.
+16. Ch. 19: a unit string outside the grammar, or with a symbol the
+    table does not hold, carries no information and says nothing about
+    it. `m/s/s`, `m*s`, `m^2`, `Nm` and `foo` are each accepted against
+    any unit at all, where 19.1 says a unit string shall match the
+    grammar; `debye`, which the chapter requires, is one of the
+    unread. The literals of 19.2 are not parsed: `5'cm'` stops at the
+    quote. Chapter 19 moved from Full to Mostly on this.
+17. Ch. 2: `time` is a reserved word and is accepted as a declared
+    name, and every reading of it is the clock: a function with an input
+    called `time` answers `10*time` of `f(3)` as 10 where a refusal is
+    owed (`ch2_time_input`). `Real`, `Integer`, `Boolean` and `String`
+    are accepted as names of components, which 2.3.3 forbids. `'é'` and
+    a line break stand in a quoted identifier where only printable ASCII
+    may, and `'a\?b'` is a different name from `'a?b'`, where 2.3.1 makes
+    them one. `1e999` is infinity, and `1/a` of it a quiet zero.
+    Chapter 2 moved from Full to Mostly on this.
+
 The rest came back as the map says:
 
 1. Ch. 12: ten million rounds of one loop. The ceiling stands in
@@ -1033,10 +1108,9 @@ The rest came back as the map says:
 5. Ch. 13: a library tree without `within` headers is read as though
    it were flat: `L.Sub.K` is not found, a bare `K` is.
 6. Ch. 14: an operator whose result is a different record than its
-   operands is said to be misread. `A * A` answering a `B` came out
-   right in the one shape probed, so the sentence is not confirmed and
-   not refuted: a test is wanted that either shows the misreading or
-   lets the sentence go.
+   operands is said to be misread. `A * A` answering a `B` comes out
+   right where the result is bound to a name, and is misread where it is
+   an operand in its turn: item 14 above has the number.
 7. Ch. 18: `Protection` and `uses` are read without complaint. Whether
    they are carried is not visible from a run; `connectorSizing` and
    `conversion` were not probed. `Dialog` and `Evaluate` are tested
