@@ -59,6 +59,22 @@ fn clocks_cross_back() -> bool {
     std::env::var_os("OXIDELICA_NO_CLOCK_BACK").is_none()
 }
 
+/// Whether a bare `sample(u)` left without a clock is refused.
+/// `OXIDELICA_NO_BARE_SAMPLE_REFUSED` lets it stay continuous.
+fn bare_samples_refused() -> bool {
+    std::env::var_os("OXIDELICA_NO_BARE_SAMPLE_REFUSED").is_none()
+}
+
+/// Whether an expression reads `sample(u)`, the clocked operator. The
+/// `sample(start, interval)` of an event has two arguments.
+fn samples_barely(expr: &Expr) -> bool {
+    let mut found = false;
+    super::algorithms::walk_expr(expr, &mut |node| {
+        found |= matches!(node, Expr::Call(name, args) if name == "sample" && args.len() == 1);
+    });
+    found
+}
+
 /// The sub-clock conversions of an equation that say their factor and
 /// stand on the equation's own clock: not under another conversion, nor
 /// past a way out of the clocked world.
@@ -427,6 +443,28 @@ pub(super) fn partition_clocks(model: &mut Model) -> Result<(), String> {
                     ));
                 }
             }
+        }
+    }
+
+    // A `sample` that names no clock takes the one of its partition,
+    // and where no clock reaches it there is no tick to read at. Left
+    // standing it would read as its argument and change between ticks.
+    if bare_samples_refused() {
+        for equation in &model.equations {
+            let target = assigned_by(equation).map(|(target, _)| target);
+            if target
+                .as_ref()
+                .is_some_and(|name| clock_of.contains_key(name))
+                || !(samples_barely(&equation.rhs) || samples_barely(&equation.lhs))
+            {
+                continue;
+            }
+            let named =
+                target.map_or_else(|| "an equation".to_string(), |name| format!("`{name}`"));
+            return Err(format!(
+                "{named} uses `sample` with no clock of its own, and nothing says which clock \
+                 it is on"
+            ));
         }
     }
 

@@ -614,14 +614,19 @@ A clock also travels back across a conversion whose factor is written:
 in `y = superSample(u, 5)` with `y` on a clock, a `u` fed by a bare
 `sample(s)` ticks once for five of `y`.
 
-What is still missed is missed silently. A bare `sample(u)` in a model
-that has a clock somewhere stays continuous, instead of being refused,
-where no clock reaches it. Three forms were probed on 27 December, each
-beside a value on `Clock(2, 10)` or `Clock(1, 10)`: `u = sample(time)`
-read by nothing on a clock, `u` under `superSample(u)` with no factor,
-and `u` under `shiftSample(u, 1, 2)` where the clock behind would first
-tick before the start. In each `u` changes between ticks. A model with no
-clock at all is refused.
+A bare `sample(u)` that no clock reaches is refused by the name it
+defines. Three forms were probed on 27 December, each beside a value on
+`Clock(2, 10)` or `Clock(1, 10)`: `u = sample(time)` read by nothing on a
+clock, `u` under `superSample(u)` with no factor, and `u` under
+`shiftSample(u, 1, 2)` where the clock behind would first tick before the
+start. Before, `u` stayed continuous in each and changed between ticks.
+
+The refusal is narrower than the specification. A `superSample(u)` with
+no factor leaves a tool free to choose one, and here it is refused
+rather than solved. Nor does a clock travel between two names that meet
+only inside a `hold`: in `out = hold(u + b)` with `b` on a clock, a `u`
+fed by a bare `sample(time)` is refused. A model with no clock at all is
+refused too, though as an unknown function `sample`.
 
 Apart from that chapter 16 computes what it says. One form is refused: the
 constructors by argument name -

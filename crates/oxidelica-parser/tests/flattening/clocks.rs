@@ -1536,3 +1536,29 @@ fn a_clock_travels_back_across_a_written_factor() {
         vec![(0.0, 0.1), (0.05, 0.1)]
     );
 }
+
+/// A bare `sample(u)` that no clock reaches is refused by name.
+///
+/// It used to read as `u` itself and change between ticks, in any model
+/// that had a clock somewhere else.
+#[test]
+fn a_sample_no_clock_reaches_is_refused() {
+    let refusal = |crossing: &str| {
+        parse_model(&format!(
+            "model M Clock c = Clock(1, 10); Real u; Real y; Real b; Real out; equation \
+             u = sample(time); {crossing}; b = sample(time, c); out = hold(b); end M;"
+        ))
+        .expect_err(crossing)
+    };
+    for crossing in [
+        "y = 1",
+        "y = superSample(u) + b",
+        "y = shiftSample(u, 1, 2) + b",
+    ] {
+        let said = refusal(crossing).to_string();
+        assert!(
+            said.contains("`u` uses `sample` with no clock of its own"),
+            "{crossing}: {said}"
+        );
+    }
+}

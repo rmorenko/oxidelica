@@ -102933,3 +102933,40 @@ A refusal for the three silent forms is built and parked, not merged
 that no clock reaches is refused by the name it defines. Over the 87 clocked models both
 halves give 84 flatten and 81 run, with equal lists and counters. No corpus pair was run,
 and the heavy models were not measured with it.
+
+## Shift m892: a bare sample no clock reaches is refused
+
+The refusal parked in m891 is merged. In a model that has a clock somewhere, a `sample(u)`
+with no clock of its own that no clock reaches used to stay continuous and read as its
+argument. It is now refused by the name it defines. The three forms of m891 (`Beside.mo`,
+`NoFactor.mo` and `Before.mo` in `/tmp/m891/small`) are in the flat test, which is red under
+the switch `OXIDELICA_NO_BARE_SAMPLE_REFUSED`.
+
+Seventeen more forms were probed for a refusal that should not be there
+(`/tmp/m892/probe`). Six that ran are now refused: `sample` on the left of an equation, over
+an array, inside a `hold`, inside a `hold` under a derivative, in an algorithm, and in a
+binding. Under the switch each of the six has a value that changes between ticks, so each was
+a wrong number. The forms whose clock does arrive, through an alias, a loop, a block or an
+`if`, still run and hold between ticks.
+
+The refusal is narrower than the specification. A `superSample(u)` with no factor leaves the
+tool free to choose one, and here the model is refused and not solved. A clock also does not
+travel between two names that meet only inside a `hold`, as in `out = hold(u + b)`, and a
+bare sample behind `u` is refused there. `docs/COMPLIANCE.md` says both.
+
+The pair used one binary (`/tmp/m892/ox0`, md5 1b7408d9), halves one after the other, the
+switch against none (`/tmp/m892/off.txt`, `on.txt`). Both print 994 flatten and 873 run,
+runnable 875 and 823, over 2671 files. The two lists and the rows of refusals are equal line
+for line, and so are all the counters of work, 24403554 points and 36083676 Newton steps
+among them. No model is won and none is lost, so no model of the library leaned on the
+fault. The run half went 1809 s to 1785 s, and the models refused at run, whose cost the
+counters do not see, 593 s to 584 s. On equal work that is drift and not a saving. The
+floors do not move.
+
+The heavy basket was run with the change and holds its floors (`preflight.sh --heavy`,
+`/tmp/m892/pf.txt`). It was not paired against the switch: none of its 17 models has a
+clock.
+
+The judge of the merge before this one, d9a68244, printed what the desk had: 994 flatten,
+873 run, runnable 875 and 823 (job 161324613209). Its run is marked failed for one job,
+macOS, which GitHub never gave a runner and which ran no step.
