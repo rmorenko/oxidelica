@@ -102970,3 +102970,7 @@ clock.
 The judge of the merge before this one, d9a68244, printed what the desk had: 994 flatten,
 873 run, runnable 875 and 823 (job 161324613209). Its run is marked failed for one job,
 macOS, which GitHub never gave a runner and which ran no step.
+
+The census after the merge (`/tmp/m892/census.txt`, raw `/tmp/m892/raw.txt`) counts 32
+refusals to flatten in 15 rows and 121 at run in 28 rows, equal line for line to that of
+m891. The new refusal has no row in it, as the pair had said. Map: `park/m892_census.md`.
