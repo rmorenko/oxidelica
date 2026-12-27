@@ -102758,3 +102758,32 @@ recursion, so an interpreter for one would win nothing measured.
 `ModelicaTest.Utilities.Internal` sets the environment variable it reads, so getenv alone
 does not depend on the desk. But before it the test makes, renames and removes directories
 and changes the working directory. Maps: `park/m887_recursive.md`, `park/m887_getenv.md`.
+
+## Shift m888: a fresh census, and every open row turns out closed
+
+The census after m887's three wins (`/tmp/m888/census.txt`, raw `/tmp/m888/raw.txt`)
+counts 36 refusals to flatten in 18 rows, against 40 in 20 at m850, and 121 refusals at
+run in 28 rows, against 123 in 28. Diffed by name, four models left the refusal list:
+`TestStrings`, `TestExamplesCalculator`, `readRealParameterModel` and
+`HysteresisModelComparison`. None arrived.
+
+The two rows this shift was sent after are not open families. The flexible size of
+`t_new.columns` is the pair of `_usertab` tests, and the clock that needs an interval is
+two helpers of `ComponentsThrottleControl` marked part. Every other row of two or more in
+the flattening half is closed by a map or a standing word: the depth row, the C and
+FORTRAN rows, the thyristor branches and the partial media of helper classes.
+
+So the singles were probed. `TestMatrices3` stands on `transpose(N)` with
+`N[:,:] = fill(0,0,0)`, which expands to no elements and reads as one axis. The helper that
+recovers a stated empty shape already exists in the array layer, and transpose did not ask
+it. Asking it takes the wall away behind `OXIDELICA_NO_EMPTY_TRANSPOSE`, with a flat test
+that is red under the switch. The model then stands on `singularValues` of an empty
+matrix, which is LAPACK, so the link wins nothing measured and is parked
+(`park/m888_empty_transpose.diff`).
+
+`TestStreams` writes and reads files, the same family as `TestInternal`, and is left with
+that question. `AbsoluteClocks` refuses a super-sample between two exact clocks of one
+resolution, because two clock constructors are two base clocks by a stated decision in
+`clocks.rs`. The example relies on them being merged, which is a question about clock
+identity rather than a cheap link. Maps: `park/m888_census.md`,
+`park/m888_TestMatrices3.md`, `park/m888_AbsoluteClocks.md`.
