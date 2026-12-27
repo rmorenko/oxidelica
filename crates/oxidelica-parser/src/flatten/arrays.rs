@@ -133,6 +133,19 @@ fn expand_at(
             Some(key)
         }
     };
+    // And which state of the files is asked, once the body has changed
+    // any - but only of an expression that calls a function, since no
+    // other can read one. A sum built up beside a `print` in a loop is
+    // the same sum whatever was printed, and it is these remembered
+    // answers that keep it above the depth this layer follows: asked
+    // anew after every line, the colour map's column ran out of it.
+    let files_before = super::files::number();
+    let key = key.map(|mut key| {
+        if files_before != 0 && calls_a_function(expr, registry, scope, imports) {
+            key.push_str(&format!("|files{files_before}"));
+        }
+        key
+    });
     if let Some(key) = &key {
         if let Some(held) = EXPANDED.with(|held| held.borrow().get(key).cloned()) {
             return held;
@@ -710,10 +723,30 @@ fn expand_at(
     })();
     // A draw of the impure generator is another draw each time it is
     // asked, so an expression that made one is not an answer to keep.
-    if let Some(key) = key.filter(|_| super::impure::draws_made() == draws_before) {
+    // Nor is one that changed a file: the change is made by the asking.
+    if let Some(key) = key.filter(|_| {
+        super::impure::draws_made() == draws_before && super::files::number() == files_before
+    }) {
         EXPANDED.with(|held| held.borrow_mut().insert(key, answer.clone()));
     }
     answer
+}
+
+/// Whether an expression calls a function somebody wrote, rather than
+/// an operator of the language.
+fn calls_a_function(
+    expr: &Expr,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> bool {
+    let mut found = false;
+    expr.for_each(&mut |inner| {
+        if let Expr::Call(name, _) = inner {
+            found = found || lookup(registry, name, scope, imports).is_some();
+        }
+    });
+    found
 }
 
 /// The `actual` argument of a `homotopy` call: the one named so, or the

@@ -12,6 +12,7 @@ mod algorithms;
 mod arrays;
 mod clocks;
 mod connections;
+mod files;
 mod inheritance;
 mod names;
 mod records;

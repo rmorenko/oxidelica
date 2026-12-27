@@ -253,6 +253,19 @@ fn settle(
     Ok(values)
 }
 
+/// A place in a text, which may itself be measured off one: the last
+/// letter of `s` is `substring(s, length(s), length(s))`.
+fn place_in_text(
+    expr: &Expr,
+    values: &HashMap<String, String>,
+    numbers: &HashMap<String, f64>,
+) -> Option<f64> {
+    const_eval(expr, numbers).or_else(|| match files::off() {
+        true => None,
+        false => const_eval(&fold(expr, values, numbers).ok()?, numbers),
+    })
+}
+
 /// What an expression comes to as text, if it comes to text at all.
 pub(super) fn text_of(
     expr: &Expr,
@@ -297,8 +310,8 @@ pub(super) fn text_of(
         Expr::Call(name, args) if name == "ModelicaStrings_substring" && args.len() == 3 => {
             Some(external::substring(
                 &text_of(&args[0], values, numbers)?,
-                const_eval(&args[1], numbers)?,
-                const_eval(&args[2], numbers)?,
+                place_in_text(&args[1], values, numbers)?,
+                place_in_text(&args[2], values, numbers)?,
             ))
         }
         // A line of a file, counted from one, and the working
@@ -348,7 +361,7 @@ pub(super) fn text_of(
             Some(external::scan_identifier(&text, const_eval(&args[1], numbers)?)?.1)
         }
         Expr::Call(name, args) if name == "ModelicaInternal_getcwd" && args.len() <= 1 => {
-            Some(std::env::current_dir().ok()?.to_string_lossy().into_owned())
+            files::started_in()
         }
         // `loadResource` turns a `modelica://Library/path` URI into
         // the file it names. A resource is next to the library it

@@ -538,7 +538,9 @@ pub(super) fn resource_at(uri: &str) -> Result<String, String> {
         // one - the resources are under the directory either way.
         for root in [directory.join(library), directory.clone()] {
             let candidate = root.join(path);
-            if candidate.is_file() {
+            // A directory is a resource as much as a file is: the
+            // library lists `modelica://Library/Resources/Data`.
+            if candidate.is_file() || (candidate.is_dir() && !files::off()) {
                 return Ok(candidate.to_string_lossy().into_owned());
             }
             tried.push(format!("`{}`", candidate.display()));

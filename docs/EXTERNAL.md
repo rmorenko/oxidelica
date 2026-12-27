@@ -92,8 +92,17 @@ The generators are done, the tables - both kinds, the strings, and
 Gaussian elimination with partial pivoting, sixty lines and exactly
 what LAPACK does. What is left of LAPACK is the singular value
 decomposition and the Schur form, which are neither short nor easy to
-get right, and the file system, which is a question about what a model
-may read rather than about arithmetic. Both belong behind the sandbox.
+get right. That belongs behind the sandbox.
+
+The file system is answered here in part, without being touched. What a
+function body makes, writes, renames or removes is kept on a sheet laid
+over the disk (`flatten/files.rs`): a read after it is answered from the
+sheet, or from the disk where the sheet says nothing, and the disk is
+never written to. Of the environment only what the body itself set is
+answered. Where the sheet cannot follow - a path nothing settles, a
+change under a condition only the run knows - a later read is refused by
+name. The sheet lasts as long as the outermost body, so what one body
+writes another does not see.
 
 A handle may be built by naming what it is handed rather than by
 putting it in order - the standard library's gears build one entirely

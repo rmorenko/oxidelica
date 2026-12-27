@@ -48,6 +48,7 @@ pub(super) fn execute(
             "an algorithm {NO_BOTTOM}, nested deeper than the compiler follows"
         ));
     }
+    let _files = files::Body::open();
     for (at, statement) in statements.iter().enumerate() {
         match statement {
             Statement::Assign(target, subscripts, value) => one_assignment(
@@ -274,6 +275,18 @@ pub(super) fn execute(
                 let called = lookup(registry, name, scope, imports)
                     .filter(|c| c.kind == ClassKind::Function)
                     .ok_or_else(|| format!("`{name}` is not a function"))?;
+                // The constants of the scope are put in where the call is
+                // written, as they are in an assignment's value. Handed on
+                // as a name, `save(h = save.H.b)` asked the body below to
+                // place a path only this one can: its conditions stayed
+                // open and its checks read a variable nobody declares.
+                let args: &Vec<Expr> = &match call_constants_open() {
+                    true => args
+                        .iter()
+                        .map(|arg| substitute_class_constants(arg, registry, scope, imports, &[]))
+                        .collect(),
+                    false => args.clone(),
+                };
                 let no_loop_vars = HashMap::new();
                 let shapes = Shapes {
                     sizes,
@@ -408,6 +421,7 @@ pub(super) fn execute(
                         assigned.clone(),
                         asserts.len(),
                         algorithms::checks_mark(),
+                        files::mark(),
                     )
                 });
                 let plain = unrolled(
@@ -415,13 +429,14 @@ pub(super) fn execute(
                     scope, imports, depth, fold,
                 );
                 let flow = match (plain, before) {
-                    (Err(why), Some((b, a, mark, checks)))
+                    (Err(why), Some((b, a, mark, checks, files)))
                         if why.contains(UNDECIDABLE_LEAVING) =>
                     {
                         *bindings = b;
                         *assigned = a;
                         asserts.truncate(mark);
                         algorithms::checks_rewind(checks);
+                        files::put_back(files);
                         let _after = Afterwards::holding(&statements[at + 1..]);
                         let _again = Afterwards::holding(body);
                         unrolled_with_exit(
@@ -1441,6 +1456,13 @@ pub(super) fn condition_as_written(
     }
 }
 
+/// Whether a call standing as a statement has the constants of its
+/// scope put into its arguments. `OXIDELICA_NO_CALL_CONSTANTS=1` hands
+/// them on as written, so that one binary gives both numbers.
+fn call_constants_open() -> bool {
+    std::env::var_os("OXIDELICA_NO_CALL_CONSTANTS").is_none()
+}
+
 /// Whether the old, dear order is asked for; see [`condition_as_written`].
 fn condition_constants_after() -> bool {
     std::env::var_os("OXIDELICA_NO_CONDITION_CONSTANTS").is_none()
@@ -1798,6 +1820,10 @@ fn one_if_statement(
         return Ok(None);
     }
     let before = bindings.clone();
+    // Each branch finds the files as the `if` found them, and what they
+    // are after it is known only where no branch changed any.
+    let files = files::mark();
+    let mut files_changed = false;
     // What follows this `if` is what the `if`s inside its branches
     // are read by: their own rest ends where the branch does.
     let _afterwards = Afterwards::holding(rest);
@@ -1828,6 +1854,7 @@ fn one_if_statement(
             depth + 1,
             fold,
         )?;
+        let files_before_condition = files::number();
         let condition = branch
             .condition
             .as_ref()
@@ -1875,6 +1902,15 @@ fn one_if_statement(
                     })
             })
             .transpose()?;
+        // The branch above was worked out before its condition was, so a
+        // condition that itself changes a file was read a step late.
+        if files::number() != files_before_condition {
+            return Err(
+                "the condition of an `if` changes a file as it is asked, which is not followed \
+                 here"
+                    .to_string(),
+            );
+        }
         // A branch is taken where its own condition holds and none
         // before it did, and that conjunction is what guards its
         // checks. The `else` has no condition of its own, but it still
@@ -1911,6 +1947,11 @@ fn one_if_statement(
             algorithms::checks_guarded(aside, taken, true);
         }
         outcomes.push((condition, local));
+        files_changed |= files::number() != files.number();
+        files::put_back(files.clone());
+    }
+    if files_changed {
+        files::lose("they were changed under a condition only the run knows");
     }
     // One array, one spelling. A branch that writes `ns := fill(7, 2)`
     // binds the bare name, and one that writes `ns[i]` in a loop binds

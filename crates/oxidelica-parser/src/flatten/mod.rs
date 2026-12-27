@@ -32,6 +32,7 @@ mod constants;
 mod equations;
 mod extents;
 mod external;
+mod files;
 
 /// The file a `modelica://` URI names, for the library tests: they ask
 /// whether a resource is read from the library that was named, and

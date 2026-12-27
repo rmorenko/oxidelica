@@ -86,8 +86,13 @@ pub(super) fn inline_function(
     // A call that ends up standing was not inlined, so whatever checks
     // the attempt set aside are checks of a body nobody ran.
     let mark = checks_mark();
+    let files = files::mark();
     let standing = || {
         checks_rewind(mark);
+        files::lose_since(
+            files.clone(),
+            "a call that changes them was left to the run",
+        );
         standing()
     };
     let attempt = inline_function_outputs(class, args, shapes, consts, registry, depth);
@@ -415,7 +420,11 @@ pub(super) fn inline_function_outputs(
     depth: usize,
 ) -> Result<Vec<(String, Expr)>, String> {
     let mut checks = Vec::new();
-    let outputs = inline_body(class, args, shapes, consts, registry, depth, &mut checks)?;
+    let files = files::mark();
+    let outputs = inline_body(class, args, shapes, consts, registry, depth, &mut checks)
+        .inspect_err(|_| {
+            files::lose_since(files, "a call that changes them could not be written out");
+        })?;
     if outputs.is_empty() {
         return Err(format!("function `{}` declares no output", class.name));
     }
@@ -506,7 +515,9 @@ pub(super) fn inline_function_checks(
         if sets && !super::impure::draws_off() {
             super::impure::state_handed(class, args)?;
         }
-        return Ok(Vec::new());
+        // And the ones whose effect is on files, which are carried out
+        // on a sheet laid over the disk for the body to read back.
+        return files::carried_out(class, args, consts, registry);
     }
     let mut checks = Vec::new();
     inline_body(class, args, shapes, consts, registry, depth, &mut checks)?;
@@ -1609,8 +1620,14 @@ fn inline_body(
         true => Walking::caller().unwrap_or_default(),
         false => String::new(),
     };
+    // And the files as the body finds them, once anything changed one.
+    let files_before = files::number();
+    let world = match files_before {
+        0 => String::new(),
+        changed => format!("files{changed}"),
+    };
     let asked = format!(
-        "{}|{under}|{caller}|{depth}|{folded:?}|{args:?}|{shapes:?}",
+        "{}|{under}|{caller}|{world}|{depth}|{folded:?}|{args:?}|{shapes:?}",
         class.name
     );
     if let Some(told) = INLINED.with(|held| held.borrow().get(&asked).cloned()) {
@@ -1624,7 +1641,10 @@ fn inline_body(
     // once. A body that truly recurses - the m-phase winding halving
     // its phase count - hands different arguments each turn, so its key
     // moves and it is not caught.
-    let circle = format!("{}|{under}|{folded:?}|{args:?}|{shapes:?}", class.name);
+    let circle = format!(
+        "{}|{under}|{world}|{folded:?}|{args:?}|{shapes:?}",
+        class.name
+    );
     if FOLDING.with(|held| held.borrow().contains(&circle)) {
         return Err(format!("`{}` {NO_BOTTOM}", class.name));
     }
@@ -1639,7 +1659,9 @@ fn inline_body(
     };
     // A body that drew from the impure generator is another draw each
     // time it is asked, so what it came to is not an answer to keep.
-    if super::impure::draws_made() == draws_before {
+    // Nor is what a body that changed a file came to: asked again, it
+    // changes it again.
+    if super::impure::draws_made() == draws_before && files::number() == files_before {
         INLINED.with(|held| held.borrow_mut().insert(asked, told));
     }
     checks.extend(said);
@@ -1698,6 +1720,7 @@ fn worked_body(
         ));
     }
 
+    let _files = files::Body::open();
     // What a function takes and answers with may be written in a base
     // of it: `redeclare function extends bubbleEnthalpy` says only what
     // the body is, and the base says what goes in and comes out.
@@ -1761,7 +1784,25 @@ fn worked_body(
             // call is.
             let default =
                 substitute_class_constants(default, registry, &class.name, &class.imports, &[]);
-            let default = substitute_refs(&default, &bindings);
+            let mut default = substitute_refs(&default, &bindings);
+            // A default that reads a file is read as the call is made.
+            if files::calls_a_read(&default, registry, &class.name, &class.imports) {
+                let shapes = Shapes {
+                    sizes: &given_shapes,
+                    loop_vars: &HashMap::new(),
+                    consts,
+                    records: no_records(),
+                };
+                default = expand(
+                    &default,
+                    &shapes,
+                    registry,
+                    &class.name,
+                    &class.imports,
+                    depth + 1,
+                )?
+                .into_expr();
+            }
             bindings.insert(input.name.clone(), default);
         }
     }
@@ -2020,7 +2061,13 @@ fn worked_body(
                         }
                     }
                 }
-                let bound = match (component.dimensions.is_empty(), worked) {
+                // A single value read from a file or the place the body
+                // stands in is what it was when the local was declared:
+                // kept as the call, it would be asked again after a
+                // statement below had changed the answer.
+                let read_now = matches!(&worked, Ok(Value::Scalar(value))
+                    if files::number() != 0 || files::holds_a_read(value));
+                let bound = match (component.dimensions.is_empty() && !read_now, worked) {
                     (false, Ok(value)) => substitute_refs(&value.into_expr(), &bindings),
                     _ => bound,
                 };
@@ -2323,6 +2370,10 @@ fn body_written_elsewhere(
         if draws && !super::impure::draws_off() {
             return super::impure::draw(class).map(Some);
         }
+        // A read of what the body before it changed is answered now.
+        if let Some(read) = files::read_back(class, args, consts, registry)? {
+            return Ok(Some(read));
+        }
         let Some(call) = class.external_call.as_ref().filter(|call| {
             external::answered_here(&call.called) || crate::outside::written_here(&call.called)
         }) else {
@@ -2591,7 +2642,7 @@ fn body_written_elsewhere(
 /// declaration's list or a default reads something other than the
 /// inputs, which this binding cannot name. `OXIDELICA_NO_EXTERNAL_BINDING`
 /// keeps the arguments as written.
-fn external_arguments_bound(
+pub(super) fn external_arguments_bound(
     class: &ClassDef,
     args: &[Expr],
     call: &crate::ast::ExternalCall,

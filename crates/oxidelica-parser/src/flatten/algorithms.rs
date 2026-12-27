@@ -264,7 +264,16 @@ pub(super) fn settled_in_body(
         consts,
         records: no_records(),
     };
-    let worked = expand(&expr, &shapes, registry, scope, imports, depth).ok()?;
+    // Asking what a value comes to is not carrying it out: a call that
+    // changes a file is undone, and is not settled by being asked.
+    let files = files::mark();
+    let before = files::number();
+    let worked = expand(&expr, &shapes, registry, scope, imports, depth);
+    if files::number() != before {
+        files::put_back(files);
+        return None;
+    }
+    let worked = worked.ok()?;
     // A local of a body may be worked out of a string - `Integer len =
     // Strings.length(s)` is how every search the standard library
     // writes begins - and the arithmetic layer has no strings to work

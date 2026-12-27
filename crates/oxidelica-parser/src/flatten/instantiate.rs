@@ -71,6 +71,7 @@ pub(super) fn instantiate(
         shadow,
         local_texts,
     } = settle_naming(registry, class, prefix, env, acc, &outers)?;
+    let _paths = files::Texts::in_view(&local_texts);
 
     if class.components.iter().any(|c| c.scope == Scope::Inner) {
         settle_the_inner_instances(registry, &inners, acc, &imports, &shadow, env.overrides);
