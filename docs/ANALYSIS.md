@@ -102787,3 +102787,49 @@ resolution, because two clock constructors are two base clocks by a stated decis
 `clocks.rs`. The example relies on them being merged, which is a question about clock
 identity rather than a cheap link. Maps: `park/m888_census.md`,
 `park/m888_TestMatrices3.md`, `park/m888_AbsoluteClocks.md`.
+
+## Shift m889: files a body changes, kept on a sheet
+
+`TestFiles`, `TestInternal` and `TestStreams` of `ModelicaTest.Utilities` make directories,
+write files, change the working directory, set a variable and then ask what is there. The
+answer chosen for them is a symbolic one: what a body does is carried out on a sheet laid
+over the disk (`flatten/files.rs`), a read after it is answered from the sheet, and the
+disk is never written to. Of the environment, only what the body itself set is answered.
+The sheet starts empty with the outermost body and ends with it. A path nothing settles,
+or a change under a condition only the run knows, loses the sheet, and the next read is
+refused by name.
+
+Two things had to be got right for the tables of remembered answers. A `stat` before a
+`mkdir` and one after it are the same words asked of two worlds, so every change gives the
+sheet a number and the keys carry it. Carried by every key, it cost a model: a sum added
+up beside a `print` in a loop was worked out anew after each line and ran out of depth.
+The number is now in the key of an expression only where the expression calls a function.
+
+The first pair (`/tmp/m889/off.txt`, `on.txt`, binary `ox5`) won the three and lost
+`ModelicaTest.Math.TestColorMapToSvg`, which writes a picture and never reads it. Besides
+the depth it stood on an older fault. A call standing as a statement handed on its
+arguments without the constants of its scope, so `save(h = save.H.b)` reached the body
+below as a path only the caller could place. The branches on it stayed open, and a check
+on it refused with `unknown variable`. An assignment's value never had the fault. Twenty
+lines show it, and the arguments are now read as the value is, behind
+`OXIDELICA_NO_CALL_CONSTANTS`.
+
+The second pair used one binary (`/tmp/m889/ox10`, md5 b7993b95), halves one after the
+other, both switches against none (`/tmp/m889/off2.txt`, `on2.txt`). Flatten went 990 to
+993, run 869 to 872, runnable 871/819 to 874/822. The run lists are equal line for line
+apart from the three won, and there are no victims. The run half went 1764 s to 1798 s,
+1.9% and inside the drift between equal halves. The heavy models were not measured. The
+floors are left for the judge.
+
+Ten flat tests hold it. Nine are red with the sheet switched off, and the tenth without the
+constants of a call. The long sum beside a `print` is red as well with the number in every
+key.
+
+The census after it (`/tmp/m889/census.txt`, raw `/tmp/m889/raw.txt`) counts 33 refusals to
+flatten in 16 rows, against 36 in 18 at m888, and 121 at run in 28 rows, as before. By name,
+the three won left the list and none arrived. The two rows the shift was sent after are
+closed by an older map. The flexible size of `t_new.columns` (2) is raised at
+`components.rs:910` over tables that live in `usertab.c`, and the clock without an interval
+(2) at `partitions.rs:844` in helpers whose clock the enclosing example gives. No row of two
+or more in the flattening half is open. Maps: `park/m889_census.md`,
+`park/m889_tables_clocked.md`.
