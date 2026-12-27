@@ -102876,3 +102876,10 @@ Both models also read `kinematicPTP.q` as pi at the first instant, where it is z
 is the known fault of `KinematicPTP2` at the start, where the mode is chosen on declared
 start values. In `AbsoluteClocks` the first slow tick samples it and holds it for ten
 milliseconds, so the model runs, and its first ten milliseconds are wrong.
+
+A repair of the backward clock is built and parked, not merged
+(`park/m890_clock_back.diff`, switch `OXIDELICA_NO_CLOCK_BACK`). The clock behind a
+conversion with a written factor is the inverse conversion of the clock it came out on.
+With it `SuperSampled` and `AbsoluteClocks` agree to the last printed digit in the five
+signals compared, at all 6005 points. Over the 87 clocked models the lists are equal, 84
+flatten and 81 run. No corpus pair was run, and the heavy models were not measured with it.
