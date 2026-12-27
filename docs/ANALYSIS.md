@@ -102883,3 +102883,42 @@ conversion with a written factor is the inverse conversion of the clock it came 
 With it `SuperSampled` and `AbsoluteClocks` agree to the last printed digit in the five
 signals compared, at all 6005 points. Over the 87 clocked models the lists are equal, 84
 flatten and 81 run. No corpus pair was run, and the heavy models were not measured with it.
+
+## Shift m891: a clock travels back across a written factor
+
+The repair parked in m890 is merged. In `y = superSample(u, 5)` with `y` on a clock and `u`
+fed by a bare `sample(s)`, the clock of `u` is now the inverse conversion of the clock of
+`y`, and the same holds for `subSample`, `shiftSample` and `backSample` with a written
+factor. Before, `u` stayed continuous and nothing said so. In twelve lines
+(`/tmp/m891/small/Up.mo`) `u` now stays at zero up to one second and takes 1 there. With
+the switch `OXIDELICA_NO_CLOCK_BACK` it follows time, and `out` at 0.2 s reads 0.6 for 0.2.
+The flat test is red under the switch.
+
+The pair used one binary (`/tmp/m891/ox0`, md5 826af736), halves one after the other, the
+switch against none (`/tmp/m891/off.txt`, `on.txt`). Both halves print 994 flatten and 873
+run, runnable 875 and 823, and both lists are equal line for line. No model is won by count:
+`CascadeControlledDrive.SuperSampled` was counted as running with a wrong number, and it is
+the number that changed. The counters of the run are equal to the digit, 24403554 points
+and 36083676 Newton steps. Flattening reads one name more, and reduction scans 48 equations
+fewer. The run half went 1811 s to 1773 s, which on equal work is drift and not a saving.
+The dearest single move among the sixty printed is 2.5 s, on
+`QuasiStatic.FundamentalWave` `IMC_Transformer`, which has no clock.
+
+The pair read 2671 files, as the judge does. The desk had read 2672 since November, for a
+probe forgotten in the library directory, and taking it out moved three classes and no
+model.
+
+The fault is narrower and not gone. A bare `sample(u)` that no clock reaches still stays
+continuous, without a word, in a model that has a clock elsewhere. Three forms show it
+(`Beside.mo`, `NoFactor.mo` and `Before.mo` in `/tmp/m891/small`): read by nothing on a
+clock, under `superSample(u)` with no factor, and under a shift whose clock behind would
+first tick before the start. A model with no clock at all is refused, though as an unknown
+function `sample`. `docs/COMPLIANCE.md` names the three.
+
+`Modelica.Utilities.Examples.WriteRealMatrixToFile` stays refused by decision. The symbolic
+file system answers a model that reads back what it wrote. It does not answer the user, and
+success about a file that is not on the disk would be a wrong number.
+
+The heavy basket was run with the change and holds its floors (`preflight.sh --heavy`,
+`/tmp/m891/pf.txt`). It was not paired against the switch: none of its 17 models has a
+clock. The 14 witnesses are identical to those of m890.

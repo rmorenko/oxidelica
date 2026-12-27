@@ -53,6 +53,60 @@ fn on_the_same_clock(expr: &Expr, into: &mut Vec<String>) {
     });
 }
 
+/// Whether a clock is carried back across a conversion with a written
+/// factor. `OXIDELICA_NO_CLOCK_BACK` leaves what feeds one as it was.
+fn clocks_cross_back() -> bool {
+    std::env::var_os("OXIDELICA_NO_CLOCK_BACK").is_none()
+}
+
+/// The sub-clock conversions of an equation that say their factor and
+/// stand on the equation's own clock: not under another conversion, nor
+/// past a way out of the clocked world.
+fn stated_conversions(expr: &Expr) -> Vec<(String, Vec<Expr>)> {
+    let conversion = |name: &str| {
+        matches!(
+            name,
+            "subSample" | "superSample" | "shiftSample" | "backSample"
+        )
+    };
+    let boundary = |node: &Expr| {
+        matches!(node, Expr::Call(name, _)
+            if conversion(name) || matches!(name.as_str(), "hold" | "noClock" | "sample"))
+    };
+    let mut found = Vec::new();
+    super::algorithms::walk_pruned(expr, &boundary, &mut |node| {
+        if let Expr::Call(name, args) = node {
+            if conversion(name) && args.len() > 1 {
+                found.push((name.clone(), args.clone()));
+            }
+        }
+    });
+    found
+}
+
+/// The clock a conversion was applied to, given the clock it came out
+/// on. Nothing where the way back has no answer: a factor left to the
+/// compiler, an event clock, or a first tick before the start.
+fn undone(
+    operator: &str,
+    args: &[Expr],
+    onto: usize,
+    clocks: &mut Clocks,
+    parameters: &HashMap<String, f64>,
+) -> Option<usize> {
+    let (back, takes_resolution) = match operator {
+        "superSample" => ("subSample", false),
+        "subSample" => ("superSample", false),
+        "shiftSample" => ("backSample", true),
+        "backSample" => ("shiftSample", true),
+        _ => return None,
+    };
+    if !takes_resolution && const_eval(&args[1], parameters)? == 0.0 {
+        return None;
+    }
+    derive(clocks, onto, back, &args[1..], takes_resolution, parameters).ok()
+}
+
 /// Split a model into its clocked partitions.
 ///
 /// A clock is not a value the run carries: `Clock c = Clock(0.1)` says
@@ -211,6 +265,30 @@ pub(super) fn partition_clocks(model: &mut Model) -> Result<(), String> {
                             ));
                         }
                         Some(_) => {}
+                    }
+                }
+                // And across a conversion whose factor is written: the
+                // slow side of `y = superSample(u, 5)` ticks once for
+                // five of `y`, whether `u` said so or not. Left unsaid
+                // it would stay continuous, and nothing would refuse it.
+                if clocks_cross_back() && clocks.spec(known).waiting().is_none() {
+                    for (operator, args) in stated_conversions(&equation.rhs) {
+                        let Some(behind) =
+                            undone(&operator, &args, known, &mut clocks, &parameters)
+                        else {
+                            continue;
+                        };
+                        let mut reads = Vec::new();
+                        on_the_same_clock(&args[0], &mut reads);
+                        for name in reads {
+                            if known_variables.contains(&name)
+                                && !clock_of.contains_key(&name)
+                                && !left_the_clocked_world(&name, model)
+                            {
+                                clock_of.insert(name, behind);
+                                settled = false;
+                            }
+                        }
                     }
                 }
                 continue;

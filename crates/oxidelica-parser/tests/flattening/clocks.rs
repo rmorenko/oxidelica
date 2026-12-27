@@ -1496,3 +1496,43 @@ fn exact_clocks_declared_apart_share_one_base() {
         "{seconds}"
     );
 }
+
+/// A clock travels back across a conversion whose factor is written.
+///
+/// `y = superSample(u, 5)` with `y` on a clock says `u` ticks once for
+/// five of it. `CascadeControlledDrive.SuperSampled` of the library says
+/// its slow clock no other way, and its sampler stayed continuous: the
+/// model ran, and the slow side changed between ticks.
+#[test]
+fn a_clock_travels_back_across_a_written_factor() {
+    let back = |clock: &str, crossing: &str| {
+        let m = parse_model(&format!(
+            "model M Clock c = {clock}; Real s; Real u; Real g; Real y; Real b; Real out; \
+             equation s = time; u = sample(s); g = 2 * u; y = {crossing}; \
+             b = sample(time, c) + y; out = hold(b); end M;"
+        ))
+        .unwrap_or_else(|e| panic!("{crossing}: {e}"));
+        let mut ticks = ticks_of(&m);
+        ticks.sort_by(|a, b| a.partial_cmp(b).expect("no clock ticks on a NaN"));
+        assert!(
+            !m.equations
+                .iter()
+                .any(|e| matches!(&e.lhs, Expr::Ref(name) if name == "u" || name == "g")),
+            "{crossing}: {:?}",
+            m.equations
+        );
+        ticks
+    };
+    assert_eq!(
+        back("Clock(2, 10)", "superSample(g, 5)"),
+        vec![(0.0, 0.2), (0.0, 1.0)]
+    );
+    assert_eq!(
+        back("Clock(2, 10)", "subSample(g, 2)"),
+        vec![(0.0, 0.1), (0.0, 0.2)]
+    );
+    assert_eq!(
+        back("shiftSample(Clock(1, 10), 1, 2)", "shiftSample(g, 1, 2)"),
+        vec![(0.0, 0.1), (0.05, 0.1)]
+    );
+}

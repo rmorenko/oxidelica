@@ -610,14 +610,18 @@ number of those. Nothing left to work a clock out from is refused too:
 an unsettled clock would have nothing lifted onto it, and the equations
 meant to tick would quietly stay continuous.
 
-One inference is missing, and it is missed silently. Where the slow side
-of a `superSample` with a stated factor has no clock but a bare
-`sample(u)`, its clock should follow backwards from the fast side; here
-that side stays continuous. Probed on 27 December: with
-`u = sample(time)`, `y = superSample(u, 5)` and `y` beside a value on
-`Clock(2, 10)`, `u` should hold for a second and changes with time
-instead. `CascadeControlledDrive.SuperSampled` of the library runs this
-way.
+A clock also travels back across a conversion whose factor is written:
+in `y = superSample(u, 5)` with `y` on a clock, a `u` fed by a bare
+`sample(s)` ticks once for five of `y`.
+
+What is still missed is missed silently. A bare `sample(u)` in a model
+that has a clock somewhere stays continuous, instead of being refused,
+where no clock reaches it. Three forms were probed on 27 December, each
+beside a value on `Clock(2, 10)` or `Clock(1, 10)`: `u = sample(time)`
+read by nothing on a clock, `u` under `superSample(u)` with no factor,
+and `u` under `shiftSample(u, 1, 2)` where the clock behind would first
+tick before the start. In each `u` changes between ticks. A model with no
+clock at all is refused.
 
 Apart from that chapter 16 computes what it says. One form is refused: the
 constructors by argument name -
