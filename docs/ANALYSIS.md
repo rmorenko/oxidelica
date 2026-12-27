@@ -102922,3 +102922,14 @@ success about a file that is not on the disk would be a wrong number.
 The heavy basket was run with the change and holds its floors (`preflight.sh --heavy`,
 `/tmp/m891/pf.txt`). It was not paired against the switch: none of its 17 models has a
 clock. The 14 witnesses are identical to those of m890.
+
+The census after the merge (`/tmp/m891/census.txt`, raw `/tmp/m891/raw.txt`) counts 32
+refusals to flatten in 15 rows, against 33 in 16 at m889, and 121 at run in 28 rows, equal
+line for line. By name, only `AbsoluteClocks` left the list, won in m890, and none arrived.
+Map: `park/m891_census.md`.
+
+A refusal for the three silent forms is built and parked, not merged
+(`park/m891_bare_sample.diff`, switch `OXIDELICA_NO_BARE_SAMPLE_REFUSED`). A `sample(u)`
+that no clock reaches is refused by the name it defines. Over the 87 clocked models both
+halves give 84 flatten and 81 run, with equal lists and counters. No corpus pair was run,
+and the heavy models were not measured with it.
