@@ -615,7 +615,10 @@ FILES_FLOOR=2671
 # Raised on 2026-12-27 by the judge of 79b64efd (run 52094582210, job
 # 161094766815): "993 flatten, 872 run; runnable 874 flatten, 822 run",
 # the wins being TestFiles, TestInternal and TestStreams. 993 printed.
-FLATTEN_FLOOR=993
+# Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
+# 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
+# the win being CascadeControlledDrive.AbsoluteClocks. 994 printed.
+FLATTEN_FLOOR=994
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2103,7 +2106,10 @@ FLATTEN_FLOOR=993
 # Raised on 2026-12-27 by the judge of 79b64efd (run 52094582210, job
 # 161094766815): "993 flatten, 872 run; runnable 874 flatten, 822 run",
 # the wins being TestFiles, TestInternal and TestStreams. 872 printed - 3 swings = 869.
-RUN_FLOOR=869
+# Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
+# 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
+# the win being CascadeControlledDrive.AbsoluteClocks. 873 printed - 3 swings = 870.
+RUN_FLOOR=870
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2387,7 +2393,10 @@ RUN_FLOOR=869
 # Raised on 2026-12-27 by the judge of 79b64efd (run 52094582210, job
 # 161094766815): "993 flatten, 872 run; runnable 874 flatten, 822 run",
 # the wins being TestFiles, TestInternal and TestStreams. 874 printed.
-RUNNABLE_FLATTEN_FLOOR=874
+# Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
+# 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
+# the win being CascadeControlledDrive.AbsoluteClocks. 875 printed.
+RUNNABLE_FLATTEN_FLOOR=875
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -2721,7 +2730,10 @@ RUNNABLE_FLATTEN_FLOOR=874
 # Raised on 2026-12-27 by the judge of 79b64efd (run 52094582210, job
 # 161094766815): "993 flatten, 872 run; runnable 874 flatten, 822 run",
 # the wins being TestFiles, TestInternal and TestStreams. 822 printed - 3 swings = 819.
-RUNNABLE_RUN_FLOOR=819
+# Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
+# 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
+# the win being CascadeControlledDrive.AbsoluteClocks. 823 printed - 3 swings = 820.
+RUNNABLE_RUN_FLOOR=820
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
