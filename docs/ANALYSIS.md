@@ -102986,18 +102986,19 @@ there was no corpus pair and no census.
 | chapter | probes                         | as owed                                  | counterexamples |
 | ------- | ------------------------------ | ---------------------------------------- | --------------- |
 | 14      | 52                             | arithmetic, `'0'`, `'String'`, relations | 23              |
-| 15      | 36                             | one level of any size, tank, sign change | 13              |
+| 15      | 37                             | one level of any size, tank, sign change | 14              |
 | 19      | 58 pairs, 89 controls, 11 more | prefixes, derived units, roots           | see below       |
 | 2       | 44 and 64 reserved words       | numbers, comments, strings               | see below       |
 
 Chapter 14's twenty-three include more of the kinds below (`ch14_same_arity`,
-`ch14_dot_scale` and their kin), and chapter 15's thirteen are one fault in thirteen shapes.
+`ch14_dot_scale` and their kin), and chapter 15's fourteen are one fault in fourteen shapes.
 The counterexamples by kind, wrong numbers first:
 
 | probe                       | claim                                          | outcome                                |
 | --------------------------- | ---------------------------------------------- | -------------------------------------- |
 | `ch15_tank_boxed`           | 15.2: `inStream` through the class's own port  | `U = 0`, bare tank 10                  |
 | `ch15_msl_box`              | the same, with the library's own water sources | 321540 J/kg, unboxed 112340            |
+| `ch15_lumped`               | the same, in a library model that runs         | 1981842 J/kg on a source of 2000000    |
 | `ch15_mix_and_port`         | 15.2: a junction behind a port                 | 3.0 where 4.33 is owed, as flat gives  |
 | `ch15_two_ports_one_inside` | 15.2: one component between two ports          | 52.5 where 7 is owed                   |
 | `ch15_top_port`             | 15.2: a box reads its own connected port       | 7 where 5 is owed                      |
@@ -103026,10 +103027,17 @@ The counterexamples by kind, wrong numbers first:
 The stream fault reaches furthest. `stream_mix` takes an outside member's own stream
 variable where 15.2 asks for its `inStream` in the parent's set, so a component that draws
 through the port of its enclosing class is handed its own outflow back. A pass-through of two
-ports with nothing inside is right, and so is every node drawn on one level. In
-`Modelica.Fluid` the shape is that of `BasicHX` in
-`Examples/HeatExchanger.mo`, whose example flattens and does not run. Whether the fault is why
-was not measured, nor how many running models read through such a port.
+ports with nothing inside is right, and so is every node drawn on one level. A search of
+the library's text (`/tmp/m893/reach.py`, which can miss an inherited `connect`) finds the
+shape in three classes. `BasicHX` and the evaporator tank of `AST_BatchPlant` belong to examples
+that do not run, and whether the fault has a part in that was not measured.
+
+The third is counted in the floors and answers wrongly. `LumpedPipeInitialization` of
+`ModelicaTest.Fluid.TestPipesAndValves` feeds an adiabatic pipe from a source of 2000000 J/kg at
+2.487 kg/s. The pipe holds 43.9 kg, so it is flushed every 18 s, and it stands at 1981842 J/kg for
+all of 100 s (`ch15_lumped`). The first half of the pipe hears its own outflow, so the volume
+is fed what it already holds. A repair is judged by that number, since the count of models
+that run will not move for it.
 
 The length-two fault reaches the library's own `Complex`. A number or a record beside an array
 of records is one value of two fields, and where the array has two elements the fields are

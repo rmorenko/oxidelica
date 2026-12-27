@@ -1063,7 +1063,9 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     second, and with a box drawn round the tank it holds 0
     (`ch15_tank_bare`, `ch15_tank_boxed`). With the library's own water
     sources, a sink drawing at 300 K through such a port reads the
-    enthalpy of its own 350 K (`ch15_msl_box`). A junction behind a port errs
+    enthalpy of its own 350 K (`ch15_msl_box`). One library model runs
+    and is wrong by it: `LumpedPipeInitialization` of ModelicaTest,
+    whose pipe stands at 1981842 J/kg on a source of 2000000. A junction behind a port errs
     the same way, 3.0 where 4.33 is owed (`ch15_mix_and_port`), and
     where a box reads its own port beside the connection inside it, the
     two sides are mixed (`ch15_top_port`). The layer, by reading:
