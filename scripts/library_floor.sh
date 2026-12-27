@@ -612,7 +612,7 @@ FILES_FLOOR=2671
 # Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
 # 160200829379): "987 flatten and 866 run; runnable 868 flatten and
 # 816 run", the win being HysteresisModelComparison. 987 printed.
-FLATTEN_FLOOR=987
+FLATTEN_FLOOR=990
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2097,7 +2097,7 @@ FLATTEN_FLOOR=987
 # Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
 # 160200829379): "987 flatten and 866 run; runnable 868 flatten and
 # 816 run", the win being HysteresisModelComparison. 866 printed - 3 swings = 863.
-RUN_FLOOR=863
+RUN_FLOOR=866
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2378,7 +2378,7 @@ RUN_FLOOR=863
 # Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
 # 160200829379): "987 flatten and 866 run; runnable 868 flatten and
 # 816 run", the win being HysteresisModelComparison. 868 printed.
-RUNNABLE_FLATTEN_FLOOR=868
+RUNNABLE_FLATTEN_FLOOR=871
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -2709,7 +2709,7 @@ RUNNABLE_FLATTEN_FLOOR=868
 # Raised on 2026-12-26 by the judge of 1d818a65 (run 51814579292, job
 # 160200829379): "987 flatten and 866 run; runnable 868 flatten and
 # 816 run", the win being HysteresisModelComparison. 816 printed - 3 swings = 813.
-RUNNABLE_RUN_FLOOR=813
+RUNNABLE_RUN_FLOOR=816
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
