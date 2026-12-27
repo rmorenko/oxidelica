@@ -362,13 +362,12 @@ fn one_clock_is_derived_from_another_by_exact_fractions() {
     .unwrap_err()
     .to_string()
     .contains("two clocks at once"));
-    // And two clocks a model declared apart are two clocks however
-    // their rates compare: ticking together is not being one clock.
-    // This is the law the old wording could not state - under
-    // structural identity it would have printed "one ticking every 0.2
-    // and one ticking every 0.2".
+    // And two clocks declared apart with their periods in seconds are
+    // two clocks however the rates compare: two floats agreeing is not
+    // being one clock. Said as fractions they would be one, which
+    // `exact_clocks_declared_apart_share_one_base` holds.
     assert!(parse_model(
-        "model M Clock fast = Clock(1, 10); Clock slow = Clock(1, 5); \
+        "model M Clock fast = Clock(0.1); Clock slow = Clock(0.2); \
          Real a; Real b; Real out; \
          equation a = previous(a) + interval(fast); \
          b = subSample(a, 2) + interval(slow); out = hold(b); end M;"
@@ -679,10 +678,9 @@ fn a_clock_or_a_factor_left_unsaid_is_worked_out_from_the_equation() {
              b = {sampled} + interval(slow); out = hold(b); end M;"
         )
     };
-    // The slow clock is written as the derivation it is: a clock
-    // declared apart is a clock of its own however its rate compares,
-    // so what these rows measure - a factor or a rate left for the
-    // compiler to work out - is measured within one family.
+    // The slow clock is written as the derivation it is, so what these
+    // rows measure - a factor or a rate left for the compiler to work
+    // out - is measured within one family.
     for (slow, sampled) in [
         ("subSample(fast, 2)", "subSample(a, 2)"),
         ("Clock()", "subSample(a, 2)"),
@@ -730,9 +728,10 @@ fn a_clock_or_a_factor_left_unsaid_is_worked_out_from_the_equation() {
     assert!(err(&inferred("Clock(1, 4)", "subSample(a)"))
         .contains("sampling every 0.1 to tick every 0.25 would take a factor of 2.5"));
     // A whole factor between two clocks declared apart gives the
-    // interval and not the clock: `AbsoluteClocks` of the library was
-    // told "no whole number" while the same message named 2.
-    let apart = err(&inferred("Clock(1, 5)", "subSample(a)"));
+    // interval and not the clock where one of them is a period in
+    // seconds, and the message has to say so rather than "no whole
+    // number" while naming 2.
+    let apart = err(&inferred("Clock(0.2)", "subSample(a)"));
     assert!(
         apart.contains("2 gives the interval but not the clock"),
         "{apart}"
@@ -1425,4 +1424,75 @@ fn a_clock_travelling_back_leaves_parameters_alone() {
 
     let k = m.components.iter().find(|c| c.name == "k").unwrap();
     assert_eq!(k.variability, oxidelica_parser::Variability::Parameter);
+}
+
+/// Clocks said as fractions of a second stand on one base clock, however
+/// many constructors wrote them.
+///
+/// `AbsoluteClocks` of the library declares a slow clock of ten
+/// milliseconds and a fast one of two, and leaves the factor between
+/// them to the compiler. What is compared is the reduced fraction: the
+/// resolution the two were written with may differ, and equal
+/// resolutions say nothing by themselves.
+#[test]
+fn exact_clocks_declared_apart_share_one_base() {
+    let between = |slow: &str, fast: &str, crossing: &str| {
+        parse_model(&format!(
+            "model M Clock slow = {slow}; Clock fast = {fast}; \
+             Real a; Real b; Real out; \
+             equation a = previous(a) + interval(slow); \
+             b = {crossing} + interval(fast); out = hold(b); end M;"
+        ))
+    };
+    let ticks = |m: &oxidelica_parser::Model| {
+        let mut ticks = ticks_of(m);
+        ticks.sort_by(|a, b| a.partial_cmp(b).expect("no clock ticks on a NaN"));
+        ticks
+    };
+    for (slow, fast) in [
+        ("Clock(10, 1000)", "Clock(2, 1000)"),
+        ("Clock(1, 100)", "Clock(2, 1000)"),
+        ("Clock(10, 1000)", "subSample(Clock(1, 1000), 2)"),
+    ] {
+        for crossing in ["superSample(a)", "superSample(a, 5)"] {
+            let m = between(slow, fast, crossing)
+                .unwrap_or_else(|e| panic!("{slow} / {fast} / {crossing}: {e}"));
+            assert_eq!(
+                ticks(&m),
+                vec![(0.0, 0.002), (0.0, 0.01)],
+                "{slow} / {fast} / {crossing}"
+            );
+        }
+    }
+    // One interval written with two resolutions is one clock, and the
+    // equations of both land in one `when`.
+    let m = between("Clock(1, 10)", "Clock(2, 20)", "a").unwrap();
+    assert_eq!(ticks(&m), vec![(0.0, 0.1)]);
+
+    let err = |slow: &str, fast: &str, crossing: &str| {
+        between(slow, fast, crossing).unwrap_err().to_string()
+    };
+    // One resolution is not enough: three milliseconds hold no whole
+    // number of twos.
+    let apart = err("Clock(3, 1000)", "Clock(2, 1000)", "superSample(a)");
+    assert!(apart.contains("would take a factor of 1.5"), "{apart}");
+    // Nor is one interval: moved by a part of it, the clock ticks at
+    // other instants.
+    let moved = err("Clock(1, 10)", "shiftSample(Clock(1, 10), 1, 2)", "a");
+    assert!(moved.contains("two clocks at once"), "{moved}");
+    let late = err(
+        "Clock(1, 10)",
+        "shiftSample(Clock(1, 20), 1, 2)",
+        "superSample(a)",
+    );
+    assert!(
+        late.contains("2 gives the interval but not the clock: the first ticks"),
+        "{late}"
+    );
+    // And a period in seconds is not a fraction, even beside one.
+    let seconds = err("Clock(0.01)", "Clock(2, 1000)", "superSample(a)");
+    assert!(
+        seconds.contains("5 gives the interval but not the clock: the two sides stand"),
+        "{seconds}"
+    );
 }

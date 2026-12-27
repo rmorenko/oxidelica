@@ -146,9 +146,9 @@ const SOLVERS: [Solver; 3] = [
 const IMPLICIT: [&str; 2] = ["ImplicitEuler", "ImplicitTrapezoid"];
 
 /// What a clock's ticks are counted from.
-/// Which constructor minted a root clock. Two roots of one model are
-/// the same clock only where this agrees; the period says how fast
-/// they tick, and ticking alike is not being alike.
+/// Which constructor minted a root clock. Two roots with a period in
+/// seconds are the same clock only where this agrees: ticking alike is
+/// not being alike. Roots said as exact fractions share a base instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct BaseId(usize);
 
@@ -157,12 +157,16 @@ pub(super) enum Root {
     /// A fixed interval in seconds: `Clock(0.1)` or `Clock(1, 10)`.
     ///
     /// The number beside the period is which constructor minted this
-    /// root. Identity in Modelica is structural: two clocks are one
-    /// clock when they are one base sampled the same way, not when
-    /// their periods happen to agree, so `Clock(1, 10)` written twice
-    /// is two clocks that tick together - and `subSample(fast, 2)`
-    /// beside a declared `Clock(1, 5)` likewise.
-    Every(f64, BaseId),
+    /// root. A period said in seconds is a float, and two floats that
+    /// agree are not one clock: `Clock(0.1)` written twice is two clocks
+    /// that tick together.
+    ///
+    /// The fraction is there where the model said the interval as one.
+    /// `Clock(1, 10)` and `Clock(1, 5)` are counted exactly from the same
+    /// start, so clocks said that way stand on one base clock whoever
+    /// wrote them, and are compared by the reduced fraction of a second
+    /// they come to (16.3, 16.7.5) - see [`ClockSpec::in_seconds`].
+    Every(f64, BaseId, Option<Ratio>),
     /// The rising edge of a condition: `Clock(b, startInterval)`. The
     /// number is what `interval` answers at the first tick, there being
     /// no earlier tick to measure back to.
@@ -207,11 +211,39 @@ impl ClockSpec {
     /// A root clock of its own, ticking every `period` seconds.
     fn every(period: f64, base: BaseId) -> ClockSpec {
         ClockSpec {
-            root: Root::Every(period, base),
+            root: Root::Every(period, base, None),
             rate: Ratio::ONE,
             shift: Ratio::ZERO,
             solver: None,
         }
+    }
+
+    /// A clock whose interval the model said as a fraction of a second.
+    fn every_exactly(counter: i64, resolution: i64, base: BaseId) -> Result<ClockSpec, String> {
+        let exact = match exact_clocks_share_a_base() {
+            true => Some(Ratio::new(i128::from(counter), i128::from(resolution))?),
+            false => None,
+        };
+        Ok(ClockSpec {
+            root: Root::Every(counter as f64 / resolution as f64, base, exact),
+            rate: Ratio::ONE,
+            shift: Ratio::ZERO,
+            solver: None,
+        })
+    }
+
+    /// The interval and the first tick as exact fractions of a second,
+    /// for a clock whose root was said as one. Nothing for any other,
+    /// and nothing where the fraction is too large to hold: such a
+    /// clock is told apart by its constructor, as it was before.
+    fn in_seconds(&self) -> Option<(Ratio, Ratio)> {
+        let Root::Every(_, _, Some(period)) = self.root else {
+            return None;
+        };
+        Some((
+            period.times(self.rate).ok()?,
+            period.times(self.shift).ok()?,
+        ))
     }
 
     /// A clock ticking whenever a condition rises.
@@ -229,7 +261,7 @@ impl ClockSpec {
     /// the run takes to raise the condition again.
     pub(super) fn interval(&self) -> Option<f64> {
         match &self.root {
-            Root::Every(period, _) => Some(period * self.rate.value()),
+            Root::Every(period, ..) => Some(period * self.rate.value()),
             Root::When(..) | Root::Waiting { .. } => None,
         }
     }
@@ -237,7 +269,7 @@ impl ClockSpec {
     /// When the first tick falls, in seconds past the start.
     pub(super) fn first(&self) -> Option<f64> {
         match &self.root {
-            Root::Every(period, _) => Some(period * self.shift.value()),
+            Root::Every(period, ..) => Some(period * self.shift.value()),
             Root::When(..) | Root::Waiting { .. } => None,
         }
     }
@@ -281,24 +313,24 @@ impl ClockSpec {
         }
     }
 
-    /// Whether two clocks are the same clock, which is a question about
-    /// when they tick and not about the road taken to them.
+    /// Whether two clocks are the same clock.
     ///
-    /// `Clock(1, 5)` and `Clock(1, 10)` sub-sampled by two are one
-    /// clock spelled two ways, and a model is free to reach the same
-    /// instants either way. Two periodic clocks are therefore compared
-    /// by the two numbers their `when` fires on; agreeing there to the
-    /// last bit is what ticking together means, and the fractions are
-    /// what puts the numbers where they belong rather than a rounding
-    /// away from it.
+    /// Clocks said as fractions of a second stand on one base, so they
+    /// are compared by the reduced fractions: `Clock(1, 5)` and
+    /// `Clock(1, 10)` sub-sampled by two are one clock spelled two ways.
+    /// Any other periodic clock is the same only as one sampled the same
+    /// way from the same constructor.
     pub(super) fn same(&self, other: &ClockSpec) -> bool {
         let roots = match (&self.root, &other.root) {
             // One base sampled one way. The fraction is exact and the
             // id is a number, so identity leaves the floats entirely -
             // they keep the one job they are right for, which is the
             // `sample(first, interval)` a partition is emitted with.
-            (Root::Every(_, mine), Root::Every(_, theirs)) => {
-                mine == theirs && self.rate == other.rate && self.shift == other.shift
+            (Root::Every(_, mine, _), Root::Every(_, theirs, _)) => {
+                (mine == theirs && self.rate == other.rate && self.shift == other.shift)
+                    || self
+                        .in_seconds()
+                        .is_some_and(|exact| other.in_seconds() == Some(exact))
             }
             // No two conditions can be told to rise together except by
             // being the same condition, counted the same way.
@@ -320,25 +352,31 @@ impl ClockSpec {
     /// Whether some tick of this clock may fall at the same instant as
     /// some tick of the other.
     ///
-    /// Only two clocks sampled from one periodic root can be told apart
-    /// for certain: their ticks sit at `shift + k * rate` root intervals,
-    /// and two such grids meet only where the shifts differ by a whole
-    /// number of the step both rates are counted in. A `backSample`
+    /// Only two clocks sampled from one periodic root, or two said as
+    /// fractions of a second, can be told apart for certain: their ticks
+    /// sit at `shift + k * rate` of one unit, the root's interval or the
+    /// second, and two such grids meet only where the shifts differ by a
+    /// whole number of the step both rates are counted in. A `backSample`
     /// behind a `shiftSample` of four thirds lands back on the root,
     /// while the shifted clock sits a third of an interval off it for
     /// ever. Anything else - two roots, a condition, a clock still to be
     /// worked out - may tick together, which is the answer that asks
     /// for an order rather than the one that drops it.
     pub(super) fn may_tick_with(&self, other: &ClockSpec) -> bool {
-        match (&self.root, &other.root) {
-            (Root::Every(_, mine), Root::Every(_, theirs)) if mine == theirs => {
-                let apart = self.shift.plus(other.shift.negated());
-                let step = self.rate.common_step(other.rate);
-                match (apart, step) {
-                    (Ok(apart), Ok(step)) if step.num != 0 => apart.is_multiple_of(step),
-                    _ => true,
-                }
+        let grids = match (&self.root, &other.root) {
+            (Root::Every(_, mine, _), Root::Every(_, theirs, _)) if mine == theirs => {
+                Some(((self.rate, self.shift), (other.rate, other.shift)))
             }
+            _ => self.in_seconds().zip(other.in_seconds()),
+        };
+        let Some(((rate, shift), (other_rate, other_shift))) = grids else {
+            return true;
+        };
+        match (
+            shift.plus(other_shift.negated()),
+            rate.common_step(other_rate),
+        ) {
+            (Ok(apart), Ok(step)) if step.num != 0 => apart.is_multiple_of(step),
             _ => true,
         }
     }
@@ -629,7 +667,7 @@ pub(super) fn clock_expr(
                     0 => clocks.waiting(None, false, resolution),
                     _ => {
                         let base = clocks.mint();
-                        clocks.intern(ClockSpec::every(counter as f64 / resolution as f64, base))
+                        clocks.intern(ClockSpec::every_exactly(counter, resolution, base)?)
                     }
                 }
             }
@@ -936,15 +974,22 @@ pub(super) fn work_out(
     // rounds to a whole number gives a different clock.
     if !candidate.same(&goal) {
         // A whole factor that still does not give the clock wanted is
-        // two base clocks ticking together, not a factor missing: the
-        // identity of clocks is structural, and saying "no whole
-        // number" while naming one sent a reader after the arithmetic.
+        // not a factor missing, and saying "no whole number" while
+        // naming one sent a reader after the arithmetic. What differs
+        // is where the first tick falls, how a derivative is stepped,
+        // or - for a period said in seconds - the base clock itself.
         if candidate.interval() == goal.interval() {
+            let why = if candidate.first() != goal.first() {
+                "the first ticks of the two sides fall at different instants"
+            } else if candidate.solver != goal.solver {
+                "the two sides do not step a derivative by the same solver method"
+            } else {
+                "the two sides stand on different base clocks"
+            };
             return Err(format!(
                 "the factor of the `{operator}` in `{target}` is left for the compiler to find, \
-                 and {rounded} gives the interval but not the clock: the two sides stand on \
-                 different base clocks, and a clock is one clock only when it is one base \
-                 sampled the same way"
+                 and {rounded} gives the interval but not the clock: {why}, and a clock is one \
+                 clock only when it is one base sampled the same way"
             ));
         }
         return Err(nowhere());
@@ -1560,4 +1605,11 @@ pub(super) fn collect_immediate_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a str>)
 /// gives both numbers.
 fn event_shift_open() -> bool {
     std::env::var_os("OXIDELICA_NO_EVENT_SHIFT").is_none()
+}
+
+/// Whether clocks said as fractions of a second stand on one base clock.
+/// `OXIDELICA_NO_EXACT_CLOCKS_ONE_BASE` gives each constructor a base of
+/// its own again.
+fn exact_clocks_share_a_base() -> bool {
+    std::env::var_os("OXIDELICA_NO_EXACT_CLOCKS_ONE_BASE").is_none()
 }

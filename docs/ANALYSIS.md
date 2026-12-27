@@ -102837,3 +102837,42 @@ closed by an older map. The flexible size of `t_new.columns` (2) is raised at
 (2) at `partitions.rs:844` in helpers whose clock the enclosing example gives. No row of two
 or more in the flattening half is open. Maps: `park/m889_census.md`,
 `park/m889_tables_clocked.md`.
+
+## Shift m890: exact clocks declared apart stand on one base
+
+`CascadeControlledDrive.AbsoluteClocks` declares a slow clock of ten milliseconds and a
+fast one of two, and leaves the factor between them to the compiler. It was refused,
+because every clock constructor had a base of its own. The answer chosen is that clocks
+said as fractions of a second share one base clock, and are compared by the reduced
+fraction, for the interval and for the first tick. Neither the constructor nor an equal
+resolution decides. A period in seconds, `Clock(0.1)`, keeps its own base. So does
+`Clock(2)`, since a whole number of seconds is not told apart from a Real one by the time
+the clock is read. The switch back is `OXIDELICA_NO_EXACT_CLOCKS_ONE_BASE`.
+
+The refusal that is left names what differs: the first tick, the solver method or the
+base. The flat test is red under the switch.
+
+The pair used one binary (`/tmp/m890/ox2`, md5 4b80eb5c), halves one after the other, the
+switch against none (`/tmp/m890/off.txt`, `on.txt`). Flatten went 993 to 994, run 872 to
+873, runnable 874/822 to 875/823. The lists are equal line for line apart from the one won,
+and there are no victims. The run half went 1789 s to 1792 s, 0.2%. The counters moved by
+that model alone: 115 points, 34 names, 6 passes of reduction. The floors are left for the
+judge.
+
+The heavy basket was run with the change and holds its floors
+(`preflight.sh --heavy`, `/tmp/m890/pf.txt`). It was not paired against the switch: none of
+its 17 models has a clock. The 14 witnesses are identical to those of m889.
+
+The run was then compared with `SuperSampled`, the same drive with the slow clock got by a
+factor of five. The two differ, by up to 0.25 in `load.phi`, and reading the first ticks
+says why. `AbsoluteClocks` holds its slow side for ten milliseconds, as it should.
+`SuperSampled` does not: `sample3.y` changes between ticks. Its slow side has no clock but
+a bare `sample(u)`, and the clock should follow backwards through `superSample(u, 5)`.
+Nothing carries it there and nothing refuses, so that side stays continuous. Twelve lines
+show it (`/tmp/m890/small/Up.mo`). The fault is older than this change, and
+`docs/COMPLIANCE.md` now says it.
+
+Both models also read `kinematicPTP.q` as pi at the first instant, where it is zero. That
+is the known fault of `KinematicPTP2` at the start, where the mode is chosen on declared
+start values. In `AbsoluteClocks` the first slow tick samples it and holds it for ten
+milliseconds, so the model runs, and its first ten milliseconds are wrong.

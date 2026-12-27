@@ -569,7 +569,12 @@ A derived clock is kept as its root plus two exact fractions — the rate
 and the shift — so `subSample`, `superSample`, `shiftSample` and
 `backSample` are arithmetic on the fractions rather than on seconds,
 and a round trip lands back on the clock it started from instead of a
-rounding away from it. `noClock` reads a clocked value without
+rounding away from it. Clocks said as `Clock(counter, resolution)` stand
+on one base clock however many constructors wrote them, and are the same
+clock where the reduced fractions of a second agree, for the interval and
+for the first tick. A period in seconds, `Clock(0.1)`, keeps a base of
+its own, and so does `Clock(2)`: by then a whole number of seconds is
+not told apart from a Real one. `noClock` reads a clocked value without
 inferring its clock. Partitions are ordered by what they read, so two
 clocks ticking at the same instant compute in an order where each has
 what it needs; a pair that needs each other within one tick is refused,
@@ -605,7 +610,16 @@ number of those. Nothing left to work a clock out from is refused too:
 an unsettled clock would have nothing lifted onto it, and the equations
 meant to tick would quietly stay continuous.
 
-Chapter 16 is complete in what it computes. One form is refused: the
+One inference is missing, and it is missed silently. Where the slow side
+of a `superSample` with a stated factor has no clock but a bare
+`sample(u)`, its clock should follow backwards from the fast side; here
+that side stays continuous. Probed on 27 December: with
+`u = sample(time)`, `y = superSample(u, 5)` and `y` beside a value on
+`Clock(2, 10)`, `u` should hold for a second and changes with time
+instead. `CascadeControlledDrive.SuperSampled` of the library runs this
+way.
+
+Apart from that chapter 16 computes what it says. One form is refused: the
 constructors by argument name -
 `Clock(condition = c, startInterval = 0.1)`,
 `Clock(intervalCounter = 3, resolution = 10)`,
