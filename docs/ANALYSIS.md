@@ -102818,8 +102818,12 @@ The second pair used one binary (`/tmp/m889/ox10`, md5 b7993b95), halves one aft
 other, both switches against none (`/tmp/m889/off2.txt`, `on2.txt`). Flatten went 990 to
 993, run 869 to 872, runnable 871/819 to 874/822. The run lists are equal line for line
 apart from the three won, and there are no victims. The run half went 1764 s to 1798 s,
-1.9% and inside the drift between equal halves. The heavy models were not measured. The
-floors are left for the judge.
+1.9% and inside the drift between equal halves. The floors are left for the judge.
+
+The heavy basket was measured after the push, with the same binary and halves one after
+the other (`/tmp/m889/hon.txt`, `hoff.txt`, map `park/m889_heavy.md`). All 17 models of
+`scripts/heavy_models.txt` flatten in both halves and 2 run, the lists are equal line for
+line, and the run half is 2997 s off against 2996 s on.
 
 Ten flat tests hold it. Nine are red with the sheet switched off, and the tenth without the
 constants of a call. The long sum beside a `print` is red as well with the number in every
