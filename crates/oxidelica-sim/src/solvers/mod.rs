@@ -3238,6 +3238,10 @@ impl CompiledModel {
                         false,
                     )?;
                     next.method = self.method;
+                    // As the stop time below: `simulate --tolerance` is set
+                    // on the compiled model, and a compilation made afresh
+                    // read the model's own again from the first event on.
+                    next.tolerance = self.tolerance;
                     next.max_newton_total = self.max_newton_total;
                     next.newton_total.set(self.newton_total.get());
                     next.max_newton_stalled = self.max_newton_stalled;

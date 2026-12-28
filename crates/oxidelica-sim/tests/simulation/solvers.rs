@@ -685,6 +685,35 @@ fn a_reselected_run_stops_where_the_caller_said_and_not_where_the_model_did() {
     );
 }
 
+/// The tolerance the caller asked for outlives a re-selection, as the
+/// stop time and the output step do. The pendulum goes over the top, so
+/// the model is compiled again every quarter turn, and each of those
+/// compilations read the loose tolerance of the annotation: `simulate
+/// --tolerance` held only up to the first of them. The energy says
+/// which tolerance the run was made with.
+#[test]
+fn a_reselection_keeps_the_tolerance_it_was_asked_for() {
+    let model = parse_model(
+        "model P parameter Real g = 9.81; \
+         Real x(start = 0, fixed = true); Real y(start = -1, fixed = true); \
+         Real vx(start = 8, fixed = true); Real vy(start = 0, fixed = true); Real lam; \
+         equation der(x) = vx; der(y) = vy; der(vx) = lam * x; der(vy) = lam * y - g; \
+         x * x + y * y = 1; \
+         annotation(experiment(StopTime = 3, Interval = 0.1, Tolerance = 1e-3)); end P;",
+    )
+    .unwrap();
+    let mut compiled = compile(&model).unwrap();
+    compiled.tolerance = 1e-10;
+    let result = compiled.simulate().unwrap();
+    assert!(result.reselections >= 4, "{}", result.reselections);
+    let at = |name: &str| result.columns.iter().position(|c| c == name).unwrap();
+    let (y, vx, vy) = (at("y"), at("vx"), at("vy"));
+    let last = result.rows.last().unwrap();
+    let energy = 0.5 * (last[vx].powi(2) + last[vy].powi(2)) + 9.81 * last[y];
+    let drift = (energy - (32.0 - 9.81)).abs();
+    assert!(drift < 1e-6, "the energy drifted by {drift:e}");
+}
+
 #[test]
 fn the_stiff_solver_reselects_states_like_the_adaptive_one() {
     // A pendulum in Cartesian coordinates given enough speed to go
