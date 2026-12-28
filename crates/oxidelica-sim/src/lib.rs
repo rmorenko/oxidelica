@@ -602,6 +602,8 @@ pub struct CompiledModel {
     /// multiplied by: one, except on the last road of the
     /// initialization (`compile::init::solve`).
     pub(crate) block_tightness: std::cell::Cell<f64>,
+    /// Whether the run was found to creep, and what came of it.
+    pub(crate) creep: std::cell::Cell<solvers::CreepHandoff>,
     /// The most Newton iterations any one output interval has held in
     /// this segment, for the instrument that chooses the ceiling.
     newton_peak: std::cell::Cell<(usize, f64)>,
@@ -623,6 +625,11 @@ enum AdaptiveOutcome {
     Finished(SimResult),
     /// The step size was being held down by stability, not accuracy.
     Stiff,
+    /// The step size sits just inside the limit of stability, never far
+    /// enough past it to be called stiff, with thousands of such steps
+    /// still to take. Worth an attempt by the implicit solver, and no
+    /// more than an attempt.
+    Creeping,
     /// The run cannot move past a point, and the model's states were
     /// chosen by a pivot that may simply no longer fit: the caller may
     /// re-select and continue from here.

@@ -30,7 +30,9 @@ impl CompiledModel {
                 "step size underflow at t = {:.6}: probable singularity",
                 stall.time
             )),
-            AdaptiveOutcome::Stiff => unreachable!("bdf never reports stiffness"),
+            AdaptiveOutcome::Stiff | AdaptiveOutcome::Creeping => {
+                unreachable!("bdf never reports stiffness")
+            }
         }
     }
 

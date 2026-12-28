@@ -117,12 +117,63 @@ fn hidden_crossing(
     earliest
 }
 
+/// The watch for a run that stability holds back without the stiffness
+/// watch ever saying so.
+///
+/// That watch wants `h` times the dominant eigenvalue past 3.25, the
+/// limit on the real axis. A damped oscillation has its eigenvalues off
+/// that axis, where the limit is nearer: the step settles at a reach of
+/// 2 to 3, is thrown back whenever it grows, and fifteen steps past 3.25
+/// never come. `BranchingPipes18`, a litre of water between two valves,
+/// takes steps of 2e-5 s that way through a window of 0.1 s.
+///
+/// Accuracy alone does not put a step there: at the default tolerance a
+/// smooth oscillation is followed at a reach below one. And a run nearly
+/// over is left to end as it began, so the watch speaks only where a
+/// thousand more such steps are still to come.
+#[derive(Default)]
+struct Creep {
+    /// The last accepted steps, newest last: whether each stood near the
+    /// limit, and how long it was.
+    last: std::collections::VecDeque<(bool, f64)>,
+}
+
+impl Creep {
+    /// How many accepted steps the watch reads. A step of a stiff pipe
+    /// costs seconds, so the window is no wider than it has to be.
+    const WINDOW: usize = 20;
+    /// How many of them must stand near the limit. Not all: a step cut
+    /// by a refused stage grows back through small ones.
+    const HELD: usize = 12;
+    /// The reach from which a step counts as held near the limit.
+    const NEAR: f64 = 1.5;
+    /// How many more steps of the window's mean length make the rest of
+    /// the run worth an attempt by the other solver.
+    const LEFT: f64 = 1000.0;
+
+    /// Take one accepted step in, and say whether the run creeps.
+    fn holds(&mut self, reach: f64, h: f64, left: f64) -> bool {
+        self.last.push_back((reach > Self::NEAR, h));
+        if self.last.len() < Self::WINDOW {
+            return false;
+        }
+        if self.last.len() > Self::WINDOW {
+            self.last.pop_front();
+        }
+        let near = self.last.iter().filter(|(near, _)| *near).count();
+        let mean = self.last.iter().map(|(_, h)| h).sum::<f64>() / Self::WINDOW as f64;
+        near >= Self::HELD && left > Self::LEFT * mean
+    }
+}
+
 impl CompiledModel {
     /// Adaptive Dormand-Prince 5(4) integration with dense output.
     pub fn simulate_adaptive(&self) -> Result<SimResult, SimError> {
-        match self.adaptive(false)? {
+        match self.adaptive(false, false)? {
             AdaptiveOutcome::Finished(result) => Ok(result),
-            AdaptiveOutcome::Stiff => err("the stiffness watch fired without being asked"),
+            AdaptiveOutcome::Stiff | AdaptiveOutcome::Creeping => {
+                err("the stiffness watch fired without being asked")
+            }
             AdaptiveOutcome::Stalled(stall) => err(format!(
                 "step size underflow at t = {:.6}: probable singularity",
                 stall.time
@@ -138,8 +189,14 @@ impl CompiledModel {
     ///
     /// With `watch_stiffness` the run gives up as soon as the step size
     /// is clearly limited by stability rather than accuracy, so that the
-    /// caller can hand the problem to the implicit solver.
-    pub(crate) fn adaptive(&self, watch_stiffness: bool) -> Result<AdaptiveOutcome, SimError> {
+    /// caller can hand the problem to the implicit solver. With
+    /// `watch_creep` it also gives up where [`Creep`] says that the rest
+    /// of the run would be crept through.
+    pub(crate) fn adaptive(
+        &self,
+        watch_stiffness: bool,
+        watch_creep: bool,
+    ) -> Result<AdaptiveOutcome, SimError> {
         // Dormand-Prince Butcher tableau.
         const C: [f64; 7] = [0.0, 0.2, 0.3, 0.8, 8.0 / 9.0, 1.0, 1.0];
         const A: [[f64; 6]; 7] = [
@@ -232,6 +289,7 @@ impl CompiledModel {
         // bad guess; a run of them is the method saying it is held back
         // by stability rather than accuracy.
         let (mut stiff_steps, mut calm_steps) = (0usize, 0usize);
+        let mut creep = Creep::default();
         let mut y5 = vec![0.0; n];
         let mut interp = vec![0.0; n];
         let mut t = t0;
@@ -490,7 +548,15 @@ impl CompiledModel {
                         numerator += (k[6][j] - k[5][j]).powi(2);
                         denominator += (y5[j] - penultimate[j]).powi(2);
                     }
-                    if denominator > 0.0 && h * (numerator / denominator).sqrt() > 3.25 {
+                    let reach = if denominator > 0.0 {
+                        h * (numerator / denominator).sqrt()
+                    } else {
+                        0.0
+                    };
+                    if watch_creep && creep.holds(reach, h, stop - t) {
+                        return Ok(AdaptiveOutcome::Creeping);
+                    }
+                    if reach > 3.25 {
                         calm_steps = 0;
                         stiff_steps += 1;
                         if stiff_steps >= 15 {

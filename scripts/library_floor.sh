@@ -2109,7 +2109,14 @@ FLATTEN_FLOOR=994
 # Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
 # 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
 # the win being CascadeControlledDrive.AbsoluteClocks. 873 printed - 3 swings = 870.
-RUN_FLOOR=870
+# The creeping run handed to the implicit solver: the pair
+# /tmp/m896/off.txt and on.txt (binary ox6, md5 d1618a98) printed
+# 994 / 874 on against 994 / 873 off, no victims, the win being
+# Sensors.TestTemperature1, running 1891 s off and 1864 s on.
+# 874 printed - 3 swings (SpringWithMass, SMPM_VoltageSource FW,
+# TestJunctionIdeal) = 871. Raised with the change itself, ahead of the
+# judge, on Roman's word of 2026-12-28.
+RUN_FLOOR=871
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2733,7 +2740,14 @@ RUNNABLE_FLATTEN_FLOOR=875
 # Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
 # 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
 # the win being CascadeControlledDrive.AbsoluteClocks. 823 printed - 3 swings = 820.
-RUNNABLE_RUN_FLOOR=820
+# The creeping run handed to the implicit solver: the pair
+# /tmp/m896/off.txt and on.txt (binary ox6, md5 d1618a98) printed
+# runnable 875 / 824 on against 875 / 823 off, no victims, the win being
+# Sensors.TestTemperature1, running 1891 s off and 1864 s on.
+# 824 printed - 3 swings (SpringWithMass, SMPM_VoltageSource FW,
+# TestJunctionIdeal) = 821. Raised with the change itself, ahead of the
+# judge, on Roman's word of 2026-12-28.
+RUNNABLE_RUN_FLOOR=821
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and

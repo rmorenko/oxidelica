@@ -458,6 +458,26 @@ pub(crate) fn edge_handoff() -> EdgeHandoff {
     *SAID.get_or_init(|| EdgeHandoff::read(std::env::var("OXIDELICA_EDGE_HANDOFF").ok().as_deref()))
 }
 
+/// What is known of a run that crept, see the watch in `dopri.rs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CreepHandoff {
+    /// It has not crept so far.
+    #[default]
+    Undecided,
+    /// It crept, and the implicit solver has it.
+    Implicit,
+    /// It crept, and the implicit solver refused it.
+    Refused,
+}
+
+/// Whether a run that creeps just inside the limit of stability is left
+/// to the explicit solver, as it was. `OXIDELICA_NO_CREEP_HANDOFF`
+/// closes the handover, so that one binary gives both numbers.
+fn creep_handoff_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("OXIDELICA_NO_CREEP_HANDOFF").is_some())
+}
+
 /// Whether a validated block leaves its last perturbed point in the
 /// slots rather than the point it converged to. Off by default; the
 /// switch exists so that one binary measures the repair both ways.
@@ -3195,7 +3215,7 @@ impl CompiledModel {
                     result.reselections = reselections;
                     return Ok(result);
                 }
-                AdaptiveOutcome::Stiff => {
+                AdaptiveOutcome::Stiff | AdaptiveOutcome::Creeping => {
                     unreachable!("run_segment resolves the stiffness switch itself")
                 }
                 AdaptiveOutcome::Stalled(stall) => {
@@ -3244,6 +3264,7 @@ impl CompiledModel {
                     next.tolerance = self.tolerance;
                     next.max_newton_total = self.max_newton_total;
                     next.newton_total.set(self.newton_total.get());
+                    next.creep.set(self.creep.get());
                     next.max_newton_stalled = self.max_newton_stalled;
                     next.newton_stall.set(self.newton_stall.get());
                     next.max_walks_stalled = self.max_walks_stalled;
@@ -3343,6 +3364,43 @@ impl CompiledModel {
         Ok(())
     }
 
+    /// A segment under the method that picks itself: explicit until
+    /// stiffness says otherwise, and implicit for a run that creeps.
+    ///
+    /// The second is an attempt and not a verdict. The explicit solver
+    /// was getting there, only slowly, so where the implicit one refuses
+    /// the explicit run is taken from the start of the segment again,
+    /// this time to its end. What was learned is carried to the segments
+    /// after this one, which would otherwise creep through a window of
+    /// their own to learn it again.
+    fn run_auto(&self) -> Result<AdaptiveOutcome, SimError> {
+        if self.creep.get() == CreepHandoff::Undecided {
+            match self.adaptive(true, !creep_handoff_off())? {
+                AdaptiveOutcome::Stiff => return self.run_stiff(),
+                AdaptiveOutcome::Creeping => self.creep.set(CreepHandoff::Implicit),
+                outcome => return Ok(outcome),
+            }
+        }
+        if self.creep.get() == CreepHandoff::Implicit {
+            self.walked.clear_for_handoff(true);
+            if let Ok(outcome) = self.run_bdf() {
+                return Ok(outcome);
+            }
+            self.creep.set(CreepHandoff::Refused);
+            self.walked.clear_for_handoff(true);
+        }
+        match self.adaptive(true, false)? {
+            AdaptiveOutcome::Stiff => self.run_stiff(),
+            outcome => Ok(outcome),
+        }
+    }
+
+    /// The implicit run of a segment the explicit solver gave up as stiff.
+    fn run_stiff(&self) -> Result<AdaptiveOutcome, SimError> {
+        self.walked.clear_for_handoff(edge_handoff_on());
+        self.run_bdf()
+    }
+
     /// One integration attempt with the selected method; a stall comes
     /// back to `simulate` for a re-selection.
     ///
@@ -3354,15 +3412,11 @@ impl CompiledModel {
     /// starts again with the implicit solver.
     pub(crate) fn run_segment(&self) -> Result<AdaptiveOutcome, SimError> {
         match self.method {
-            SolverMethod::Auto => match self.adaptive(true)? {
-                AdaptiveOutcome::Stiff => {
-                    self.walked.clear_for_handoff(edge_handoff_on());
-                    self.run_bdf()
+            SolverMethod::Auto => self.run_auto(),
+            SolverMethod::Dopri45 => match self.adaptive(false, false)? {
+                AdaptiveOutcome::Stiff | AdaptiveOutcome::Creeping => {
+                    err("the stiffness watch fired without being asked")
                 }
-                outcome => Ok(outcome),
-            },
-            SolverMethod::Dopri45 => match self.adaptive(false)? {
-                AdaptiveOutcome::Stiff => err("the stiffness watch fired without being asked"),
                 outcome => Ok(outcome),
             },
             SolverMethod::Rk4 => self.simulate_rk4().map(AdaptiveOutcome::Finished),

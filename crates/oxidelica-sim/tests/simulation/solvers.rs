@@ -185,6 +185,33 @@ fn a_run_reports_what_went_wrong_in_it() {
     assert_eq!(compiled.states, vec!["x"]);
 }
 
+/// A fast damped oscillation dragged along by a slow drive. Its
+/// eigenvalues stand off the real axis, so the explicit step is held
+/// inside the limit of stability at a reach of 2 to 3 and the watch at
+/// 3.25 never fires: ten thousand steps where the implicit solver needs
+/// a handful. The answer is the drive's, x = cos(t), give or take the
+/// lag of 0.8e-4 the damping leaves.
+#[test]
+fn a_run_crept_through_at_the_limit_of_stability_is_handed_over() {
+    let creeping = run("model D Real x(start = 1, fixed = true); \
+           Real v(start = 0, fixed = true); \
+         equation der(x) = 1e4*v; der(v) = -1e4*(x - cos(time)) - 0.8e4*v; \
+         annotation(experiment(StopTime = 1, Interval = 0.1)); end D;");
+    assert_eq!(creeping.method, SolverMethod::Bdf);
+    let x = creeping.columns.iter().position(|c| c == "x").unwrap();
+    let last = creeping.rows.last().unwrap()[x];
+    let lagged = 1.0f64.cos() + 0.8e-4 * 1.0f64.sin();
+    assert!((last - lagged).abs() < 1e-6, "{last} against {lagged}");
+
+    // The same oscillation with little of the run left is not worth a
+    // second start.
+    let short = run("model D Real x(start = 1, fixed = true); \
+           Real v(start = 0, fixed = true); \
+         equation der(x) = 1e4*v; der(v) = -1e4*(x - cos(time)) - 0.8e4*v; \
+         annotation(experiment(StopTime = 0.05, Interval = 0.005)); end D;");
+    assert_eq!(short.method, SolverMethod::Dopri45);
+}
+
 #[test]
 fn the_solver_picks_itself() {
     // A decay with a time constant of a microsecond over a second of
