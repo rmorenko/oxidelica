@@ -295,16 +295,17 @@ inside an encapsulated one, in an equation and in a function body
 alike, where 13.2.1.1 asks for a refusal. That is why the chapter is
 not Full.
 
-A name imported singly is also read over a nearer one, and the answer
+A constant from outside is also read over a nearer name, and the answer
 is wrong without a word. Lookup asks a loop's own variable first, then
-what the class declares, and only then its imports (5.3.1), while
-`substitute_at` in the same file asks the import before it asks what
-stands nearer. With `package P constant Integer j = 7; end P;`, a
-function that says `import P.j;` and then
-`for j in 1:3 loop r := r + j*u; end for;` gives 21 at `u = 1` where 6
-is right. A local, an input and a variable of a model of that name are
-outranked the same way, and so is the variable of `sum(j for j in 1:3)`.
-The loop of an equation section is right.
+what the class declares, and only then its imports and the packages
+around it (5.3.1). Equations of a model keep that order. A declaration's
+binding, an algorithm and the body of a function do not: in a package
+holding `constant Integer j = 7;`, a model with
+`Real j = 3; Real y = 2*j;` gives 14 where 6 is right, and any of the
+four forms of import does the same. In the library this is met by
+`Modelica.Media.Incompressible.TableBased.h_pT`, whose input
+`densityOfT` is read as the package's constant, so that a caller's
+`false` is not heard.
 
 **Unit expressions** (ch. 19) are at Mostly, on item 16 of the list
 below: a unit the reader cannot read is accepted in silence,

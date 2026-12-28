@@ -103233,24 +103233,54 @@ runs to its end. `Vectors` is refused with "subscript 0 is outside an array of 4
 `import Modelica.ComplexMath.j;` and later `for j in 1:size(a,1)`, and the import is read over the
 loop's own variable. With that loop renamed it runs to its end as well.
 
-The same reading gives wrong numbers without a word. `substitute_at` in `flatten/constants.rs`
-asks the imports before it asks what stands nearer, against 5.3.1. With `P.j = 7` imported singly
-(`/tmp/m897/a/silent.py`):
+### A constant from outside is read over a nearer name
 
-| the nearer `j`                      | right | answered |
-| ----------------------------------- | ----- | -------- |
-| the loop of a function              | 6     | 21       |
-| a local of a function               | 2     | 7        |
-| an input of a function              | 2     | 14       |
-| a variable of the model             | 6     | 14       |
-| the variable of `sum(j for j in …)` | 6     | 21       |
-| the loop of an equation section     | 6     | 6        |
+The import is one road of six. A constant of an enclosing package beats a nearer name just as well,
+and the answer is a wrong number without a word. Each road was asked against ten nearer things
+(`/tmp/m897/a/wide.py`): four forms of import, a constant of the package around, and an import
+written in that package. Of the 60 small models 51 answer wrongly.
 
-A search of the library's text found the loop of `Vectors` as the only loop over a name its file
-imports singly. The order of this shift left code for the next one, so the fault is named in
+| the nearer `j`, the outer one being 7   | right | answered | roads that fail |
+| --------------------------------------- | ----- | -------- | --------------- |
+| the loop of a function                  | 6     | 21       | 6 of 6          |
+| a local of a function                   | 2     | 7        | 6 of 6          |
+| an input of a function                  | 2     | 14       | 6 of 6          |
+| an output of a function                 | 2     | 8        | 6 of 6          |
+| a local of a walked function            | 6     | 7        | 3 of 6          |
+| a variable, read by a binding           | 6     | 14       | 6 of 6          |
+| a parameter, read by a binding          | 6     | 14       | 6 of 6          |
+| the loop of an algorithm                | 6     | 21       | 6 of 6          |
+| the variable of a `sum` over `j in 1:3` | 6     | 21       | 6 of 6          |
+| the loop of an equation section         | 6     | 6        | none            |
+
+By reading, `substitute_at` in `flatten/constants.rs` holds two faults. It asks the imports written
+singly before it asks `shadow`, the list of nearer names. And many callers hand that list over empty,
+the statements of a body among them; which one a binding goes through was not traced. The list also holds only what a class declares itself: a model that inherits
+`k` under a package constant `k` is refused with "equation `7 = 3 + (0 * time)`"
+(`/tmp/m897/a/encl.py`).
+
+**How far it reaches.** A probe, built apart and not committed (`/tmp/m897/probe_nearer.patch`),
+named every simple name that was replaced although its class declares or inherits it as something
+other than a constant. It spoke on three models known to be wrong and was silent on one known to be
+right. Over the 1026 models (`/tmp/m897/near.txt`, 994 and 874, the run list of the pair) it named
+two places:
+
+- `Modelica.Media.Incompressible.TableBased.h_pT` and `specificEnthalpyOfT` have an input
+  `densityOfT`, false by default, and the package has a constant of that name, true for a table of
+  densities. `Glycol47.h_pT(1e7, 320, false)` answers 177860.1 where 170292.0 + 9652.7 = 179944.7
+  is right (`/tmp/m897/a/Glycol.mo`). `TestGlycol` runs through both functions, so it counts as
+  running on a reading that is wrong.
+- `PartialMixtureMedium.massToMoleFractions` has an input `MMX`, and the package a constant `MMX`.
+  Where a caller hands that constant over the value is the same. The callers were not all read.
+
+The probe does not see the variable of a loop. Among names imported singly, a search of the
+library's text found one loop, that of `Vectors`; under the constants of enclosing packages loops
+were not searched. The order of this shift left code for the next one, so the fault is named in
 `docs/COMPLIANCE.md` under chapter 13 and is not mended.
 
-Two more things were settled for the door. `dhseqr(H)` reaches the body as the matrix alone, but
+### What else was settled for door A
+
+`dhseqr(H)` reaches the body as the matrix alone, but
 its output `Ho[:, :] = H` has a length the compiler refuses to see, which a small model over
 `dgesv` shows. And a plain double-shift QR gives the library's own judge 3.2e-14 against its limit
 of 1e-13, where LAPACK gives 2.0e-14 (`/tmp/m897/hqr.py`). The plan is `park/m897_door_a_plan.md`.
