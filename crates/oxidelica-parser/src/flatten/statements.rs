@@ -236,7 +236,7 @@ pub(super) fn execute(
                 // them: a body that says `length(n)` with `length`
                 // imported is asking for that function, and the place
                 // the check ends up has never heard of the import.
-                let condition = substitute_class_constants(condition, registry, scope, imports, &[]);
+                let condition = substitute_class_constants(condition, registry, scope, imports, &bound_names(condition, bindings, registry, scope));
                 let condition = substitute_refs(&condition, bindings);
                 let no_loop_vars = HashMap::new();
                 // With the records in view, as an assignment has them:
@@ -283,7 +283,7 @@ pub(super) fn execute(
                 let args: &Vec<Expr> = &match call_constants_open() {
                     true => args
                         .iter()
-                        .map(|arg| substitute_class_constants(arg, registry, scope, imports, &[]))
+                        .map(|arg| substitute_class_constants(arg, registry, scope, imports, &bound_names(arg, bindings, registry, scope)))
                         .collect(),
                     false => args.clone(),
                 };
@@ -380,7 +380,7 @@ pub(super) fn execute(
                         // not, and every such sensor was refused for a
                         // trip count the compiler had in hand.
                         let range = match loop_constants_open() {
-                            true => substitute_class_constants(range, registry, scope, imports, &[]),
+                            true => substitute_class_constants(range, registry, scope, imports, &bound_names(range, bindings, registry, scope)),
                             false => range.clone(),
                         };
                         let expr = substitute_refs(&range, bindings);
@@ -454,7 +454,7 @@ pub(super) fn execute(
             }
             Statement::While(condition, body) => {
                 let mut rounds = 0;
-                let condition = &condition_as_written(condition, registry, scope, imports);
+                let condition = &condition_as_written(condition, bindings, registry, scope, imports);
                 loop {
                     let now = substitute_refs(condition, bindings);
                     let truth = settled_condition(
@@ -739,7 +739,13 @@ fn written_at_run_time(
         ) {
             continue;
         }
-        let resolved = substitute_class_constants(subscript, registry, scope, imports, &[]);
+        let resolved = substitute_class_constants(
+            subscript,
+            registry,
+            scope,
+            imports,
+            &bound_names(subscript, bindings, registry, scope),
+        );
         let settled = algorithms::settled_in_body(
             &resolved, bindings, consts, sizes, registry, scope, imports, depth,
         );
@@ -821,7 +827,13 @@ fn written_at_run_time(
                 .map(|p| match p {
                     Expr::Number(n) => Some(*n as i64),
                     other => algorithms::settled_in_body(
-                        &substitute_class_constants(other, registry, scope, imports, &[]),
+                        &substitute_class_constants(
+                            other,
+                            registry,
+                            scope,
+                            imports,
+                            &bound_names(other, bindings, registry, scope),
+                        ),
                         bindings,
                         consts,
                         sizes,
@@ -894,7 +906,13 @@ fn one_assignment(
     // A body may name a constant of a package the way an
     // equation may, and it is resolved where it was
     // written - in this class, not at the call site.
-    let value = substitute_class_constants(value, registry, scope, imports, &[]);
+    let value = substitute_class_constants(
+        value,
+        registry,
+        scope,
+        imports,
+        &bound_names(value, bindings, registry, scope),
+    );
     let value = sizes_of_the_empty(&value, bindings, sizes);
     let value = substitute_refs(&value, bindings);
     // Through the array layer, so `c := a .* b` binds a whole
@@ -1139,7 +1157,13 @@ fn one_assignment(
                 // was written and the place was not, so `Water` was
                 // asked of the bindings, which never heard of it.
                 let subscript = match std::env::var_os("OXIDELICA_NO_PLACE_CONSTANTS") {
-                    None => substitute_class_constants(subscript, registry, scope, imports, &[]),
+                    None => substitute_class_constants(
+                        subscript,
+                        registry,
+                        scope,
+                        imports,
+                        &bound_names(subscript, bindings, registry, scope),
+                    ),
                     Some(_) => subscript.clone(),
                 };
                 let subscript = substitute_refs(&subscript, bindings);
@@ -1444,6 +1468,7 @@ pub(super) fn settled_condition(
 /// order and `OXIDELICA_NO_CONDITION_CONSTANTS=1` asks neither.
 pub(super) fn condition_as_written(
     condition: &Expr,
+    bindings: &HashMap<String, Expr>,
     registry: &HashMap<&str, &ClassDef>,
     scope: &str,
     imports: &[(String, String)],
@@ -1451,7 +1476,13 @@ pub(super) fn condition_as_written(
     match std::env::var_os("OXIDELICA_NO_CONDITION_CONSTANTS").is_none()
         && !condition_constants_after()
     {
-        true => substitute_class_constants(condition, registry, scope, imports, &[]),
+        true => substitute_class_constants(
+            condition,
+            registry,
+            scope,
+            imports,
+            &bound_names(condition, bindings, registry, scope),
+        ),
         false => condition.clone(),
     }
 }
@@ -1754,7 +1785,7 @@ fn one_if_statement(
         branch.condition.as_ref().is_none_or(|condition| {
             settled_condition(
                 &substitute_refs(
-                    &condition_as_written(condition, registry, scope, imports),
+                    &condition_as_written(condition, bindings, registry, scope, imports),
                     bindings,
                 ),
                 bindings,
@@ -1781,7 +1812,8 @@ fn one_if_statement(
                     break;
                 }
                 Some(condition) => {
-                    let condition = condition_as_written(condition, registry, scope, imports);
+                    let condition =
+                        condition_as_written(condition, bindings, registry, scope, imports);
                     let condition = substitute_refs(&condition, bindings);
                     let value = settled_condition(
                         &condition, bindings, consts, sizes, registry, scope, imports, depth,
@@ -1859,7 +1891,13 @@ fn one_if_statement(
             .condition
             .as_ref()
             .map(|c| {
-                let c = substitute_class_constants(c, registry, scope, imports, &[]);
+                let c = substitute_class_constants(
+                    c,
+                    registry,
+                    scope,
+                    imports,
+                    &bound_names(c, &before, registry, scope),
+                );
                 let c = substitute_refs(&c, &before);
                 // The names the condition holds once the bindings are
                 // in are not this body's to substitute again - the

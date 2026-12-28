@@ -285,6 +285,7 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // walk out of the enclosing packages is asked the same question
     // thousands of times over.
     let _standing = lookup::StandingNames::open();
+    constants::TOP.with(|held| *held.borrow_mut() = top.to_string());
     impure::forget();
     // What one model's redeclarations wrote is that model's alone.
     // These tables are filled by the walk of one flattening and were

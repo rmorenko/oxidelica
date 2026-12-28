@@ -1111,7 +1111,17 @@ fn qualified_calls(
             Statement::If(branches) => Statement::If(rebranch(branches, &expr, &inner)),
             Statement::When(branches) => Statement::When(rebranch(branches, &expr, &inner)),
             Statement::For(variable, range, body) => {
-                Statement::For(variable.clone(), range.as_ref().map(expr), inner(body))
+                // The loop's variable is the body's own name while the
+                // loop runs, and no class declares it.
+                let body = match super::constants::nearer_names_open() && !held.contains(variable) {
+                    true => {
+                        let mut inside = held.to_vec();
+                        inside.push(variable.clone());
+                        qualified_calls(body, registry, scope, imports, renamed, &inside)
+                    }
+                    false => inner(body),
+                };
+                Statement::For(variable.clone(), range.as_ref().map(expr), body)
             }
             Statement::While(condition, body) => Statement::While(expr(condition), inner(body)),
             Statement::Break => Statement::Break,

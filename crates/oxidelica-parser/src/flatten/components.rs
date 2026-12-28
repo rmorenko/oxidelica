@@ -1742,7 +1742,13 @@ pub(super) fn instantiate_one(
                     consts: local_consts,
                     records,
                 };
-                let worked = substitute_class_constants(value, registry, scope, imports, &[]);
+                let worked = substitute_class_constants(
+                    value,
+                    registry,
+                    scope,
+                    imports,
+                    &constants::names_of_the_top(value, registry),
+                );
                 // The writer's own lengths go in with this class's
                 // from the start rather than after a refusal. A
                 // reduction over an array nothing here has measured

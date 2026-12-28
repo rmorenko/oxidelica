@@ -1204,11 +1204,30 @@ fn substitute_at(
             }
         }
         Expr::Ref(name) => {
+            // What is written nearest is what a name means: a loop's
+            // variable first, then what the class itself declares or
+            // inherits, then its imports, then the packages it is
+            // written inside. A class that is itself a package holds
+            // the constant being asked for, so there a declaration
+            // outranks the imports and not the walk outwards.
+            //
+            // Asked only where something outside has answered: most
+            // names are the class's own and nothing outside has them,
+            // so the question is put to the few that would be misread.
+            let shadowed = shadow.contains(&name.as_str());
+            let declared = || nearer_names_open() && declared_in(registry, name, scope);
+            let hidden = || {
+                registry
+                    .get(scope)
+                    .is_some_and(|class| class.kind != ClassKind::Package)
+                    && declared()
+            };
             // A constant brought in by name is written without one:
             // `import Modelica.Constants.pi;` and then `pi`.
             if let Some(target) = imports
                 .iter()
                 .find(|(local, _)| local == name)
+                .filter(|_| !(shadowed && nearer_names_open() || declared()))
                 .map(|(_, target)| target)
             {
                 if let Some(value) = class_constant_at(registry, target, scope, imports, depth) {
@@ -1224,7 +1243,7 @@ fn substitute_at(
             // constants in, but at the bottom of the pile: a component
             // of the model with the same name outranks it, so only a
             // name that is not one is looked for among them.
-            if !shadow.contains(&name.as_str()) {
+            if !shadowed {
                 for (_, target) in imports.iter().filter(|(local, _)| local == WILDCARD_IMPORT) {
                     if let Some(value) = class_constant_at(
                         registry,
@@ -1232,7 +1251,9 @@ fn substitute_at(
                         scope,
                         imports,
                         depth,
-                    ) {
+                    )
+                    .filter(|_| !declared())
+                    {
                         return as_declared(
                             registry,
                             &format!("{target}.{name}"),
@@ -1248,8 +1269,11 @@ fn substitute_at(
             // named without one: `nXi` inside `BaseProperties` is the
             // medium's. Only packages are asked - what a model holds is
             // not in view of what is written inside another class of it.
-            if !shadow.contains(&name.as_str()) {
+            if !shadowed {
                 if let Some(value) = enclosing_constant(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     // Only at the top of the equation's own
                     // substitution. Below it a constant is being
                     // settled to a number - `data.R_s` of an ideal gas
@@ -1268,6 +1292,9 @@ fn substitute_at(
                 // `import Modelica.Constants.mu_0` once at the top of
                 // the library and every shape below writes `mu_0`.
                 if let Some(value) = enclosing_import(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     return Expr::Number(value);
                 }
                 // The same import, where what it brought in is a
@@ -1280,6 +1307,9 @@ fn substitute_at(
                     if let Some(value) =
                         super::lookup::enclosing_import_array(registry, name, scope, depth)
                     {
+                        if hidden() {
+                            return expr.clone();
+                        }
                         return value;
                     }
                 }
@@ -1290,6 +1320,9 @@ fn substitute_at(
                 // flat model with the instance path on the front,
                 // which nothing declares.
                 if let Some(value) = enclosing_constant_array(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     return value;
                 }
                 // A record constant of a package this class is written
@@ -1301,6 +1334,9 @@ fn substitute_at(
                 // only as a number or a list, neither answered, and
                 // the bare name travelled into the flat model.
                 if let Some(value) = enclosing_record_constant_whole(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     return value;
                 }
                 // The same array, asked of the medium the body was
@@ -1312,6 +1348,9 @@ fn substitute_at(
                 // of `mint_asked_as_constant` below, which does the
                 // same for a scalar.
                 if let Some(value) = asked_as_constant_array(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     return value;
                 }
                 // Nothing above answered, and this road does not fold
@@ -1320,6 +1359,9 @@ fn substitute_at(
                 // take. The name keeps the unit the declaration gave
                 // it, which is the whole reason not to fold.
                 if let Some(minted) = mint_asked_as_constant(registry, name, scope, depth) {
+                    if hidden() {
+                        return expr.clone();
+                    }
                     return minted;
                 }
             }
@@ -1458,6 +1500,19 @@ fn substitute_at(
                 _ => Expr::Call(name.clone(), args),
             }
         }
+        // The variable of a reduction is the nearest name its body can
+        // say, and is not in view of the range it walks: the `j` of
+        // `sum(j for j in 1:3)` is no constant `j` standing outside.
+        Expr::Comprehension(body, variable, range) if nearer_names_open() => {
+            let mut inside = shadow.to_vec();
+            inside.push(variable);
+            let body = substitute_at(body, registry, scope, imports, &inside, depth, settle_calls);
+            Expr::Comprehension(
+                std::sync::Arc::new(body),
+                variable.clone(),
+                std::sync::Arc::new(recur(range)),
+            )
+        }
         // The same field over the whole array, written with the slice
         // spelled out: `fluidConstants[:].molarMass` of a mixture.
         Expr::Member(base, field)
@@ -1476,6 +1531,130 @@ fn substitute_at(
         }
         _ => expr.map_children(&mut |child| recur(child)),
     }
+}
+
+/// Whether a name means what is written nearest before it means an
+/// import or a constant of a package outside. `OXIDELICA_NO_NEARER_NAMES`
+/// reads the outer constant over the nearer name, as before, so that
+/// one binary gives both numbers. Asked of every bare name there is, so
+/// the environment is read once.
+pub(super) fn nearer_names_open() -> bool {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OPEN.get_or_init(|| std::env::var_os("OXIDELICA_NO_NEARER_NAMES").is_none())
+}
+
+/// The bound names an expression says, to be held back from the
+/// constants outside: a loop's variable is declared by no class, and
+/// the bindings of a section are the one place that knows it. Only the
+/// names the expression says are gathered, since a long section binds
+/// thousands and an expression says a few; and what the class declares
+/// is left out, since the substitution knows it by itself.
+pub(super) fn bound_names<'a>(
+    expr: &'a Expr,
+    bindings: &HashMap<String, Expr>,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+) -> Vec<&'a str> {
+    let mut names: Vec<&str> = Vec::new();
+    if nearer_names_open() {
+        expr.for_each(&mut |inner| {
+            if let Expr::Ref(name) = inner {
+                if bindings.contains_key(name)
+                    && !names.contains(&name.as_str())
+                    && !declared_in(registry, name, scope)
+                {
+                    names.push(name);
+                }
+            }
+        });
+    }
+    names
+}
+
+/// The bare names an expression says that belong to the model being
+/// flattened, to be held back where the expression is already written
+/// in the flat model's names.
+///
+/// A modifier `c(p = 2*k)` is worked out inside the class of `c`, and
+/// an argument `f(k)` comes back out of the body of `f`; by then the
+/// `k` is a component of the model at the top, whose names carry no
+/// path in front. Read in the class or the body it was handed to, it
+/// was taken for a constant `k` of the package that one is written in.
+pub(super) fn names_of_the_top<'a>(
+    expr: &'a Expr,
+    registry: &HashMap<&str, &ClassDef>,
+) -> Vec<&'a str> {
+    let mut names: Vec<&str> = Vec::new();
+    if nearer_names_open() {
+        TOP.with(|top| {
+            let top = top.borrow();
+            expr.for_each(&mut |inner| {
+                if let Expr::Ref(name) = inner {
+                    if !name.contains('.')
+                        && !names.contains(&name.as_str())
+                        && declared_in(registry, name, &top)
+                    {
+                        names.push(name);
+                    }
+                }
+            });
+        });
+    }
+    names
+}
+
+thread_local! {
+    /// The class being flattened into a model of its own.
+    pub(super) static TOP: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+thread_local! {
+    /// The names each class declares or inherits, by the class, for as
+    /// long as one registry stands.
+    pub(super) static DECLARED: std::cell::RefCell<
+        HashMap<String, std::collections::HashSet<String>>,
+    > = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Whether the class a name was written in declares it, or inherits it.
+fn declared_in(registry: &HashMap<&str, &ClassDef>, name: &str, scope: &str) -> bool {
+    if let Some(known) = DECLARED.with(|held| {
+        held.borrow()
+            .get(scope)
+            .map(|declared| declared.contains(name))
+    }) {
+        return known;
+    }
+    let mut declared = std::collections::HashSet::new();
+    if let Some(class) = registry.get(scope) {
+        gather_declared_names(registry, class, 0, &mut declared);
+    }
+    let known = declared.contains(name);
+    if super::lookup::REGISTRY_STANDS.with(|stands| stands.get()) {
+        DECLARED.with(|held| held.borrow_mut().insert(scope.to_string(), declared));
+    }
+    known
+}
+
+fn gather_declared_names(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    depth: usize,
+    out: &mut std::collections::HashSet<String>,
+) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for extend in &class.extends {
+        let base = match extend.from_base {
+            true => super::inheritance::inherited_class(registry, class, &extend.base, 0),
+            false => lookup(registry, &extend.base, &class.name, &class.imports),
+        };
+        if let Some(base) = base {
+            gather_declared_names(registry, base, depth + 1, out);
+        }
+    }
+    out.extend(class.components.iter().map(|held| held.name.clone()));
 }
 
 /// What a constant of an enclosing package was declared to be, before

@@ -357,7 +357,13 @@ pub(super) fn unroll(
             // The bounds may be constants of a package the class is
             // written inside, and those are put in before the class's
             // own prefix goes on: `1:nX` counts a medium's substances.
-            let range = substitute_class_constants(range, registry, scope, imports, &[]);
+            // A loop inside another may count to the other's variable, and
+            // that one is nearer than any constant.
+            let counted: Vec<&str> = match super::constants::nearer_names_open() {
+                true => outer_vars.keys().map(String::as_str).collect(),
+                false => Vec::new(),
+            };
+            let range = substitute_class_constants(range, registry, scope, imports, &counted);
             let spread = expand(
                 &prefix_expr(&range, prefix, outers),
                 &shapes,

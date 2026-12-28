@@ -160,13 +160,15 @@ variable crossing its `max` at 0.5 on an interval of 0.1 is stopped at
 binding, a `start` or an assignment - though `Integer i = 3.0` passes,
 since a whole number spelled with a point contradicts nothing.
 
-**Inheritance** (ch. 7) is complete: a class extends its bases with
-their modifiers and redeclarations, a `final` declaration is closed to
-modification from an enclosing class, `each` spreads a modifier over an
-array where a bare list is handed out one entry per element, and a
-selective `extends Base(break f)` leaves a component and its
-connections out - `break connect(a, b)` one connection - refusing a
-break that matches nothing.
+**Inheritance** (ch. 7): a class extends its bases with
+their modifiers and redeclarations, a declaration written `final` is
+closed to modification from an enclosing class, `each` spreads a
+modifier over an array where a bare list is handed out one entry per
+element, and a selective `extends Base(break f)` leaves a component and
+its connections out - `break connect(a, b)` one connection - refusing a
+break that matches nothing. It is not complete: two shapes of modifier
+are dropped and most of what the chapter forbids is accepted, which is
+item 18 of the list below.
 
 **Class restrictions** (ch. 4): what a class kind may hold and who may
 reach into it. A declaration under `protected` is visible inside its
@@ -295,17 +297,20 @@ inside an encapsulated one, in an equation and in a function body
 alike, where 13.2.1.1 asks for a refusal. That is why the chapter is
 not Full.
 
-A constant from outside is also read over a nearer name, and the answer
-is wrong without a word. Lookup asks a loop's own variable first, then
-what the class declares, and only then its imports and the packages
-around it (5.3.1). Equations of a model keep that order. A declaration's
-binding, an algorithm and the body of a function do not: in a package
-holding `constant Integer j = 7;`, a model with
-`Real j = 3; Real y = 2*j;` gives 14 where 6 is right, and any of the
-four forms of import does the same. In the library this is met by
-`Modelica.Media.Incompressible.TableBased.h_pT`, whose input
-`densityOfT` is read as the package's constant, so that a caller's
-`false` is not heard.
+Lookup asks a loop's own variable first, then what the class declares or
+inherits, and only then its imports and the packages around it (5.3.1).
+That order holds in equations, bindings, algorithms and the bodies of
+functions alike, for a constant of an enclosing package and for all four
+forms of import
+(`a_name_of_the_function_is_read_over_a_constant_outside`,
+`a_name_of_the_model_is_read_over_a_constant_outside`,
+`an_inherited_name_is_read_over_a_constant_outside`,
+`a_value_handed_down_keeps_the_name_of_the_model_that_wrote_it`). One
+form of the fault is left, and it is wrong without a word: a name with a
+path. Beside a package `d` holding `constant Real k = 7;`, or a constant
+record `d` of the enclosing package, a component `R d(k = 3)` of the
+model reads `2*d.k` as 14 where 6 is right (probes m898 `DotVar`,
+`DotPkg`, `DotEq`, `DotInput`).
 
 **Unit expressions** (ch. 19) are at Mostly, on item 16 of the list
 below: a unit the reader cannot read is accepted in silence,
@@ -382,14 +387,16 @@ slopes that are names reads their difference at zero flow, where it
 is zero, from a rewrite that supplies a stream's missing equation there
 (the sixth entry of the probes at the end of this map).
 
-**Arrays** (ch. 10) are nearly complete: literals, ranges, slicing with `end`,
+**Arrays** (ch. 10): literals, ranges, slicing with `end`,
 comprehensions, elementwise operators and the matrix algebra
 (`transpose`, `identity`, `diagonal`, `cross`, `outerProduct`,
 `symmetric`, `skew`, `cat` and `[ , ; ]`), the reductions and the
 constructors. A dimension may be a number, a type - `Real x[Boolean]`
 has two elements indexed off `false`, `Real x[E]` one per enumeration
 literal - or a `:` that reads its length from the value the component
-is given.
+is given. It is not complete: a power of a matrix, a constructor with
+several iterators and a binding of the wrong shape answer wrongly
+without a word, which is item 19 of the list below.
 
 A subscript the compiler cannot settle is read at the run instead, by
 asking which place the index names: this is how the logic tables read
@@ -1103,6 +1110,57 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     may, and `'a\?b'` is a different name from `'a?b'`, where 2.3.1 makes
     them one. `1e999` is infinity, and `1/a` of it a quiet zero.
     Chapter 2 moved from Full to Mostly on this.
+18. Ch. 7: two shapes of modifier are dropped without a word. A short
+    class definition that stands beside its user in a package loses what
+    it wrote: with `model B = A(p = 2);`, a component of `B`, an array of
+    them, a class that extends `B` and a chain `model C = B(p = 6)` all
+    read the default `p = 1`, and so do a `block`, a `record` and a
+    `start` (probes m898 `al_one`, `al_array`, `al_extends`,
+    `alias_chain`, `al_block`, `al_record`, `al_start`). Written inside
+    the model that uses it, or in the long form `extends A(p = 2)`, it is
+    right (`al_inside`, `al_long`). And a list handed through a component
+    to an array inside it is not heard: `B b(a(p = {5, 6}))` over an
+    `A a[2](p = {3, 4})` leaves 3 and 4 (`ne_outer1`), and one level
+    more, `B b[2](a(p = {{1, 2}, {5, 6}}))`, is lost as well
+    (`ne_outer`). The rest is accepted where the chapter owes a refusal:
+    a modifier naming nothing the class has (`mod_missing`, `unknown_member`,
+    `unknown_attribute`), the same element modified twice in one list
+    (`mod_twice`), a scalar over an array without `each`
+    (`each_missing`), `final` written in a modifier, on an `extends` or
+    on an attribute of a type (`final_in_mod`, `final_ext`,
+    `final_attr`), a second redeclaration of what the first one closed
+    (`redecl_twice_closed`), a replacement without the members of what it
+    replaces, where no `constrainedby` is written (`redecl_not_subtype`),
+    a member of a protected base read from outside (`ext_protected`), a
+    base class that is itself inherited or replaceable
+    (`base_name_from_base`, `extends_replaceable`) and two classes that
+    extend each other (`cyclic`). Chapter 7 stays at Mostly.
+19. Ch. 10: three wrong answers without a word. `A^n` of a matrix is
+    taken element by element where 10.6.8 multiplies: with
+    `A = {{1, 2}, {3, 4}}` the corner `[1, 2]` of `A^3` is 8 where 54 is
+    owed, and of `A^0` 1 where the identity has 0, in a binding, an
+    equation, an algorithm and a function alike (probes m898 `matpow`,
+    `matpow0`, `pw_eq`, `pw_alg`, `pw_fn`). A vector, a matrix that is
+    not square and an exponent of -1 or 1.5 are taken the same way
+    where a refusal is owed (`x_powvec`, `x_matpow_ns`, `x_powneg`,
+    `x_matpow_real`). `{e for i in 1:2, j in 1:3}` comes out as two rows
+    of three where 10.4.1.2 makes it three rows of two, the last
+    iterator being the outer one (`ct_shape2`, `ct_sq`), and a test,
+    `a_comprehension_may_name_several_iterators`, holds the wrong order.
+    The value a declaration binds is measured by its count of elements
+    and not by its shape: `Real b[2, 3] = a` of an `a[3, 2]` is poured
+    in row by row, and so is `{1, 2, 3, 4}` into a two by two
+    (`sh_var`, `sh_lit`, `sh_41`); the same written as an equation is
+    refused (`sh_eq`). Accepted where a refusal is owed: `a + 1` and
+    `1 - a` of a vector, which the chapter leaves to `.+` and `.-`
+    (`x_add_s`, `x_sub_s`), an array over an enumeration or `Boolean`
+    indexed by a number (`x_enumidx`, `x_boolidx`) and an empty `{}`
+    (`x_empty_ctor`). Refused where it should run: `ndims`
+    (`ndims_int`), `array` over an iterator (`ct_arr`), `for e in E` and
+    `for b in Boolean` in a loop and in a reduction (`loop_enum`,
+    `loop_bool`, `enum_for`), a reduction whose range is left to be
+    inferred (`for_infer`) and `max` over nothing (`max_empty_for`).
+    Chapter 10 stays at Mostly.
 
 The rest came back as the map says:
 

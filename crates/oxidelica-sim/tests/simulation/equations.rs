@@ -3211,3 +3211,140 @@ fn a_derivative_is_not_isolated_by_dividing_by_an_unknown() {
     assert!((last[col("tau")] - 0.5).abs() < 1e-6, "{last:?}");
     assert!((last[col("p")] - 0.25).abs() < 1e-6, "{last:?}");
 }
+
+/// The value `y` of the model `N.M` ends with, where the package `N`
+/// holds `inside` and `M` is `body`.
+fn y_of(inside: &str, body: &str) -> f64 {
+    let source = format!(
+        "package N {inside} model M {body} \
+         annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;"
+    );
+    last_of(&run(&source), "y")
+}
+
+/// Every road that brings an outer constant `j = 7` into view: what
+/// the package around holds, and what the class says of its own.
+const ROADS_TO_J: [(&str, &str); 6] = [
+    ("package P constant Integer j = 7; end P;", "import P.j;"),
+    (
+        "package P constant Integer q = 7; end P;",
+        "import j = P.q;",
+    ),
+    ("package P constant Integer j = 7; end P;", "import P.{j};"),
+    ("package P constant Integer j = 7; end P;", "import P.*;"),
+    ("constant Integer j = 7;", ""),
+    ("package P constant Integer j = 7; end P; import P.j;", ""),
+];
+
+#[test]
+fn a_name_of_the_function_is_read_over_a_constant_outside() {
+    // Section 5.3.1 looks a name up nearest first: a loop's variable,
+    // then what the class declares, then its imports, then the classes
+    // around it. The outer constant was asked before any of them, and
+    // each of these answered a number made of the 7 without a word.
+    let bodies = [
+        // 1 + 2 + 3 of the loop, not 7 three times.
+        (
+            "input Real u; output Real r; algorithm r := 0; \
+             for j in 1:3 loop r := r + j*u; end for;",
+            6.0,
+        ),
+        (
+            "input Real u; output Real r; protected Real j; \
+             algorithm j := 2*u; r := j;",
+            2.0,
+        ),
+        ("input Real j; output Real r; algorithm r := 2*j;", 2.0),
+        (
+            "input Real u; output Real j; algorithm j := u; j := j + 1;",
+            2.0,
+        ),
+        // A body the run walks, its loop inside a `while`.
+        (
+            "input Real u; output Real r; protected Real s; \
+             algorithm r := 0; s := u; while s < 1.5*u loop s := s + u; \
+             for j in 1:3 loop r := r + j*u; end for; end while;",
+            6.0,
+        ),
+    ];
+    for (outside, said) in ROADS_TO_J {
+        for (body, expected) in bodies {
+            let inside = format!("{outside} function f {said} {body} end f;");
+            let y = y_of(&inside, "Real y = f(1 + 0*time);");
+            assert!((y - expected).abs() < 1e-9, "{y} of `{said}` `{body}`");
+        }
+    }
+}
+
+#[test]
+fn a_name_of_the_model_is_read_over_a_constant_outside() {
+    // The same order in a model: its own variable, its parameter, the
+    // variable of a loop in either section and of a reduction. Every
+    // answer is six; the loop of the equation section always gave it,
+    // and the rest were made of the 7 outside.
+    let bodies = [
+        "Real j = 3 + 0*time; Real y = 2*j;",
+        "parameter Real j = 3; Real y = 2*j + 0*time;",
+        "Real x[3]; Real y = x[1] + x[2] + x[3]; \
+         equation for j in 1:3 loop x[j] = j*(1 + 0*time); end for;",
+        "Real y; algorithm y := 0*time; for j in 1:3 loop y := y + j; end for;",
+        "Real y = sum(j*(1 + 0*time) for j in 1:3);",
+    ];
+    for (outside, said) in ROADS_TO_J {
+        for body in bodies {
+            let y = y_of(outside, &format!("{said} {body}"));
+            assert!((y - 6.0).abs() < 1e-9, "{y} of `{said}` `{body}`");
+        }
+    }
+}
+
+#[test]
+fn an_inherited_name_is_read_over_a_constant_outside() {
+    // What a base declares is as near as what the class writes itself.
+    // The equation form was refused as `7 = 3 + 0*time`.
+    let y = y_of(
+        "constant Real k = 7; partial model B Real k; end B;",
+        "extends B; Real y; equation k = 3 + 0*time; y = 2*k;",
+    );
+    assert!((y - 6.0).abs() < 1e-9, "{y}");
+    let y = y_of(
+        "constant Real k = 7; partial function b input Real k; output Real r; end b; \
+         function f extends b; algorithm r := 2*k; end f;",
+        "Real y = f(3 + 0*time);",
+    );
+    assert!((y - 6.0).abs() < 1e-9, "{y}");
+}
+
+#[test]
+fn a_value_handed_down_keeps_the_name_of_the_model_that_wrote_it() {
+    // `c(p = 2*k)` is worked out inside `C`, which declares no `k`, and
+    // `f(k)` comes back out of a body that never heard of one. The `k`
+    // is the model's either way and not the package's.
+    let c = "constant Real k = 7; \
+             model C parameter Real p = 1; Real z = p + 0*time; end C; \
+             function f input Real u; output Real r; algorithm r := 2*u; end f;";
+    for body in [
+        "parameter Real k = 3; C c(p = 2*k); Real y = c.z;",
+        "parameter Real k = 3; parameter Real p = f(k); Real y = p + 0*time;",
+    ] {
+        let y = y_of(c, body);
+        assert!((y - 6.0).abs() < 1e-9, "{y} of `{body}`");
+    }
+}
+
+#[test]
+fn a_constant_outside_is_still_read_where_nothing_nearer_has_the_name() {
+    // The range of a reduction is outside its variable's reach, so the
+    // `j` of `1:j` is the package's; and a modifier naming a constant
+    // of the package means it.
+    let y = y_of(
+        "constant Integer j = 3;",
+        "Real y = sum(j for j in 1:j) + 0*time;",
+    );
+    assert!((y - 6.0).abs() < 1e-9, "{y}");
+    let y = y_of(
+        "constant Real k = 3; model C parameter Real p = 1; Real z = p + 0*time; end C;",
+        "C c(p = 2*k); Real y = c.z;",
+    );
+    assert!((y - 6.0).abs() < 1e-9, "{y}");
+}

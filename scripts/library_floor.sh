@@ -4011,7 +4011,15 @@ fi
 # /tmp/m712/judge_a880aca.log, and /tmp/m667/raw.txt against run
 # 43420587616) and one model on each side (/tmp/m714/osc_desk2.txt
 # against run 44180493689). The band is not moved.
-WORK_NAMES=1821624878
+#
+# Moved to 1817152430 on 2026-12-29 for the nearer name, which is read
+# before a constant or an import from outside (5.3.1): where the class
+# declares the name itself, some of the walks outwards are no longer
+# made. One binary printed 1821618799 off and 1817152430 on
+# (/tmp/m898/off.txt, on.txt), 2452 per million down, under Roman's
+# standing rule that a clean pair moves a centre by less than 5%. The
+# lists are equal line for line. The band is not moved.
+WORK_NAMES=1817152430
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

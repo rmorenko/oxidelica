@@ -453,7 +453,7 @@ pub(super) fn inline_function_outputs(
                         registry,
                         &class.name,
                         &class.imports,
-                        &[],
+                        &constants::names_of_the_top(&value, registry),
                     ),
                 };
                 (name, value)
