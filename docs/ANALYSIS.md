@@ -103105,3 +103105,74 @@ the array has a part in it: `r := z; r := r*j` of an output `r` is refused with 
 `r`", and the same through a protected `t` answers `(-4, 3)`. By reading,
 `body_records_in_view` files the inputs and the protected locals of a body and passes over its
 outputs. Map: `park/m895_ch14_1b.md`.
+
+## Shift m896: the start of BranchingPipes18 was found, and its run was the price
+
+Shift m895 found that 6dbd0adb, which gave the initialization a last road with the implicit
+blocks solved closer, had made the heavy basket dear, and did not get as far as writing it
+here. By name, `--only`, run half: BranchingPipes18 takes 1.5 s with
+`OXIDELICA_NO_INIT_TIGHT_BLOCKS` and was cut at 4 minutes without it. The stream repair of the
+same commit has no part in it (`/tmp/m895/k_b18_*.txt`). Pass a of the scheduled run went from
+55 to 200 minutes under a ceiling of 240 (runs 52098136928 and 52298254280).
+
+That was read as a road burning minutes on the way to the same refusal, and a ceiling on its
+work was ordered. A print of each outer iteration says otherwise (`/tmp/m896/k_pb18.txt`):
+
+| model                      | iterations | block Newton | seconds | answer |
+| -------------------------- | ---------- | ------------ | ------- | ------ |
+| `BranchingPipes18`         | 3          | 159          | 0.8     | solved |
+| `LumpedPipeInitialization` | 5          | 94           | 3.3     | solved |
+
+The road succeeds. What burns is the run that follows, and the run ends: the report of pass a on
+6dbd0adb prints 8 flatten and 2 run where 79b64efd printed 8 and 1, and the refusal of
+BranchingPipes18 is gone from its list. The judge of that run printed 17 flatten and 3 run,
+runnable 15 and 3. A ceiling on the road would have taken back a model that runs, so none was
+built. "No win" in m895 was the ceiling of 4 minutes speaking.
+
+The win does not hold the schedule. The next scheduled run of the same commit, 52331042516, was
+cancelled in pass a at the ceiling of 240 minutes. It had read 6 of its 8 models in 4340 s and
+printed nothing for the 167 minutes after. One commit has thus passed in 200 minutes and failed
+at 240, and the heavy basket stays at that edge until the run itself is made cheaper.
+
+**Why the run is dear.** The explicit solver takes steps near 2e-5 s through a window of 0.1 s.
+Its stiffness watch wants the step times the dominant eigenvalue past 3.25 fifteen times, and
+the accepted steps stand at 2.2 to 3.7, mostly under it (`/tmp/m896/s_auto.txt`). The limit of
+3.25 is that of the real axis, and a damped oscillation has its eigenvalues off it, where the
+limit is nearer. So the watch never speaks. Two equations show the same: `der(x) = 1e4*v;
+der(v) = -1e4*(x - cos(time)) - 0.8e4*v`.
+
+**What the crept run answers.** The flow through `valve2`, in kg/s, each solver to 0.3 ms:
+
+| t, s   | dopri45 1e-6 | dopri45 1e-8 | bdf 1e-6 | bdf 1e-8 |
+| ------ | ------------ | ------------ | -------- | -------- |
+| 0.0001 | 3.866        | 3.624        | 3.304    | 3.620    |
+| 0.0002 | 4.418        | 2.464        | 2.456    | 2.456    |
+| 0.0003 | 2.043        | 2.361        | 2.358    | 2.358    |
+
+At the default tolerance the explicit answer is noise at the limit of stability from 0.2 ms on.
+The state is within its tolerance and the pressure is not: 1e-6 of the mass of a pipe of water
+is some 2e3 Pa. The implicit solver at the same tolerance is right from there on, and 9% off
+inside the first tenth of a millisecond, where the explicit one is 7% off the other way.
+The files are `/tmp/m896/t_*.csv` and `v_*.csv`.
+
+**A referee that was not one.** The first pair at 1e-9 agreed with the pair at 1e-6 to the last
+digit, which noise does not do. A run compiled again at an event or a re-selection took its
+tolerance from the model's annotation, so `simulate --tolerance` held only up to the first of
+them, which here is t = 0. The stop time and the output step had the same fault and were mended
+before. `library check` sets no tolerance and is not touched by it.
+
+**A handover that is parked.** A watch that reads twenty accepted steps, and hands the run to
+the implicit solver when twelve stand past a reach of 1.5 with a thousand more to come, was
+built and measured. The pair is one binary, `/tmp/m896/ox6` (md5
+d1618a9879d50ff932987ad07fb3b218), `off.txt` under `OXIDELICA_NO_CREEP_HANDOFF` and then `on.txt`:
+
+| half | flatten | run | runnable | flattening | running | newton   |
+| ---- | ------- | --- | -------- | ---------- | ------- | -------- |
+| off  | 994     | 873 | 875, 823 | 6735s      | 1891s   | 36084899 |
+| on   | 994     | 874 | 875, 824 | 6526s      | 1864s   | 36053527 |
+
+There are no victims, and `ModelicaTest.Fluid.TestComponents.Sensors.TestTemperature1` is won.
+The heavy basket had not been judged when this was written, and BranchingPipes18 under the
+handover had not ended after 35 minutes. The change is therefore not in the tree. It waits as
+`park/m896_creep.patch`. What is in the tree from this shift is the tolerance, with
+`a_reselection_keeps_the_tolerance_it_was_asked_for`, which fails without the line.
