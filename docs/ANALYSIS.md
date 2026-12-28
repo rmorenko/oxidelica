@@ -103183,3 +103183,74 @@ three: it runs to its end on the desk in 3837 s, where without the handover it w
 not complete, and the change is a new road for the solver that was not asked for. It is therefore
 not in the tree and waits as `park/m896_creep.patch`. What is in the tree from this shift is the tolerance, with
 `a_reselection_keeps_the_tolerance_it_was_asked_for`, which fails without the line.
+
+## Shift m897: the creeping run is handed over, and its heavy pair is complete
+
+The handover that m896 parked is in the tree as 34e40123, on Roman's word, with the two running
+floors raised by one in the same commit: 870 to 871 and 820 to 821. What the watch reads and why
+is told in the chapter before. The tree builds the binary of the m896 pair to the byte (md5
+d1618a9879d50ff932987ad07fb3b218), so the pair speaks for the merged code. The run lists differ
+by one line, `ModelicaTest.Fluid.TestComponents.Sensors.TestTemperature1`, won. The preflight
+printed 994 flatten and 874 run, runnable 875 and 824, and the fourteen witnesses of m896 line
+for line (`/tmp/m897/pf.txt`).
+
+**The heavy basket, one binary, both halves.** Running time, with the counters where they say more:
+
+| models                              | off               | on                | work                   |
+| ----------------------------------- | ----------------- | ----------------- | ---------------------- |
+| `BranchingPipes18`                  | refused at 7430 s | runs in 3837 s    | not compared           |
+| `DynamicPipeWithNominalLaminarFlow` | refused at 1876 s | refused at 1875 s | equal to the digit     |
+| `BranchingPipes12`                  | runs in 120 s     | runs in 109 s     | 1464 points, then 1327 |
+| the other fourteen together         | 1197 s            | 1214 s            | equal to the digit     |
+
+The off half of `BranchingPipes18` is the binary of m895 (`/tmp/m896/b18_full.txt`), which also
+lacks the mend of the tolerance. `library check` sets no tolerance, so that mend does not touch
+it. The two halves of `DynamicPipeWithNominalLaminarFlow` ran side by side (`/tmp/m897/nl_off.txt`,
+`nl_on.txt`), and so did those of `BranchingPipes12` (`b12_off.txt`, `b12_on.txt`). The fourteen
+are `/tmp/m896/hoff15.txt` against `/tmp/m897/on15.txt`, 1331 s against 1338 s, less
+`BranchingPipes12` at 134 s and 124 s in those prints. The whole difference in work of that pair
+is 137 points and 382 Newton iterations, and `BranchingPipes12` alone accounts for both numbers.
+So the fourteen are not touched, and their 17 s are the desk. No verdict in the basket changed
+but that of `BranchingPipes18`.
+
+The on half of m896, `hon.txt`, had read 2081 s for the same fifteen. It shared the desk with a
+preflight, and its flattening had grown by 56%, which this change cannot do. It is good for
+verdicts and not for prices.
+
+What this does for the schedule is not known yet. Pass a was cancelled at its ceiling of 240
+minutes on 6dbd0adb, after 200 on the same commit, and the next scheduled run is the judge.
+
+**One edge, by reading and not by a probe.** `run_auto` goes back to the explicit solver where
+`run_bdf` returns an error. On a model whose states may be chosen again, a failure there is a stall
+and not an error, and `simulate` answers it with a re-selection that keeps the implicit solver. No
+model of the library was lost to it.
+
+### A wall behind the two missing LAPACK bodies
+
+Door A is to win `TestVectors` with `dhseqr` and `TestMatrices` with `dgglse`. Each test function
+was run with the missing answer written in by hand (`/tmp/m897/a/behind_door_a.py`). `Matrices`
+runs to its end. `Vectors` is refused with "subscript 0 is outside an array of 4": it says
+`import Modelica.ComplexMath.j;` and later `for j in 1:size(a,1)`, and the import is read over the
+loop's own variable. With that loop renamed it runs to its end as well.
+
+The same reading gives wrong numbers without a word. `substitute_at` in `flatten/constants.rs`
+asks the imports before it asks what stands nearer, against 5.3.1. With `P.j = 7` imported singly
+(`/tmp/m897/a/silent.py`):
+
+| the nearer `j`                      | right | answered |
+| ----------------------------------- | ----- | -------- |
+| the loop of a function              | 6     | 21       |
+| a local of a function               | 2     | 7        |
+| an input of a function              | 2     | 14       |
+| a variable of the model             | 6     | 14       |
+| the variable of `sum(j for j in …)` | 6     | 21       |
+| the loop of an equation section     | 6     | 6        |
+
+A search of the library's text found the loop of `Vectors` as the only loop over a name its file
+imports singly. The order of this shift left code for the next one, so the fault is named in
+`docs/COMPLIANCE.md` under chapter 13 and is not mended.
+
+Two more things were settled for the door. `dhseqr(H)` reaches the body as the matrix alone, but
+its output `Ho[:, :] = H` has a length the compiler refuses to see, which a small model over
+`dgesv` shows. And a plain double-shift QR gives the library's own judge 3.2e-14 against its limit
+of 1e-13, where LAPACK gives 2.0e-14 (`/tmp/m897/hqr.py`). The plan is `park/m897_door_a_plan.md`.
