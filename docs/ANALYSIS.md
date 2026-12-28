@@ -103123,11 +103123,16 @@ work was ordered. A print of each outer iteration says otherwise (`/tmp/m896/k_p
 | `BranchingPipes18`         | 3          | 159          | 0.8     | solved |
 | `LumpedPipeInitialization` | 5          | 94           | 3.3     | solved |
 
-The road succeeds. What burns is the run that follows, and the run ends: the report of pass a on
+The road succeeds. What burns is the run that follows, and on the runner it ends: the report of pass a on
 6dbd0adb prints 8 flatten and 2 run where 79b64efd printed 8 and 1, and the refusal of
 BranchingPipes18 is gone from its list. The judge of that run printed 17 flatten and 3 run,
-runnable 15 and 3. A ceiling on the road would have taken back a model that runs, so none was
-built. "No win" in m895 was the ceiling of 4 minutes speaking.
+runnable 15 and 3. A ceiling on the road would have taken back a model that runs there, so none
+was built.
+
+On the desk the same model is refused. Left to its end with the binary of m895, it ran for 7430 s
+and stopped with "step size underflow at t = 0.001000" (`/tmp/m896/b18_full.txt`). So the win
+belongs to one machine and is not a property of the code: a run held up by noise, as below, ends
+where the noise lets it.
 
 The win does not hold the schedule. The next scheduled run of the same commit, 52331042516, was
 cancelled in pass a at the ceiling of 240 minutes. It had read 6 of its 8 models in 4340 s and
@@ -103172,7 +103177,9 @@ d1618a9879d50ff932987ad07fb3b218), `off.txt` under `OXIDELICA_NO_CREEP_HANDOFF` 
 | on   | 994     | 874 | 875, 824 | 6526s      | 1864s   | 36053527 |
 
 There are no victims, and `ModelicaTest.Fluid.TestComponents.Sensors.TestTemperature1` is won.
-The heavy basket had not been judged when this was written, and BranchingPipes18 under the
-handover had not ended after 35 minutes. The change is therefore not in the tree. It waits as
-`park/m896_creep.patch`. What is in the tree from this shift is the tolerance, with
+The heavy basket under the handover reads 17 flatten and 3 run, and BranchingPipes18 is one of the
+three: it runs to its end on the desk in 3837 s, where without the handover it was refused after
+7430 s (`/tmp/m896/hon.txt`). Only that model has its other half on the desk, so the heavy pair is
+not complete, and the change is a new road for the solver that was not asked for. It is therefore
+not in the tree and waits as `park/m896_creep.patch`. What is in the tree from this shift is the tolerance, with
 `a_reselection_keeps_the_tolerance_it_was_asked_for`, which fails without the line.
