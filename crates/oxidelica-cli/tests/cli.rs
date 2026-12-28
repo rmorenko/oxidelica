@@ -2248,6 +2248,74 @@ fn a_wrapper_port_is_heard_from_the_side_it_stands_on() {
     assert!((first_row(&stdout(&wrong), "a.hin") - 3.0).abs() > 0.5);
 }
 
+/// A component behind a port of its class hears what stands outside.
+///
+/// 15.2 gives `inStream(m.h) = inStream(c.h)` for one component joined
+/// to one outside port. Read as the port's own outflow, which the same
+/// connection had set to the component's, each tank filled with what
+/// it held. A tank taking 2 for one second from a reservoir of 5 holds
+/// 10, with one box drawn round it and with two. And of two sources
+/// behind one port, the one pushing 1 at 3 beside a sink of 3 at 100
+/// hears the sink outside at 5 through the port carrying 2 in.
+/// `OXIDELICA_NO_STREAM_THROUGH_PORT` gives back the wrong numbers.
+#[test]
+fn a_component_behind_a_port_hears_what_stands_outside() {
+    let file = TempFile::new(
+        "stream_through_port.mo",
+        "model T connector P Real p; flow Real m; stream Real h; end P; \
+         model Res P a; equation a.p = 0; a.h = 5; end Res; \
+         model Tank P a; Real M(start = 1, fixed = true); Real U(start = 0, fixed = true); \
+         equation a.m = 2; der(M) = a.m; der(U) = a.m*actualStream(a.h); a.h = U/M; end Tank; \
+         model Box P o; Tank t; equation connect(t.a, o); end Box; \
+         model Deep P q; Box i; equation connect(i.o, q); end Deep; \
+         model S P a; parameter Real m0 = 1; parameter Real h0 = 1; Real seen; \
+         equation a.m = -m0; a.h = h0; seen = inStream(a.h); end S; \
+         model Pair P o; S draws(m0 = -3, h0 = 100); S gives(m0 = 1, h0 = 3); \
+         equation connect(draws.a, o); connect(gives.a, o); end Pair; \
+         Box b; Res rb; Deep d; Res rd; Pair j; Res rj; \
+         equation connect(b.o, rb.a); connect(d.q, rd.a); connect(j.o, rj.a); end T;",
+    );
+    let run = |off: bool| {
+        let mut command = bin();
+        if off {
+            command.env("OXIDELICA_NO_STREAM_THROUGH_PORT", "1");
+        }
+        let out = command
+            .args(["simulate", file.path(), "--stop", "1", "--dt", "0.5"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        let text = stdout(&out);
+        let mut lines = text.lines();
+        let names: Vec<String> = lines.next().unwrap().split(',').map(String::from).collect();
+        let last: Vec<f64> = lines
+            .last()
+            .unwrap()
+            .split(',')
+            .map(|v| v.parse().unwrap())
+            .collect();
+        move |name: &str| last[names.iter().position(|n| n == name).unwrap()]
+    };
+    let heard = run(false);
+    for (name, want) in [
+        ("b.t.U", 10.0),
+        ("d.i.t.U", 10.0),
+        // The sink hears the outside at 2 kg/s of 5 and its neighbour
+        // at 1 kg/s of 3; the neighbour hears the outside alone.
+        ("j.draws.seen", 13.0 / 3.0),
+        ("j.gives.seen", 5.0),
+    ] {
+        assert!(
+            (heard(name) - want).abs() < 1e-6,
+            "{name} = {}",
+            heard(name)
+        );
+    }
+    let wrong = run(true);
+    assert!(wrong("b.t.U").abs() < 1e-6, "{}", wrong("b.t.U"));
+    assert!((wrong("j.draws.seen") - 13.0 / 3.0).abs() > 0.5);
+}
+
 /// The outflow of 15.2 over an array stream member, element by element.
 ///
 /// A fluid port carries `Xi_outflow[nXi]`, and the flat model holds it

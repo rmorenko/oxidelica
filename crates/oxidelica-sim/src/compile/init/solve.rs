@@ -21,7 +21,7 @@ use crate::compile::solve::closed_form::without_row;
 use crate::compile::limits::{
     fixed_start_tolerance, init_domain_halving_off, steady_on_balances_off, steady_on_computed,
     swapped_row_skip_off, INIT_DOMAIN_HALVINGS, INIT_SCALED_FALL, INIT_SCALED_ITERATIONS,
-    INIT_STEADY_HALVINGS,
+    INIT_STEADY_HALVINGS, INIT_STOOD_STILL, INIT_TIGHT_BLOCKS,
 };
 // The counter the initialisation keeps for one test exists only where
 // that test does.
@@ -1365,9 +1365,7 @@ impl CompiledModel {
                         same_f = 0;
                     }
                     if same_f >= most {
-                        return err(
-                            "initialization did not converge in 50 Newton iterations".to_string()
-                        );
+                        return err(INIT_STOOD_STILL.to_string());
                     }
                     last_f = Some(f.clone());
                 }
@@ -1618,7 +1616,7 @@ impl CompiledModel {
                      iterations"
                 ));
             }
-            err("initialization did not converge in 50 Newton iterations".to_string())
+            err(INIT_STOOD_STILL.to_string())
         };
         // The plain Newton first, exactly as before, and the scaled road
         // only where it refused or answered with a point the run cannot
@@ -1642,6 +1640,11 @@ impl CompiledModel {
             let held_values = values.clone();
             let held_derivatives = derivatives.clone();
             let held_alg = alg_guess.clone();
+            let (last_values, last_derivatives, last_alg) = (
+                held_values.clone(),
+                held_derivatives.clone(),
+                held_alg.clone(),
+            );
             // An answer is one the run can begin from: the assertions,
             // the declared `min` and `max` among them, hold there. The
             // double-exponential source's plain road converges to `eta =
@@ -1719,6 +1722,61 @@ impl CompiledModel {
                             *alg_guess = tried_alg;
                             return Ok(found);
                         }
+                    }
+                }
+                let _ = self.walked.complaint();
+            }
+            // Where both roads stand still, the inner blocks may be what
+            // holds them. A block takes a pressure of 1e7 Pa as solved at
+            // 1e-3 Pa, and in `LumpedPipeInitialization` the energy
+            // balance of the volume beside it is then left at 0.1 W where
+            // the start asks for 7e-5: the outer Newton stays on that
+            // residual for fifty iterations without moving it. So the
+            // plain road is taken once more with the blocks solved
+            // closer, and only after both refused for want of
+            // convergence: a start found today is found the same way.
+            // `OXIDELICA_NO_INIT_TIGHT_BLOCKS` closes the road, so that
+            // one binary gives both numbers.
+            let stood_still = plain
+                .as_ref()
+                .is_err_and(|SimError(why, _)| why == INIT_STOOD_STILL);
+            // A model without an implicit block has nothing to solve closer.
+            let has_block = || {
+                self.stages
+                    .iter()
+                    .any(|stage| matches!(stage, AlgStage::Implicit { .. }))
+            };
+            if stood_still
+                && has_block()
+                && std::env::var_os("OXIDELICA_NO_INIT_TIGHT_BLOCKS").is_none()
+            {
+                let mut tried_values = last_values;
+                let mut tried_derivatives = last_derivatives;
+                let mut tried_alg = last_alg;
+                self.block_tightness.set(INIT_TIGHT_BLOCKS);
+                let found = newton(
+                    y,
+                    skip,
+                    false,
+                    &mut tried_values,
+                    &mut tried_derivatives,
+                    &mut tried_alg,
+                );
+                self.block_tightness.set(1.0);
+                let _ = self.walked.complaint();
+                if let Ok(found) = found {
+                    let mut probe_values = tried_values.clone();
+                    let mut probe_derivatives = tried_derivatives.clone();
+                    if admissible(
+                        &found,
+                        &mut probe_values,
+                        &mut probe_derivatives,
+                        &mut tried_alg,
+                    ) {
+                        *values = tried_values;
+                        *derivatives = tried_derivatives;
+                        *alg_guess = tried_alg;
+                        return Ok(found);
                     }
                 }
                 let _ = self.walked.complaint();

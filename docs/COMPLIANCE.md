@@ -516,9 +516,9 @@ set aside: the nonlinear corrector already solves `f(x) = u` for `x`,
 so an inverse would save work rather than make anything possible.
 
 **Stream connectors** (ch. 15) are at Mostly, on item 15 of the list
-below: a component behind a port of its own enclosing class hears that
-port's outflow where it should hear what stands outside, which is a
-wrong number. Within one level they are there: `stream` variables - one
+below, whose defect is mended: a component behind a port of its own
+enclosing class now hears what stands outside that port. Raising the
+status is a separate judgement. What is there: `stream` variables - one
 `flow` beside them, as the chapter requires - `inStream` and
 `actualStream`, unconnected ports, pairwise sets and junctions of any
 size. A junction weighs each port by what it pushes into the node,
@@ -1055,24 +1055,23 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `ch14_len3_msl`). A matrix of records times a vector is wrong or
     refused by the same count (`ch14_matvec`, `ch14_matvec23_msl`). Chapter 14 moved from
     Full to Mostly on this.
-15. Ch. 15: `inStream` inside a class does not look through the class's
-    own port. For one component joined to one outside port 15.2 gives
-    `inStream(m.h) = inStream(c.h)`; the compiler reads `c.h`, which the
-    same connection has set to the component's own outflow. A tank
-    filling at 2 from a reservoir of enthalpy 5 holds 10 after one
-    second, and with a box drawn round the tank it holds 0
+15. Ch. 15, mended: `inStream` inside a class did not look through the
+    class's own port. For one component joined to one outside port 15.2
+    gives `inStream(m.h) = inStream(c.h)`; the compiler read `c.h`,
+    which the same connection had set to the component's own outflow. A
+    tank filling at 2 from a reservoir of enthalpy 5 holds 10 after one
+    second, and with a box drawn round it held 0 and now holds 10
     (`ch15_tank_bare`, `ch15_tank_boxed`). With the library's own water
-    sources, a sink drawing at 300 K through such a port reads the
-    enthalpy of its own 350 K (`ch15_msl_box`). One library model runs
-    and is wrong by it: `LumpedPipeInitialization` of ModelicaTest,
-    whose pipe stands at 1981842 J/kg on a source of 2000000. A junction behind a port errs
-    the same way, 3.0 where 4.33 is owed (`ch15_mix_and_port`), and
-    where a box reads its own port beside the connection inside it, the
-    two sides are mixed (`ch15_top_port`). The layer, by reading:
-    `stream_mix` in `crates/oxidelica-parser/src/flatten/connections.rs`
-    takes every other member's own stream variable, an outside one's
-    too; `outside_stream_equations` beside it does make the distinction.
-    Chapter 15 moved from Full to Mostly on this.
+    sources, a sink drawing through such a port reads the enthalpy
+    outside, 112340, and not its own 321540 (`ch15_msl_box`).
+    `LumpedPipeInitialization` of ModelicaTest stands at the 2000000
+    J/kg of its source and not at 1981842. A junction behind a port
+    gives 4.33 where it gave 3.0 (`ch15_mix_and_port`), and a box
+    reading its own port beside the connection inside it agrees with
+    that connection (`ch15_top_port`). The parent's set is read by
+    `heard_by` in `crates/oxidelica-parser/src/flatten/connections.rs`,
+    one class up at a time. Chapter 15 moved from Full to Mostly on
+    this, and stays there until it is judged again.
 16. Ch. 19: a unit string outside the grammar, or with a symbol the
     table does not hold, carries no information and says nothing about
     it. `m/s/s`, `m*s`, `m^2`, `Nm` and `foo` are each accepted against

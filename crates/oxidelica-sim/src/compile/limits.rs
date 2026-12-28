@@ -108,6 +108,16 @@ pub(in crate::compile) const INIT_SCALED_ITERATIONS: usize = 10;
 /// first step to the root; a Fluid giant falls by 0.63 and then stands.
 pub(in crate::compile) const INIT_SCALED_FALL: f64 = 0.5;
 
+/// What the plain road of the initialization says when its iterations
+/// ran out, kept in one place because the last road asks for it.
+pub(in crate::compile) const INIT_STOOD_STILL: &str =
+    "initialization did not converge in 50 Newton iterations";
+
+/// How much closer the implicit blocks are solved on the last road of
+/// the initialization: a pressure of 1e7 Pa to 1e-7 Pa rather than 1e-3,
+/// which is still some fifty roundings of the pressure itself.
+pub(in crate::compile) const INIT_TIGHT_BLOCKS: f64 = 1e-4;
+
 /// Whether `OXIDELICA_NO_INIT_DOMAIN_HALVING` asks for the step whole.
 /// Read by its value: `1` switches the halving off and anything else,
 /// `0` included, leaves it on - a switch that `0` turns on is a pair

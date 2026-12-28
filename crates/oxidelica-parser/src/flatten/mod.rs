@@ -976,18 +976,7 @@ fn join_the_connections(registry: &HashMap<&str, &ClassDef>, acc: &mut Flat) -> 
         // The set each connector stands in as an inside connector,
         // which is its parent's: what an outside port hears from
         // above, for the equation of 15.2 below.
-        parent_set: sets
-            .iter()
-            .flat_map(|members| {
-                let owned: Vec<(String, bool)> =
-                    members.iter().map(|(p, o)| (p.to_string(), *o)).collect();
-                members
-                    .iter()
-                    .filter(|(_, outside)| !*outside)
-                    .map(move |(p, _)| (p.to_string(), owned.clone()))
-                    .collect::<Vec<_>>()
-            })
-            .collect(),
+        parent_set: the_parent_sets(&sets),
     };
     for members in sets.iter_mut() {
         let class_name = acc.connectors[members[0].0].clone();
@@ -2208,6 +2197,19 @@ fn the_set_members_agree_in_shape(
     Ok(())
 }
 
+/// The set each connector stands in as an inside connector, which is
+/// its parent's.
+fn the_parent_sets(sets: &[Vec<(&str, bool)>]) -> HashMap<String, Vec<(String, bool)>> {
+    let mut parents = HashMap::new();
+    for members in sets {
+        let owned: Vec<(String, bool)> = members.iter().map(|(p, o)| (p.to_string(), *o)).collect();
+        for (path, _) in members.iter().filter(|(_, outside)| !*outside) {
+            parents.insert(path.to_string(), owned.clone());
+        }
+    }
+    parents
+}
+
 /// Every `inStream` and `actualStream` of the flat model answered from
 /// the connection sets: what a port hears is what stands in the node
 /// with it, and a port on a boundary stands in two.
@@ -2255,7 +2257,9 @@ fn resolve_the_streams(
                     .extend(members.iter().map(|m| m.0.to_string()));
             }
         }
+        let parent_set = the_parent_sets(sets);
         let context = StreamContext {
+            parent_set: &parent_set,
             nodes: node_of,
             side_in,
             connectors: &acc.connectors,
@@ -3188,6 +3192,9 @@ const STREAM_EPS: f64 = 1e-10;
 /// What `inStream` needs to know: who shares the node with a
 /// connector, and what its class calls the stream and flow members.
 struct StreamContext<'a> {
+    /// Connector instance path -> the set it stands in as an inside
+    /// connector, with the side of every member.
+    parent_set: &'a HashMap<String, Vec<(String, bool)>>,
     /// Connector instance path -> every path on the same node, sorted.
     nodes: HashMap<String, Vec<String>>,
     /// (reader, other) -> whether `other` is outside in the set the two

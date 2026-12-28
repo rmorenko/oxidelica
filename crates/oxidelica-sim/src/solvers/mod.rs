@@ -2258,8 +2258,10 @@ impl CompiledModel {
             // the numbers it came from is not a distance from the
             // solution, it is the floor of the arithmetic, and no
             // iteration can go under it.
+            let against_unknown = 1e-10 * self.block_tightness.get();
             let converged = f.iter().zip(&v).zip(&parts).all(|((fi, vi), (lhs, rhs))| {
-                fi.abs() <= 1e-10 * (1.0 + vi.abs()) || fi.abs() <= 1e-12 * (lhs.abs() + rhs.abs())
+                fi.abs() <= against_unknown * (1.0 + vi.abs())
+                    || fi.abs() <= 1e-12 * (lhs.abs() + rhs.abs())
             });
             if converged {
                 for (j, &index) in block.iter().enumerate() {

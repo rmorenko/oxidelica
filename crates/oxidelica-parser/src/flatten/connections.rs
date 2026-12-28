@@ -527,6 +527,16 @@ pub(super) fn stream_mix(
         .find(|c| c.flow)
         .map(|c| c.name.clone())
         .expect("checked when the connection sets were built");
+    // The walk up reads every side from the set itself, so the switch
+    // that asks for the sides as they were read before leads to the
+    // older road below.
+    if stream_through_port_open() && stream_side_by_set_open() {
+        let heard = heard_by(path, member, &flow_name, context.parent_set, true);
+        return Ok(match actual {
+            true => the_actual_stream(name, path, &flow_name, heard),
+            false => heard,
+        });
+    }
     let others: Vec<&String> = context.nodes[path]
         .iter()
         .filter(|other| other.as_str() != path)
@@ -612,19 +622,24 @@ pub(super) fn stream_mix(
             )
         }
     };
-    Ok(if actual {
-        Expr::If(
-            std::sync::Arc::new(Expr::Rel(
-                crate::ast::RelOp::Gt,
-                std::sync::Arc::new(Expr::Ref(format!("{path}.{flow_name}"))),
-                std::sync::Arc::new(Expr::Number(0.0)),
-            )),
-            std::sync::Arc::new(in_stream),
-            std::sync::Arc::new(Expr::Ref(name.to_string())),
-        )
-    } else {
-        in_stream
+    Ok(match actual {
+        true => the_actual_stream(name, path, &flow_name, in_stream),
+        false => in_stream,
     })
+}
+
+/// `actualStream`: what a port hears while its flow enters, its own
+/// outflow while it leaves.
+fn the_actual_stream(name: &str, path: &str, flow_name: &str, heard: Expr) -> Expr {
+    Expr::If(
+        std::sync::Arc::new(Expr::Rel(
+            crate::ast::RelOp::Gt,
+            std::sync::Arc::new(Expr::Ref(format!("{path}.{flow_name}"))),
+            std::sync::Arc::new(Expr::Number(0.0)),
+        )),
+        std::sync::Arc::new(heard),
+        std::sync::Arc::new(Expr::Ref(name.to_string())),
+    )
 }
 
 /// The nodes and edges of the connection graph the clauses draw.
@@ -1263,6 +1278,52 @@ fn inflow_of(path: &str, outside: bool, flow_name: &str) -> Expr {
     }
 }
 
+/// What a connector hears through a stream member: the mix of what the
+/// others push into the set it stands in as an inside connector, or its
+/// own outflow where it has no such set or stands in it alone.
+///
+/// An other that is itself outside there is a port of the class the
+/// connection was written in, and what comes in through it is what it
+/// hears from its own parent's set, not its own outflow: 15.2 gives
+/// `inStream(m.h) = inStream(c.h)` for one component behind one port.
+/// Reading the port's outflow handed the component its own value back,
+/// so a tank with a box drawn round it filled with what it held. Each
+/// step goes one class up, so the walk ends at the top of the model.
+///
+/// `through` off reads every other's own outflow, as before.
+fn heard_by(
+    path: &str,
+    member: &str,
+    flow_name: &str,
+    parent_set: &HashMap<String, Vec<(String, bool)>>,
+    through: bool,
+) -> Expr {
+    let carried = |other: &(String, bool)| match other.1 && through {
+        true => heard_by(&other.0, member, flow_name, parent_set, through),
+        false => Expr::Ref(format!("{}.{member}", other.0)),
+    };
+    let rest: Vec<&(String, bool)> = parent_set
+        .get(path)
+        .map(|set| set.iter().filter(|m| m.0 != path).collect())
+        .unwrap_or_default();
+    match rest.as_slice() {
+        [] => Expr::Ref(format!("{path}.{member}")),
+        [one] => carried(one),
+        _ => weighted_mix(
+            rest.iter()
+                .map(|o| (inflow_of(&o.0, o.1, flow_name), carried(o)))
+                .collect(),
+        ),
+    }
+}
+
+/// Whether a stream is heard through the port of the class the reader
+/// stands in. `OXIDELICA_NO_STREAM_THROUGH_PORT` closes the road, so
+/// that one binary gives both numbers.
+fn stream_through_port_open() -> bool {
+    std::env::var_os("OXIDELICA_NO_STREAM_THROUGH_PORT").is_none()
+}
+
 /// The equations MLS 15.2 owes an outside connector's stream member.
 ///
 /// A port of a class is outside in the set its own class joins it into,
@@ -1286,23 +1347,16 @@ pub(super) fn outside_stream_equations(
     parent_set: &HashMap<String, Vec<(String, bool)>>,
 ) -> Vec<EquationItem> {
     let var = |path: &str| format!("{path}.{member}{element}");
-    // What `path` pushes into a set it stands in as outside: the mix of
-    // its parent's set without it, or its own outflow where it has no
-    // parent's set to hear from.
+    // What `path` pushes into a set it stands in as outside.
+    let through = stream_through_port_open();
     let heard_from_above = |path: &str| -> Expr {
-        let rest: Vec<&(String, bool)> = parent_set
-            .get(path)
-            .map(|set| set.iter().filter(|m| m.0 != path).collect())
-            .unwrap_or_default();
-        match rest.as_slice() {
-            [] => Expr::Ref(var(path)),
-            [one] => Expr::Ref(var(&one.0)),
-            _ => weighted_mix(
-                rest.iter()
-                    .map(|o| (inflow_of(&o.0, o.1, flow_name), Expr::Ref(var(&o.0))))
-                    .collect(),
-            ),
-        }
+        heard_by(
+            path,
+            &format!("{member}{element}"),
+            flow_name,
+            parent_set,
+            through,
+        )
     };
     let carried = |o: &(&str, bool)| -> Expr {
         if o.1 {

@@ -598,6 +598,10 @@ pub struct CompiledModel {
     pub max_walks_stalled: u64,
     /// The walk count of this thread when the latest time was reached.
     walk_stall: std::cell::Cell<u64>,
+    /// What the tolerance of an implicit block against its unknowns is
+    /// multiplied by: one, except on the last road of the
+    /// initialization (`compile::init::solve`).
+    pub(crate) block_tightness: std::cell::Cell<f64>,
     /// The most Newton iterations any one output interval has held in
     /// this segment, for the instrument that chooses the ceiling.
     newton_peak: std::cell::Cell<(usize, f64)>,
