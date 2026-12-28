@@ -1691,10 +1691,10 @@ pub(super) fn expand_call(
                         return Ok(Value::Array(elements));
                     }
                     if let Some(spread) = spread_of_records(class, registry, shapes, &values) {
-                        let elements = (0..spread)
+                        let elements = (0..spread.times)
                             .map(|index| {
                                 let args =
-                                    one_of_each(&values, spread, index, shapes, registry, &recur)?;
+                                    one_of_each(&values, &spread, index, shapes, registry, &recur)?;
                                 expand(
                                     &Expr::Call(name.to_string(), args),
                                     shapes,
@@ -2268,12 +2268,33 @@ fn handle_arguments(
         .collect())
 }
 
+/// How a call spreads: how many times it is made, and which of its
+/// arguments are taken apart, one element to each call.
+///
+/// The count alone does not say which. A record travels written as an
+/// array of its fields, so `Complex(2, 0)` beside a `Complex v[2]` is
+/// an array of two beside an array of two, and told apart by length it
+/// was dealt out a field to each call: `2*v` ended in `(0, 0)` where
+/// `(4, 0)` was owed. Whoever found the array of records knows which
+/// argument it was, so the answer carries it.
+pub(super) struct Spread {
+    pub(super) times: usize,
+    pub(super) taken_apart: Vec<bool>,
+}
+
+/// Whether what spreads is told by length alone, as it was before:
+/// `OXIDELICA_NO_SPREAD_MASK`, so that one binary gives both halves of
+/// a measurement.
+fn spread_by_length() -> bool {
+    std::env::var_os("OXIDELICA_NO_SPREAD_MASK").is_some()
+}
+
 /// One round of a spreading call: the arguments with each spreading
 /// array taken down to its `index`th record, written out as fields,
 /// and everything else travelling unchanged.
 pub(super) fn one_of_each(
     values: &[Value],
-    spread: usize,
+    spread: &Spread,
     index: usize,
     shapes: &Shapes,
     registry: &HashMap<&str, &ClassDef>,
@@ -2281,8 +2302,9 @@ pub(super) fn one_of_each(
 ) -> Result<Vec<Expr>, String> {
     values
         .iter()
-        .map(|value| match value {
-            Value::Array(items) if items.len() == spread => {
+        .zip(&spread.taken_apart)
+        .map(|(value, taken_apart)| match value {
+            Value::Array(items) if *taken_apart => {
                 let one = items[index].clone();
                 match written_out(&one, shapes, registry, recur)? {
                     Some(fields) => Ok(fields.into_expr()),
@@ -2402,11 +2424,12 @@ pub(super) fn spread_of_records(
     registry: &HashMap<&str, &ClassDef>,
     shapes: &Shapes,
     values: &[Value],
-) -> Option<usize> {
+) -> Option<Spread> {
     let inputs: Vec<Component> = inlining::function_components(registry, class, 0)
         .into_iter()
         .filter(|c| c.causality == Causality::Input)
         .collect();
+    let by_length = spread_by_length();
     let mut spread = None;
     for (input, value) in inputs.iter().zip(values) {
         if !input.dimensions.is_empty()
@@ -2418,12 +2441,24 @@ pub(super) fn spread_of_records(
         // One record of an array is named rather than written out, so
         // an array of names is an array of records and an array of
         // values is the fields of one.
-        if items.is_empty()
-            || !items.iter().all(|item| {
-                whole_record(item, shapes, registry).is_some()
-                    || written_out_record(item, registry, class, input)
-            })
-        {
+        let one_record = |item: &Value| {
+            whole_record(item, shapes, registry).is_some()
+                || written_out_record(item, shapes, registry, class, input)
+        };
+        // A matrix of records spreads over its rows, and each row over
+        // its records in its turn. Only where every field of the record
+        // is a single value: a record of two matrices is itself two
+        // arrays of rows, and nothing in the shape tells them apart.
+        let a_row = |item: &Value| {
+            !by_length
+                && matches!(item, Value::Array(row) if !row.is_empty() && row.iter().all(one_record))
+                && record_fields::record_input_class(registry, class, input).is_some_and(|of| {
+                    record_fields::record_components(registry, of, 0)
+                        .iter()
+                        .all(|field| field.dimensions.is_empty())
+                })
+        };
+        if items.is_empty() || !(items.iter().all(one_record) || items.iter().all(a_row)) {
             continue;
         }
         if spread.is_some_and(|already| already != items.len()) {
@@ -2431,7 +2466,68 @@ pub(super) fn spread_of_records(
         }
         spread = Some(items.len());
     }
-    spread
+    let times = spread?;
+    let taken_apart = values
+        .iter()
+        .enumerate()
+        .map(|(at, value)| {
+            matches!(value, Value::Array(items) if items.len() == times)
+                && (by_length
+                    || inputs
+                        .get(at)
+                        .is_none_or(|input| comes_apart(value, input, class, shapes, registry)))
+        })
+        .collect();
+    Some(Spread { times, taken_apart })
+}
+
+/// Whether an operand is a matrix of records: an array that spreads
+/// over the record its operator takes, whose elements spread again.
+pub(super) fn rows_of_records(
+    value: &Value,
+    function: &ClassDef,
+    shapes: &Shapes,
+    registry: &HashMap<&str, &ClassDef>,
+) -> bool {
+    let Value::Array(rows) = value else {
+        return false;
+    };
+    !spread_by_length()
+        && rows.iter().any(|row| {
+            matches!(row, Value::Array(_))
+                && spread_of_records(function, registry, shapes, std::slice::from_ref(row))
+                    .is_some()
+        })
+}
+
+/// Whether an array as long as the spread is one element for each call
+/// rather than one value for all of them.
+///
+/// An input that takes a record was handed the fields of one where any
+/// element is a plain value, and an input declared with dimensions was
+/// handed its one value where the array has no more of them than that.
+/// The rest is the array the call spreads over.
+fn comes_apart(
+    value: &Value,
+    input: &Component,
+    class: &ClassDef,
+    shapes: &Shapes,
+    registry: &HashMap<&str, &ClassDef>,
+) -> bool {
+    if input.dimensions.is_empty()
+        && record_fields::record_input_fields(registry, class, input).is_some()
+    {
+        let Value::Array(items) = value else {
+            return false;
+        };
+        return !items.iter().any(|item| {
+            matches!(item, Value::Scalar(_)) && whole_record(item, shapes, registry).is_none()
+        });
+    }
+    // The type may be a short name for an array: `Vector` for `Real[3]`.
+    let mut input = input.clone();
+    resolve_type(registry, &mut input, &class.name, &class.imports);
+    value.shape().len() > input.dimensions.len()
 }
 
 /// Whether a value is one record of an array already written out as
@@ -2446,8 +2542,13 @@ pub(super) fn spread_of_records(
 /// wanted. What says a value is one record here is its depth and its
 /// width: an array of exactly as many plain values as the input's
 /// record declares fields.
+///
+/// Two names of whole records are two records and not one: a row of a
+/// `Complex A[2, 2]` is `A[1, 1]` and `A[1, 2]`, as many plain names as
+/// `Complex` has fields.
 fn written_out_record(
     value: &Value,
+    shapes: &Shapes,
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
     input: &Component,
@@ -2461,6 +2562,13 @@ fn written_out_record(
     items.len() == fields.len()
         && !items.is_empty()
         && items.iter().all(|item| matches!(item, Value::Scalar(_)))
+        && (spread_by_length() || {
+            let wanted = record_fields::record_input_class(registry, class, input);
+            !items.iter().all(|item| {
+                whole_record(item, shapes, registry)
+                    .is_some_and(|of| wanted.is_some_and(|wanted| wanted.name == of.name))
+            })
+        })
 }
 
 /// How many elements a call spreads over where every input the

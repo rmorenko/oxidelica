@@ -103061,3 +103061,47 @@ The judge of dc807feb, the merge of m892, printed what the desk had: 994 flatten
 runnable 875 and 823 (job 161366877228, run 52179350212). The floors do not move. The run of
 the chapter after it, 52181173036, is green with the library jobs skipped, and says nothing
 about the code.
+
+## Shift m895: a record beside an array as long as its fields
+
+The first of the chapter 14 faults of m893 is mended. A record travels as an array of its
+fields, so `Complex(2, 0)` beside a `Complex v[2]` is an array of two beside an array of two.
+`spread_of_records` found which argument was the array of records and handed on only its
+length, and `one_of_each` then took apart every argument of that length. The answer now names
+the arguments that come apart. `OXIDELICA_NO_SPREAD_MASK` gives the old reading, and under it
+every probe answers as the head did.
+
+A second reading stood behind the first. A row of a `Complex A[2, 2]` is two names, `A[1,1]`
+and `A[1,2]`, and two plain values were taken for the two fields of one record. A row is now
+known for a row, which mends `2*A`. A product with a matrix on either side is refused by name,
+since nothing here works it out.
+
+| probe              | head 6dbd0adb                    | now                      |
+| ------------------ | -------------------------------- | ------------------------ |
+| `ch14_len2_msl`    | `2*v` ends in `(0, 0)`           | `(4, 0)`                 |
+| `ch14_len2_msl`    | `v*j` ends in `(2, 0)`           | `(0, 2)`                 |
+| `ch14_len3_msl`    | right                            | the same to the digit    |
+| `ch14_vecvec_none` | `(26, 44)`, a sum of products    | the same, on purpose     |
+| `ch14_matscale`    | `2*A` ends in `(0, 0)`           | `(6, 0)`                 |
+| `ch14_matvec`      | `(5, 0)`                         | refused by name          |
+| `ch14_matvec23`    | refused as unbalanced            | refused by name          |
+| `ch14_matmat`      | refused as unbalanced            | refused by name          |
+| `ch14_weigh`       | refused, a subscript on a number | `(10, 100)`, `(20, 300)` |
+
+`ch14_weigh` is a function of one record and a `Real[2]` over two records: the list of numbers
+was dealt out as well. The first form of the mend took `record Ori Real T[2, 2]; Real w[2];` for
+a matrix of records, and `a_walked_body_takes_a_record_holding_a_matrix` caught it. A row is
+therefore looked for only where every field of the record is a single value.
+
+The pair is one binary, `/tmp/m895/ox3` (md5 ca956d4f7596e087fabf3c52406cf532), `off.txt` then
+`on.txt` in `/tmp/m895`: 994 flatten and 873 run in both, runnable 875 and 823, the lists equal
+line for line over 2368 lines, no victims. The run half took 1862s and then 1859s, and its work
+agrees to the digit. Equal work is a sign that no running model was touched and not a proof,
+since the pair does not compare the values. The flattening looked up 51177 names more of 1.82
+billion.
+
+Form 1b of the map, `ch14_function_record`, was narrowed and not mended. Neither the loop nor
+the array has a part in it: `r := z; r := r*j` of an output `r` is refused with "unknown variable
+`r`", and the same through a protected `t` answers `(-4, 3)`. By reading,
+`body_records_in_view` files the inputs and the protected locals of a body and passes over its
+outputs. Map: `park/m895_ch14_1b.md`.

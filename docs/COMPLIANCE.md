@@ -534,9 +534,9 @@ above - `nominal` is parsed and ignored everywhere.
 
 **Overloaded operators** (ch. 14) are at Mostly, on item 14 of the list
 below: overloads are not matched by the types of their arguments, and
-the record a nested expression belongs to can be misread, and a record
-times an array of two is wrong where it has two fields, all three wrong
-numbers. `'and'`, `'or'` and `'not'` are not dispatched. The rest
+the record a nested expression belongs to can be misread, both wrong
+numbers. A matrix of records times a vector or a matrix is refused.
+`'and'`, `'or'` and `'not'` are not dispatched. The rest
 is there: an `operator record`
 may declare `'+'`, `'-'`, `'*'`, `'/'`, `'^'`, the six relational
 operators, `'constructor'`, `'0'` and `'String'`, each either as one
@@ -1047,13 +1047,16 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     the same through a named `Vec` answers 25 (`ch14_nested_inline`), and
     where `Pt * Pt` answers a `Real`, `p*q + 1` is refused for want of a
     `'+'` (`ch14_nested_scalar`). `u .* w` over two arrays of records is
-    refused as unbalanced (`ch14_elementwise`). And a record times an
-    array of exactly as many records as it has fields is dealt out one
-    field to each: `2*v` of a `Complex v[2] = {(1, 1), (2, 0)}` ends in
-    `(0, 0)` where `(4, 0)` is owed, with the library's own `Complex`
-    too, and is right at length three (`ch14_len2_msl`,
-    `ch14_len3_msl`). A matrix of records times a vector is wrong or
-    refused by the same count (`ch14_matvec`, `ch14_matvec23_msl`). Chapter 14 moved from
+    refused as unbalanced (`ch14_elementwise`). Mended: a record beside
+    an array of exactly as many records as it has fields was dealt out
+    one field to each, and `2*v` of a `Complex v[2] = {(1, 1), (2, 0)}`
+    ended in `(0, 0)`. It ends in `(4, 0)` now, as length three always
+    had it (`ch14_len2_msl`, `ch14_len3_msl`), and `2*A` of a
+    `Complex A[2, 2]` is right too. `A*v` with a matrix of records
+    answered `(5, 0)` where `(1, 3)` is owed, and is now refused by name
+    at every size (`ch14_matvec`, `ch14_matvec23_msl`). Tests
+    `a_record_beside_an_array_as_long_as_its_fields_goes_whole_to_each_call`
+    and `a_matrix_of_records_times_a_vector_is_refused_by_name`. Chapter 14 moved from
     Full to Mostly on this.
 15. Ch. 15, mended: `inStream` inside a class did not look through the
     class's own port. For one component joined to one outside port 15.2

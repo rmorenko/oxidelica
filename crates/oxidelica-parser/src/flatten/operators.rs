@@ -110,15 +110,31 @@ pub(super) fn apply_operator(
             let of_records = values.iter().all(|value| {
                 spread_of_records(function, registry, shapes, std::slice::from_ref(value)).is_some()
             });
+            // Two vectors are what is summed here. A matrix of records
+            // is a row of such sums and not one of them, and summed as
+            // one it answered with a wrong number.
+            if of_records
+                && values
+                    .iter()
+                    .any(|value| rows_of_records(value, function, shapes, registry))
+            {
+                return Err(format!(
+                    "`*` of `{record}` with a matrix of them on one side is not worked out yet"
+                ));
+            }
             if of_records && operator_function(registry, record, "+", 2).is_some() {
                 if left != right {
                     return Err(format!(
                         "a scalar product of `{record}` needs equal lengths, got {left} and {right}"
                     ));
                 }
+                let pairs = Spread {
+                    times: left,
+                    taken_apart: vec![true; values.len()],
+                };
                 let mut total: Option<Value> = None;
                 for index in 0..left {
-                    let each = one_of_each(&values, left, index, shapes, registry, &recur)?;
+                    let each = one_of_each(&values, &pairs, index, shapes, registry, &recur)?;
                     let product = apply_operator(
                         record,
                         symbol,
@@ -154,9 +170,9 @@ pub(super) fn apply_operator(
     // three subtractions. The language vectorizes a function this way
     // and an operator is one.
     if let Some(spread) = spread_of_records(function, registry, shapes, &values) {
-        let elements = (0..spread)
+        let elements = (0..spread.times)
             .map(|index| {
-                let each = one_of_each(&values, spread, index, shapes, registry, &recur)?;
+                let each = one_of_each(&values, &spread, index, shapes, registry, &recur)?;
                 apply_operator(
                     record,
                     symbol,

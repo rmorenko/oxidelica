@@ -5559,6 +5559,77 @@ fn an_operator_between_records_in_a_walked_body_is_the_records_function() {
 }
 
 #[test]
+fn a_record_beside_an_array_as_long_as_its_fields_goes_whole_to_each_call() {
+    // Two records and a record of two fields are both arrays of two
+    // once written out, and the one record was dealt out a field to
+    // each multiplication: `2 * v` ended in (0, 0), `v * j` in (2, 0).
+    // A row of a matrix is two names, and was read as one record.
+    let result = run(&format!(
+        "model M {OWN_COMPLEX} \
+         function weigh input C c; input Real g[2]; output C r; \
+         algorithm r := C(c.re * g[1], c.im * g[2]); end weigh; \
+         function shift input C c; input Real x; output C r; \
+         algorithm r := C(c.re + x, c.im); end shift; \
+         C v[2] = {{C(1, 1), C(2, 3)}}; C j = C(0, 1); \
+         C w[2] = 2 * v; C u[2] = v * j; C x[2] = j * v; C d[2] = v - j; \
+         C g[2] = weigh(v, {{10, 100}}); C s[2] = shift(v, {{10, 20}}); \
+         C A[2, 2] = {{{{C(1, 0), C(0, 1)}}, {{C(2, 0), C(3, 5)}}}}; C B[2, 2] = 2 * A; \
+         annotation(experiment(StopTime = 0.1, Interval = 0.1)); end M;"
+    ));
+    for (name, re, im) in [
+        ("w[1]", 2.0, 2.0),
+        ("w[2]", 4.0, 6.0),
+        ("u[1]", -1.0, 1.0),
+        ("u[2]", -3.0, 2.0),
+        ("x[1]", -1.0, 1.0),
+        ("x[2]", -3.0, 2.0),
+        ("d[1]", 1.0, 0.0),
+        ("d[2]", 2.0, 2.0),
+        ("g[1]", 10.0, 100.0),
+        ("g[2]", 20.0, 300.0),
+        ("s[1]", 11.0, 1.0),
+        ("s[2]", 22.0, 3.0),
+        ("B[1,2]", 0.0, 2.0),
+        ("B[2,1]", 4.0, 0.0),
+        ("B[2,2]", 6.0, 10.0),
+    ] {
+        let found = (
+            last_of(&result, &format!("{name}.re")),
+            last_of(&result, &format!("{name}.im")),
+        );
+        assert_eq!(found, (re, im), "{name}");
+    }
+}
+
+#[test]
+fn a_record_of_two_matrices_is_not_a_matrix_of_records() {
+    // Two fields of two rows of two: the same nesting as two rows of
+    // records of two fields, and one record all the same.
+    let result = run("model M record P Real A[2, 2]; Real B[2, 2]; end P; \
+         function f input P p; input Real x; output Real y[2]; \
+         algorithm y := {p.A[1, 2] * x, p.B[2, 1] * x}; end f; \
+         P p(A = {{1, 2}, {3, 4}}, B = {{5, 6}, {7, 8}}); Real y[2] = f(p, 10); \
+         annotation(experiment(StopTime = 0.1, Interval = 0.1)); end M;");
+    assert_eq!(last_of(&result, "y[1]"), 20.0);
+    assert_eq!(last_of(&result, "y[2]"), 70.0);
+}
+
+#[test]
+fn a_matrix_of_records_times_a_vector_is_refused_by_name() {
+    // Two rows of two answered (5, 0), one scalar product over the
+    // rows read as records, where the first row owes (1, 3).
+    let refused = parse_model(&format!(
+        "model M {OWN_COMPLEX} \
+         C A[2, 2] = {{{{C(1, 0), C(0, 1)}}, {{C(2, 0), C(0, 0)}}}}; \
+         C v[2] = {{C(1, 1), C(2, 0)}}; C w[2] = A * v; end M;"
+    ))
+    .err()
+    .map(|trouble| trouble.to_string())
+    .unwrap_or_default();
+    assert!(refused.contains("with a matrix of them"), "{refused}");
+}
+
+#[test]
 fn a_walked_array_of_operator_records_is_a_row_per_record() {
     // The ice's Gibbs function holds `Complex o[12]` and writes
     // `o[1] := (t[1] - Complex(theta)) * ...`. Laid out as twelve
