@@ -1318,7 +1318,10 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     nothing joins, which reads 0 (`pl_input`), a `Real` index
     (`ex_int_idx`), a `Real` that is whole given to an `Integer`
     (`ex_real_int_w`), and an enumeration that takes a number or gives one
-    (`ex_enum_int`, `ex_enum_real`). The index and the enumeration have a
+    (`ex_enum_int`, `ex_enum_real`), or a literal of another enumeration
+    (m903 `enum_cross`). Of a call, `6.5` is taken into an `Integer`
+    input as it stands (`fn_real_to_int`), and three values into an input
+    of two (`fn_size`). The index and the enumeration have a
     patch parked, `park/m902_kinds.patch`. Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by
     probe on 29 December (`m901` `ch6_s.py`, `ch6_t.py`). One written
