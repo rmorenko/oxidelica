@@ -1130,7 +1130,18 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     a member of a protected base read from outside (`ext_protected`), a
     base class that is itself inherited or replaceable
     (`base_name_from_base`, `extends_replaceable`) and two classes that
-    extend each other (`cyclic`). Chapter 7 stays at Mostly.
+    extend each other (`cyclic`). A redeclaration is dropped the same
+    way where it has nothing to replace: with a class `B` that declares
+    `a` and no `q`, `B b(redeclare D q)` keeps the `a` it had (m903
+    `nr_missing`, `no_ext`, `no_deep`, `no_pkg`), and one of an element
+    the class keeps `protected` is carried out from outside
+    (`vis_prot`), as is the second of two for one element (`twice`). An
+    attribute the type has not, `Real y(foo = 1)`, is passed over
+    (`attr_real`, `attr_through`). And three forms the grammar has are
+    refused: a redeclared variable with a value, `redeclare Real a = 6`
+    (`var_inherits`), one with a prefix, `redeclare parameter Real a`
+    (`mod_var_kept`), and `redeclare type` (`type_red`). Chapter 7 stays
+    at Mostly.
 19. Ch. 10: of three wrong answers without a word two are mended. `A^n`
     of a matrix was taken element by element where 10.6.8 multiplies, 8
     where 54 is owed; it is multiplied now, `A^0` is the identity, and a
