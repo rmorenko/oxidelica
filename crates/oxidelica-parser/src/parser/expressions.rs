@@ -192,11 +192,10 @@ impl Parser {
     /// The iterators of a comprehension, the `for` already read.
     ///
     /// A comprehension may name several: `{f(i, j) for i in 1:n, j in
-    /// 1:m}` is one array of n times m elements, and the specification
-    /// says the last iterator moves fastest. That is what nesting them
-    /// the other way round gives - the first named on the outside, each
-    /// of its rounds holding a whole round of the next - so they are
-    /// read in order and wrapped from the inside out.
+    /// 1:m}` is `{{f(i, j) for i in 1:n} for j in 1:m}`, m rows of n
+    /// elements each. 10.4.1.2 spells the notation out by replacing each
+    /// comma with `} for`, so the first iterator named is the innermost
+    /// and they are wrapped in the order they are read.
     fn comprehension_over(&mut self, body: Expr) -> Result<Expr, ParseError> {
         let mut iterators = Vec::new();
         loop {
@@ -210,8 +209,11 @@ impl Parser {
                 _ => break,
             }
         }
+        if super::old_array_reading() {
+            iterators.reverse();
+        }
         let mut built = body;
-        for (variable, range) in iterators.into_iter().rev() {
+        for (variable, range) in iterators {
             built = Expr::Comprehension(
                 std::sync::Arc::new(built),
                 variable,

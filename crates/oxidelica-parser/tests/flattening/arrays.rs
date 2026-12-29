@@ -1698,30 +1698,29 @@ fn a_value_handed_down_may_name_an_array_of_the_class_that_wrote_it() {
 
 #[test]
 fn a_comprehension_may_name_several_iterators() {
-    // `{f(i, j) for i in 1:n, j in 1:m}` is one array of n times m
-    // elements, and 10.4.2 says the last iterator moves fastest.
+    // `{f(i, j) for i in 1:n, j in 1:m}` is `{{f(i, j) for i in 1:n}
+    // for j in 1:m}` by 10.4.1.2: three rows of two, the first
+    // iterator moving fastest.
     let m = parse_model(
-        "model M parameter Real b[6] = {i * 10 + j for i in 1:2, j in 1:3}; \
-         Real y; equation y = b[1] + b[2] + b[6]; end M;",
+        "model M parameter Real b[3, 2] = {i * 10 + j for i in 1:2, j in 1:3}; \
+         Real y; equation y = b[1, 1] + b[1, 2] + b[3, 2]; end M;",
     )
     .unwrap();
 
     // Each element's value says which round of each iterator made it:
     // `i * 10 + j` with the numbers put in.
-    let element = |at: usize| {
-        let name = format!("b[{at}]");
+    let element = |row: usize, column: usize| {
+        let name = format!("b[{row},{column}]");
         let component = m.components.iter().find(|c| c.name == name).unwrap();
         format!("{:?}", component.binding.as_ref().unwrap())
     };
     let made_by = |i: usize, j: usize| {
         format!("Bin(Add, Bin(Mul, Number({i}.0), Number(10.0)), Number({j}.0))")
     };
-    // Row-major: the first three are i = 1 with j running fastest.
-    assert_eq!(element(1), made_by(1, 1));
-    assert_eq!(element(2), made_by(1, 2));
-    assert_eq!(element(3), made_by(1, 3));
-    assert_eq!(element(4), made_by(2, 1));
-    assert_eq!(element(6), made_by(2, 3));
+    assert_eq!(element(1, 1), made_by(1, 1));
+    assert_eq!(element(1, 2), made_by(2, 1));
+    assert_eq!(element(2, 1), made_by(1, 2));
+    assert_eq!(element(3, 2), made_by(2, 3));
 }
 
 /// A Boolean index names its place by being `false` or `true` rather
@@ -2339,4 +2338,36 @@ fn an_array_builtin_says_what_it_cannot_settle_before_the_run() {
         .contains("`f.mat` cannot be read"),
         "the names settled, the file not there"
     );
+}
+
+#[test]
+fn a_matrix_power_that_cannot_be_written_out_says_why() {
+    // Every one of these had an answer, each element raised on its own.
+    for (matrix, power, said) in [
+        (
+            "Real a[2, 3] = fill(1, 2, 3); Real b[2, 3]",
+            "2",
+            "square matrix",
+        ),
+        ("Real a[2] = {1, 2}; Real b[2]", "2", "square matrix"),
+        (
+            "Real a[2, 2] = fill(1, 2, 2); Real b[2, 2]",
+            "(-1)",
+            "whole power",
+        ),
+        (
+            "Real a[2, 2] = fill(1, 2, 2); Real b[2, 2]",
+            "0.5",
+            "whole power",
+        ),
+        (
+            "Real a[2, 2] = fill(1, 2, 2); Real b[2, 2]",
+            "40",
+            "power 40",
+        ),
+    ] {
+        let source = format!("model M {matrix} = a^{power}; end M;");
+        let refused = parse_model(&source).expect_err(&source).to_string();
+        assert!(refused.contains(said), "{source}: {refused}");
+    }
 }

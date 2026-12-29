@@ -302,6 +302,15 @@ struct BranchBody {
     dropped: usize,
 }
 
+/// Whether arrays are read as before chapter 10 was probed: a power of
+/// a matrix taken element by element, and the first iterator of a
+/// constructor on the outside. `OXIDELICA_OLD_ARRAY_READING` gives that
+/// back, so that one binary gives both numbers.
+pub(crate) fn old_array_reading() -> bool {
+    static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OLD.get_or_init(|| std::env::var_os("OXIDELICA_OLD_ARRAY_READING").is_some())
+}
+
 mod classes;
 mod declarations;
 mod equations;

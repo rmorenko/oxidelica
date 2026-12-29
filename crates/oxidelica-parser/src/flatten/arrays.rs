@@ -438,7 +438,19 @@ fn expand_at(
                     );
                 }
                 let elementwise = matches!(expr, Expr::Elementwise(_, _, _));
-                combine(*op, &recur(l)?, &recur(r)?, elementwise)?
+                let (left, right) = (recur(l)?, recur(r)?);
+                if *op == BinOp::Pow
+                    && !elementwise
+                    && matches!(left, Value::Array(_))
+                    && !crate::parser::old_array_reading()
+                {
+                    let exponent = match &right {
+                        Value::Scalar(exponent) => const_eval(exponent, shapes.consts),
+                        Value::Array(_) => None,
+                    };
+                    return matrix_power(&left, exponent);
+                }
+                combine(*op, &left, &right, elementwise)?
             }
             // A comparison of records is whatever the record's relational
             // operator says; a comparison of numbers is left for the run.
@@ -2128,6 +2140,51 @@ pub(super) fn combine(
         }
         _ => zip_values(left, right, &apply),
     }
+}
+
+/// How many factors an entry of a matrix power may be written with. A 2
+/// by 2 matrix is written out to its thirteenth power and refused at the
+/// fourteenth.
+const MAX_POWER_TERMS: f64 = 65_536.0;
+
+/// A square matrix to a whole power, which 10.6.8 defines by repeated
+/// multiplication: `a^0` is the identity and `a^3` is `a*a*a`. The
+/// power of each element on its own is written `.^`.
+fn matrix_power(base: &Value, exponent: Option<f64>) -> Result<Value, String> {
+    let shape = base.shape();
+    if shape.len() != 2 || shape[0] != shape[1] {
+        return Err(format!(
+            "`^` takes a square matrix, and this is of shape {shape:?}; \
+             use `.^` for element by element"
+        ));
+    }
+    let Some(exponent) = exponent.filter(|n| *n >= 0.0 && n.fract() == 0.0) else {
+        return Err(
+            "a matrix is raised only to a whole power of zero or more, known before the run"
+                .to_string(),
+        );
+    };
+    // Each entry of the answer is a sum written out in full, and every
+    // multiplication makes it `shape[0]` times longer.
+    let terms = (shape[0] as f64).powf(exponent - 1.0) * exponent;
+    if terms > MAX_POWER_TERMS {
+        return Err(format!(
+            "a matrix of shape {shape:?} to the power {exponent} writes {terms:e} factors \
+             into each entry, and the most written out here is {MAX_POWER_TERMS}"
+        ));
+    }
+    if exponent == 0.0 {
+        let row = |i: usize| {
+            let entry = |j: usize| Value::Scalar(Expr::Number(f64::from(u8::from(i == j))));
+            Value::Array((0..shape[0]).map(entry).collect())
+        };
+        return Ok(Value::Array((0..shape[0]).map(row).collect()));
+    }
+    let mut power = base.clone();
+    for _ in 1..exponent as usize {
+        power = combine(BinOp::Mul, &power, base, false)?;
+    }
+    Ok(power)
 }
 
 /// A record written out: `Complex(1, 2)`, `Orientation(T = ..., w =

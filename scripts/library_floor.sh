@@ -624,7 +624,16 @@ FILES_FLOOR=2671
 # ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
 # and 1822 s on. 996 printed. Raised with the change itself, ahead of
 # the judge.
-FLATTEN_FLOOR=996
+# A short class keeps the values written in its brackets, and a matrix
+# is raised to a power by multiplying: the pair /tmp/m900/off.txt and
+# on.txt (binary ox1, md5 09e11060) printed
+# flatten and run 998 / 878 on against 996 / 876 off, no victims, the
+# wins being
+# ModelicaTest.Fluid.TestExamplesVariants.InverseParameterization_laminar
+# and InverseParameterization_turbulent, running 1977 s off and 1816 s
+# on. 998 printed.
+# Raised with the change itself, ahead of the judge.
+FLATTEN_FLOOR=998
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2129,7 +2138,17 @@ FLATTEN_FLOOR=996
 # and 1822 s on. 876 printed - 3 swings (SpringWithMass,
 # SMPM_VoltageSource FW, TestJunctionIdeal) = 873. Raised with the change
 # itself, ahead of the judge.
-RUN_FLOOR=873
+# A short class keeps the values written in its brackets, and a matrix
+# is raised to a power by multiplying: the pair /tmp/m900/off.txt and
+# on.txt (binary ox1, md5 09e11060) printed
+# flatten and run 998 / 878 on against 996 / 876 off, no victims, the
+# wins being
+# ModelicaTest.Fluid.TestExamplesVariants.InverseParameterization_laminar
+# and InverseParameterization_turbulent, running 1977 s off and 1816 s
+# on. 878 printed - 3 swings
+# (SpringWithMass, SMPM_VoltageSource FW, TestJunctionIdeal) = 875.
+# Raised with the change itself, ahead of the judge.
+RUN_FLOOR=875
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2422,7 +2441,15 @@ RUN_FLOOR=873
 # ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
 # and 1822 s on. 877 printed. Raised with the change itself, ahead of
 # the judge.
-RUNNABLE_FLATTEN_FLOOR=877
+# A short class keeps the values written in its brackets, and a matrix
+# is raised to a power by multiplying: the pair /tmp/m900/off.txt and
+# on.txt (binary ox1, md5 09e11060) printed
+# runnable 879 / 828 on against 877 / 826 off, no victims, the wins being
+# ModelicaTest.Fluid.TestExamplesVariants.InverseParameterization_laminar
+# and InverseParameterization_turbulent, running 1977 s off and 1816 s
+# on. 879 printed.
+# Raised with the change itself, ahead of the judge.
+RUNNABLE_FLATTEN_FLOOR=879
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -2773,7 +2800,16 @@ RUNNABLE_FLATTEN_FLOOR=877
 # and 1822 s on. 826 printed - 3 swings (SpringWithMass,
 # SMPM_VoltageSource FW, TestJunctionIdeal) = 823. Raised with the change
 # itself, ahead of the judge.
-RUNNABLE_RUN_FLOOR=823
+# A short class keeps the values written in its brackets, and a matrix
+# is raised to a power by multiplying: the pair /tmp/m900/off.txt and
+# on.txt (binary ox1, md5 09e11060) printed
+# runnable 879 / 828 on against 877 / 826 off, no victims, the wins being
+# ModelicaTest.Fluid.TestExamplesVariants.InverseParameterization_laminar
+# and InverseParameterization_turbulent, running 1977 s off and 1816 s
+# on. 828 printed - 3 swings
+# (SpringWithMass, SMPM_VoltageSource FW, TestJunctionIdeal) = 825.
+# Raised with the change itself, ahead of the judge.
+RUNNABLE_RUN_FLOOR=825
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and
@@ -3141,8 +3177,13 @@ fi
 # over, which its band holds, and the carve-out arithmetic above would
 # have to be redone to move it honestly. The bands are not moved.
 WORK_CLASSES=279797
-WORK_EXPANSIONS=95302141
-WORK_BODIES=1403973
+#
+# Expansions and bodies follow the pair of 2026-12-29 as well, for the
+# reason given at WORK_NAMES: 95319262 -> 97227950 and 1404952 ->
+# 1429546 (/tmp/m900/off.txt, on.txt), 2.0% and 1.8% up. Classes stand,
+# as above.
+WORK_EXPANSIONS=97227950
+WORK_BODIES=1429546
 #
 # Refreshed from /tmp/m328/new.txt, the warm start restored on a
 # rejected step; its off side, /tmp/m328/old.txt
@@ -4045,7 +4086,14 @@ fi
 # (/tmp/m898/off.txt, on.txt), 2452 per million down, under Roman's
 # standing rule that a clean pair moves a centre by less than 5%. The
 # lists are equal line for line. The band is not moved.
-WORK_NAMES=1817152430
+#
+# Moved to 1839762251 on 2026-12-29 for the short class that keeps its
+# values: it is a class with a base now and not a second name for one,
+# and what it inherits is looked up. One binary printed 1817166811 off
+# and 1839762251 on (/tmp/m900/off.txt, on.txt), 1.24% up, two models
+# won and no victims, under the same standing rule. The band is not
+# moved.
+WORK_NAMES=1839762251
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

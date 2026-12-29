@@ -3348,3 +3348,68 @@ fn a_constant_outside_is_still_read_where_nothing_nearer_has_the_name() {
     );
     assert!((y - 6.0).abs() < 1e-9, "{y}");
 }
+
+#[test]
+fn a_matrix_is_raised_to_a_power_by_multiplying_it() {
+    // 10.6.8: `a^3` is `a*a*a`, and `a^0` the identity. Each was taken
+    // element by element, 8 and 1 where 54 and 0 are owed.
+    let a = "Real a[2, 2] = {{1, 2}, {3, 4}};";
+    for (power, owed) in [("a^3", 54.0), ("a^2", 10.0), ("a^1", 2.0), ("a^0", 0.0)] {
+        let body = format!("{a} Real b[2, 2] = {power}; Real y = b[1, 2] + 0*time;");
+        assert_eq!(y_of("", &body), owed, "{power}");
+    }
+    // With a dot it is each element on its own.
+    let body = format!("{a} Real b[2, 2] = a.^3; Real y = b[1, 2] + 0*time;");
+    assert_eq!(y_of("", &body), 8.0);
+}
+
+#[test]
+fn the_last_iterator_of_a_constructor_is_the_outer_one() {
+    // 10.4.1.2: `{e for i in .., j in ..}` is `{{e for i in ..} for j in ..}`.
+    let body = "Real a[3, 2] = {10*i + j for i in 1:2, j in 1:3}; Real y = a[3, 1] + 0*time;";
+    assert_eq!(y_of("", body), 13.0);
+}
+
+#[test]
+fn a_short_class_keeps_the_values_it_was_written_with() {
+    // Section 4.6.1: `model B = A(p = 2)` is `model B extends A(p = 2)`.
+    // Beside its user in a package it was a second name for `A`, and
+    // each of these read the default 1 without a word.
+    let a = "model A parameter Real p = 1; Real z = p + 0*time; end A;";
+    let cases = [
+        ("model B = A(p = 2);", "B c; Real y = c.z;", 2.0),
+        ("model B = A(p = -2);", "B c; Real y = c.z;", -2.0),
+        ("model B = A(p = 2);", "B c(p = 3); Real y = c.z;", 3.0),
+        (
+            "model B = A(p = 2);",
+            "B c[2]; Real y = c[1].z + c[2].z;",
+            4.0,
+        ),
+        ("model B = A(p = 2);", "extends B; Real y = z;", 2.0),
+        (
+            "model B = A(p = 2); model C = B(p = 6);",
+            "C c; Real y = c.z;",
+            6.0,
+        ),
+        (
+            "block D parameter Real p = 1; Real z = p + 0*time; end D; block B = D(p = 2);",
+            "B c; Real y = c.z;",
+            2.0,
+        ),
+        (
+            "record R parameter Real p = 1; end R; record B = R(p = 2);",
+            "B c; Real y = c.p + 0*time;",
+            2.0,
+        ),
+        (
+            "model S Real x(start = 1, fixed = true); equation der(x) = 0; end S; \
+             model B = S(x(start = 2));",
+            "B c; Real y = c.x;",
+            2.0,
+        ),
+    ];
+    for (short, body, owed) in cases {
+        let y = y_of(&format!("{a} {short}"), body);
+        assert!((y - owed).abs() < 1e-9, "{short} {body}: {y}, not {owed}");
+    }
+}

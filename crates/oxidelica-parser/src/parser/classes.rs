@@ -197,7 +197,15 @@ impl Parser {
                     _ => false,
                 }
             }
-            if kind == ClassKind::Function
+            // The same holds of a model, a block and a record: `model B =
+            // A(p = 2)` beside its user in a package was a second name for
+            // `A`, and every component of `B` read the default `p`.
+            // `OXIDELICA_SHORT_MODELS_AS_ALIASES=1` keeps the old reading.
+            let of_a_class = matches!(
+                kind,
+                ClassKind::Model | ClassKind::Block | ClassKind::Record
+            ) && std::env::var_os("OXIDELICA_SHORT_MODELS_AS_ALIASES").is_none();
+            if (kind == ClassKind::Function || of_a_class)
                 && !modifiers.is_empty()
                 && modifiers.iter().all(|(_, value)| literal(value))
                 && !replaceable
