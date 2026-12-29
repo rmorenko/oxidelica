@@ -1243,6 +1243,19 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     above it (`balance_local`). Refused though allowed: `E(3)` and
     `E.max` of an enumeration (`enum_ctor`, `enum_min`). Chapter 4 stays
     at Mostly.
+24. Ch. 16: `sample(u, c)` on a tick that falls on an event reads `u`
+    after the event, where 16.5.1 asks for its left limit. With
+    `when time >= 0.5 then d = pre(d) + 10` and a clock of half a second,
+    `sample(d, c)` is 10 at 0.5 and not 0, and a sum over the ticks
+    comes to 20 at the end where 10 is owed. A signal stepping by an
+    `if` does the same. A tick away from the event is right, and so is
+    a `reinit` (probes m899 `ch16/q16.py`). `pre` of a clocked value is
+    accepted, though the chapter keeps it out of a clocked partition.
+    Refused though allowed: an equation inside `when Clock(...)` that
+    is not a plain assignment (`clocked_loop`, `clock_solver`), `previous`
+    in an algorithm under such a `when` (`alg_clocked`), an interval
+    counter that is itself clocked (`var_interval`), and `noClock` over
+    a sample of another clock (`noclock`).
 
 The rest came back as the map says:
 

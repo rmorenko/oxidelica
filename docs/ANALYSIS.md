@@ -103427,3 +103427,83 @@ classes asked one at a time (`/tmp/m898/unb/w.py`) are short of an equation in t
 `DirectCapacitor` and the parts of `RobotR3`, and none was traced to this cause or cleared of it.
 An input connector nobody joined answers 0 without a word. It is item 21 of
 the map.
+
+## Shift m899: two bodies of LAPACK, and the vectors and matrices they answer
+
+### What stood in the way
+
+`ModelicaTest.Math.TestVectors` stopped at `dhseqr` and `TestMatrices` at `dgglse`. Both bodies are
+written in `crates/oxidelica-parser/src/outside.rs`. The first is the QR iteration of Francis with two
+shifts at a time and answers with the eigenvalues alone: the reduced matrix and the Schur vectors it may
+also write are no number here, not a zero. The second goes by way of the null space of the equations and
+refuses by number where they depend on one another or leave an unknown undecided. The tests hold both to
+values known by other means.
+
+The body did not make the model run. Behind `dhseqr` stood `Polynomials.roots`: every root it returned
+was still a call holding the whole matrix, the check raised each root to a power and summed them, and
+that ran past the ceiling of 32 on nesting. A place of either answer over settled numbers is now worked
+out in the array layer, as soon as it is reached. The ceiling was not touched. `TestMatrices` met no
+second wall.
+
+`OXIDELICA_NO_DHSEQR` and `OXIDELICA_NO_DGGLSE` give the refusals back from the same binary.
+
+**The pair**, one binary (md5 2e2551d34823164e453fc325758b7106), the halves one after the other
+(`/tmp/m899/off.txt`, `on.txt`):
+
+|                        | off        | on         |
+| ---------------------- | ---------- | ---------- |
+| flatten, run           | 994, 874   | 996, 876   |
+| runnable: flatten, run | 875, 824   | 877, 826   |
+| running                | 1846 s     | 1822 s     |
+| flattening             | 6067 s     | 5270 s     |
+| names looked up        | 1817152430 | 1817166811 |
+| expansions             | 95315149   | 95319262   |
+| bodies                 | 1404847    | 1404952    |
+| points                 | 24382430   | 24382442   |
+| Newton iterations      | 36053527   | 36053527   |
+
+The lists differ by four lines, the two models in each: no victims. The names rise by 8 per million. The
+flattening minutes measure nothing here, because the desk was building and testing beside the first half.
+The floors rise by two in the same commit: 996, 876 less the three swings, 877, and 826 less the three.
+
+**The heavy basket** on the same binary: the fifteen are 15 flat and 2 run (`Fourbar2`,
+`BranchingPipes12`), name for name the list of m898, and their work is equal to the digit: 341059
+points, 2431737 Newton iterations, 10043 Jacobians (`/tmp/m899/h15.txt` against `/tmp/m898/h15.txt`).
+Their 2906 s against 1930 s is a desk shared with a preflight and a probe, not a price.
+
+### A constant found through a component
+
+m898 left one fault: a component `R d(k = 3)` reads `d.k` as the constant of a package `d` around it. A
+probe printed every place where a name with a path was answered from outside while the class at hand
+declares the head of that name (`/tmp/m899/dotted.txt`). It is itself dear, and was stopped after 55
+minutes with 618 of 1026 models counted as read, so it says nothing of the rest. In what it read there
+are 1251 such places and every one is a `constant` record of the media (`steam.MM`, `dryair.MM`,
+`data.H0`, and the gases of `SingleGasesData`), where the declaration and what answers are the same
+constant. No component of a model is among them. The fault stands and is not known to touch the
+library.
+
+### Chapter 11 probed
+
+Of 81 small models 59 are right, and of 48 more written to narrow the misses 30 (`/tmp/m899/ch11/p.py`,
+`q.py`). Two faults give a wrong number without a word. Two `when` statements of one algorithm section
+that fire at one instant do not see each other: 0 where 10 is owed. And `if edge(c) then n := n + 1`
+outside a `when` answers with infinity. They are item 22 of the map. The first has a patch with a test,
+`park/m899_whens_in_order.patch`; the tests of the tree are green with it, and neither the corpus nor
+the heavy basket is measured.
+
+### Chapter 4 probed
+
+Of 84 small models 55 are right (`/tmp/m899/ch4/p4.py`). One value is wrong: an `Integer` set by an
+equation to a moving `Real` holds 0.25. Most of the rest are refusals owed and not given. It is item 23
+of the map.
+
+### Chapter 16 probed
+
+Of 68 small models 33 are right (`/tmp/m899/ch16/p16.py`). Most misses were one wall the map already
+named, a clock constructed inside the call, `sample(u, Clock(1, 4))`. With a patch that gives such a
+clock a name before anything asks for one, `park/m899_clock_in_sample.patch`, 49 are right. It has a
+test, the tests of the tree are green, and neither the corpus nor the heavy basket is measured.
+
+Behind the wall was a wrong number: on a tick that falls on an event, `sample(d, c)` reads `d` after the
+event, where 16.5.1 asks for the left limit, and a sum over the ticks comes to 20 where 10 is owed. It is
+item 24 of the map and is not mended.
