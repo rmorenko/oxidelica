@@ -379,6 +379,15 @@ fn settle_naming<'a>(
     // Redeclarations that reach this class: those written here as
     // `redeclare Type name;`, then the ones handed down.
     let mut redeclares = Vec::new();
+    // The reader takes the first of a name, and what comes from
+    // outside outranks what a body wrote, as it does for the
+    // redeclarations of an `extends`: `extends B; redeclare replaceable
+    // D a;` left a user's `redeclare E a` unheard.
+    // `OXIDELICA_BODY_REDECLARES_FIRST=1` keeps the old order.
+    let body_first = std::env::var_os("OXIDELICA_BODY_REDECLARES_FIRST").is_some();
+    if !body_first {
+        redeclares.extend(env.redeclares.iter().cloned());
+    }
     for component in class.components.iter().filter(|c| c.redeclaration) {
         redeclares.push(qualify_redeclare(
             &Redeclare {
@@ -387,6 +396,11 @@ fn settle_naming<'a>(
                 modifiers: component.modifiers.clone(),
                 each_modifiers: component.each_modifiers.clone(),
                 class_level: false,
+                inside: Vec::new(),
+                dimensions: component.dimensions.clone(),
+                replaceable: component.replaceable,
+                variability: None,
+                causality: None,
             },
             registry,
             class,
@@ -394,8 +408,19 @@ fn settle_naming<'a>(
             outers,
             &[],
         )?);
+        // And what its own modifiers redeclare inside it.
+        if crate::parser::inner_redeclares_lost() {
+            continue;
+        }
+        for inside in &component.redeclares {
+            let mut inside = qualify_redeclare(inside, registry, class, prefix, outers, &[])?;
+            inside.name = format!("{}.{}", component.name, inside.name);
+            redeclares.push(inside);
+        }
     }
-    redeclares.extend(env.redeclares.iter().cloned());
+    if body_first {
+        redeclares.extend(env.redeclares.iter().cloned());
+    }
 
     // Body-level class redeclarations replace aliases of the bases.
     for alias in class.class_aliases.iter().filter(|a| a.redeclaration) {
@@ -417,6 +442,15 @@ fn settle_naming<'a>(
             modifiers: alias.modifiers.clone(),
             each_modifiers: Vec::new(),
             class_level: true,
+            inside: alias
+                .redeclares
+                .iter()
+                .map(|r| qualify_redeclare(r, registry, class, prefix, outers, &[]))
+                .collect::<Result<_, _>>()?,
+            dimensions: Vec::new(),
+            replaceable: alias.replaceable,
+            variability: None,
+            causality: None,
         });
     }
 
@@ -427,8 +461,12 @@ fn settle_naming<'a>(
     // read. This says nothing about the flat model, so it is asked
     // once per class rather than once per instance.
     if acc.restrictions_checked.insert(class.name.clone()) {
+        restrictions::every_base_may_be_one(registry, class)?;
         restrictions::nothing_reaches_inside(registry, class, &imports)?;
+        restrictions::every_redeclaration_has_its_element(registry, class, &imports)?;
+        restrictions::every_modifier_has_its_element(registry, class, &imports)?;
         restrictions::no_class_kept_back_is_named_from_outside(registry, class, &imports)?;
+        restrictions::every_value_is_of_its_kind(registry, class, &imports)?;
     }
     // Names a wildcard-imported constant may not quietly stand in for:
     // a component of this class outranks anything `import A.*;` opened.
@@ -757,6 +795,13 @@ fn instantiate_bases(
                     modifiers: Vec::new(),
                     each_modifiers: Vec::new(),
                     class_level: true,
+                    inside: Vec::new(),
+                    dimensions: Vec::new(),
+                    // Whether the body said `replaceable` is not
+                    // recorded, so nothing is judged by it.
+                    replaceable: true,
+                    variability: None,
+                    causality: None,
                 });
             }
         }

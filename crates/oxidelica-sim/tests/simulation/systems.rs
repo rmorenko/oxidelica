@@ -1988,7 +1988,7 @@ fn a_constraining_clause_modifies_what_redeclares_it() {
              parameter Real u[n]; output Real y; end Base; \
            block Sum extends Base; equation y = sum(u); end Sum; \
            block Outer parameter Integer n = 2; \
-             replaceable Base comb(u = fill(1.5, n)) constrainedby Base(n = n); \
+             replaceable Base comb constrainedby Base(n = n, u = fill(1.5, n)); \
            end Outer; \
            block Two extends Outer(redeclare Sum comb); end Two; \
            Two two; \

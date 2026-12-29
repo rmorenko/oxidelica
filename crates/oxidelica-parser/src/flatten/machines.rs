@@ -769,6 +769,7 @@ pub(super) fn blank_component() -> Component {
         scope: Scope::Local,
         replaceable: false,
         constrained_by: None,
+        constraint_gives: None,
         condition: None,
         redeclares: Vec::new(),
         redeclaration: false,
@@ -776,6 +777,7 @@ pub(super) fn blank_component() -> Component {
         protected: false,
         each_modifiers: Vec::new(),
         annotations: Vec::new(),
+        final_modifiers: Vec::new(),
         element_of_an_array: false,
     }
 }

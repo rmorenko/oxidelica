@@ -273,6 +273,36 @@ fn member_misfit(
     }
 }
 
+/// Why a redeclaration may not stand for a variable, or `None` where it
+/// may. Two classes are left to the judgement by members, and this one
+/// speaks where either of the two is a predefined type or an alias of
+/// one. A prefix the redeclaration leaves out is the declaration's.
+pub(super) fn variable_misfit(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    component: &Component,
+    redeclare: &Redeclare,
+) -> Option<String> {
+    if !judged_by_members() {
+        return None;
+    }
+    let mut new = component.clone();
+    super::inheritance::take_prefixes(&mut new, redeclare);
+    new.type_name = redeclare.type_name.clone();
+    let member = |component| Member {
+        component,
+        written_in: class,
+        replaced: false,
+    };
+    let (held, wanted) = (member(&new), member(component));
+    let plain =
+        |member| matches!(settled(registry, member), Some(on) if matches!(on.of, Of::Plain(_)));
+    match plain(&held) || plain(&wanted) {
+        true => member_misfit(registry, &held, &wanted, 0),
+        false => None,
+    }
+}
+
 /// What a type comes to once its aliases are followed.
 enum Of<'a> {
     Plain(String),
@@ -423,7 +453,7 @@ fn variability_word(variability: Variability) -> &'static str {
 }
 
 /// What a kind of class is called in a refusal.
-fn kind_word(kind: ClassKind) -> &'static str {
+pub(super) fn kind_word(kind: ClassKind) -> &'static str {
     match kind {
         ClassKind::Model => "model",
         ClassKind::Block => "block",

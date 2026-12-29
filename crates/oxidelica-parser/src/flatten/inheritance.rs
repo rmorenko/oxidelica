@@ -151,13 +151,22 @@ pub(super) fn qualify_redeclare(
         .cloned()
         .chain(class.imports.iter().cloned())
         .collect();
-    let target =
-        lookup(registry, &redeclare.type_name, scope, &class_imports).ok_or_else(|| {
-            format!(
+    // A predefined type is a name no class carries.
+    let predefined = !redeclare.class_level
+        && matches!(
+            redeclare.type_name.as_str(),
+            "Real" | "Integer" | "Boolean" | "String"
+        );
+    let target = match lookup(registry, &redeclare.type_name, scope, &class_imports) {
+        Some(target) => target.name.clone(),
+        None if predefined => redeclare.type_name.clone(),
+        None => {
+            return Err(format!(
                 "unknown type `{}` in the redeclaration of `{}`",
                 redeclare.type_name, redeclare.name
-            )
-        })?;
+            ))
+        }
+    };
     let mut modifiers: Vec<(String, Expr)> = redeclare
         .modifiers
         .iter()
@@ -202,13 +211,60 @@ pub(super) fn qualify_redeclare(
             holder = at.rsplit_once('.').map(|(up, _)| up);
         }
     }
+    // What the replacement is given inside: what is written here first,
+    // then what an alias of this instance wrote on its own target.
+    let mut inside = redeclare
+        .inside
+        .iter()
+        .map(|r| qualify_redeclare(r, registry, class, prefix, outers, handed))
+        .collect::<Result<Vec<_>, _>>()?;
+    inside.extend(super::statements::alias_redeclares_at(
+        &redeclare.type_name,
+        prefix,
+    ));
     Ok(Redeclare {
+        inside,
+        dimensions: redeclare.dimensions.clone(),
+        replaceable: redeclare.replaceable,
+        variability: redeclare.variability,
+        causality: redeclare.causality,
         name: redeclare.name.clone(),
-        type_name: target.name.clone(),
+        type_name: target,
         class_level: redeclare.class_level,
         each_modifiers: redeclare.each_modifiers.clone(),
         modifiers,
     })
+}
+
+/// The redeclaration a name stands on, out of all that reach it: the
+/// first, since what is written furthest out comes first. Those behind
+/// it were redeclared again, which 7.3.3 allows only where each said
+/// `redeclare replaceable`. One redeclaration may come by two roads,
+/// so two of the same class are one.
+/// `OXIDELICA_REDECLARES_UNHELD=1` asks nothing of those behind.
+pub(super) fn redeclared_last(
+    redeclares: &[Redeclare],
+    wanted: impl Fn(&Redeclare) -> bool,
+) -> Result<Option<&Redeclare>, String> {
+    let mut found = redeclares.iter().filter(|r| wanted(r));
+    let Some(first) = found.next() else {
+        return Ok(None);
+    };
+    match found.find(|r| !r.replaceable && r.type_name != first.type_name) {
+        Some(held) if !super::restrictions::redeclares_unheld() => Err(format!(
+            "`{}` is redeclared as `{}`, and was redeclared as `{}` before that \
+             without `replaceable`, which leaves nothing to replace",
+            first.name, first.type_name, held.type_name
+        )),
+        _ => Ok(Some(first)),
+    }
+}
+
+/// Give a component the prefixes its redeclaration wrote. Those it left
+/// out stay as declared (7.3).
+pub(super) fn take_prefixes(component: &mut Component, redeclare: &Redeclare) {
+    component.variability = redeclare.variability.unwrap_or(component.variability);
+    component.causality = redeclare.causality.unwrap_or(component.causality);
 }
 
 /// Check that a declaration may be replaced by a redeclaration: it must
@@ -224,6 +280,18 @@ pub(super) fn check_redeclare(
         return Err(format!(
             "`{}` of `{}` is redeclared but not declared replaceable",
             component.name, class.name
+        ));
+    }
+    if component.variability == Variability::Constant && !super::restrictions::redeclares_unheld() {
+        return Err(format!(
+            "`{}` of `{}` is a constant, and a constant is not redeclared",
+            component.name, class.name
+        ));
+    }
+    if let Some(why) = stands_in::variable_misfit(registry, class, component, redeclare) {
+        return Err(format!(
+            "`{}` cannot replace `{}`: it {why}",
+            redeclare.type_name, component.name
         ));
     }
     let scope = class.name.as_str();

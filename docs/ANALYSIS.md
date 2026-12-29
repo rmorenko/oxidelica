@@ -103835,3 +103835,59 @@ fits inside its 0.75..1.25 with nothing taught to it. The level to expect is 1.0
 inside and nearer the top, and the centre waits for more of the runner's prints. The lesson is the one AGENTS.md
 already holds for floors: a factor of the desk is not a factor of the runner, and a band moved ahead of the runner's
 print is a guess.
+
+## Shift m904: what a redeclaration names is carried out or refused
+
+### Seven patches of three chapters, landed together
+
+The patches parked by m902 and m903 for chapters 5, 6 and 7 stood behind one model. A short model used to drop what it
+redeclares, so `model BranchingDynamicPipes_StandardWater = BranchingDynamicPipes(redeclare package Medium = ...)` was a
+second name for the model it is built on. Read as it is written it is an example of its own, and it costs 1929 s to be
+refused, more than the run half of the whole main check. On Roman's word it goes to the heavy models, into pass b, and
+the patches go in.
+
+What they change is said item by item in `docs/COMPLIANCE.md`, items 18, 25, 26 and 27. In short: a redeclaration inside
+a redeclaration, inside a class redeclaration and inside a short model is carried out; one from outside outranks one in
+the body of a base; a modifier or a redeclaration of what is not there, or of what may not be changed, is refused by
+name; a component is nearer than a package of its name; and an enumeration is not a number. Each has a test that is red
+under its switch.
+
+**One binary, two halves**, one after the other on a desk with nothing else on it (md5
+dd07434f92d3806991b0820768a4de5c, `/tmp/m904/off.txt`, `on.txt`, the commands in `r.log`). The first has all eleven
+switches thrown:
+
+|                        | switches thrown | as it lands |
+| ---------------------- | --------------- | ----------- |
+| examples read          | 1028            | 1032        |
+| flatten, run           | 998, 878        | 1002, 878   |
+| runnable: flatten, run | 879, 828        | 883, 828    |
+| flattening             | 4391 s          | 4067 s      |
+| running                | 1843 s          | 1840 s      |
+| names looked up        | 1459372725      | 2028129390  |
+| expansions             | 97218538        | 108019207   |
+| bodies                 | 1429456         | 1619327     |
+| points                 | 24382532        | 24382538    |
+| Newton iterations      | 36053775        | 36053805    |
+| Jacobians              | 797             | 797         |
+
+No model is lost, and the list of those that run is equal line for line. The four that arrive are the other short models
+of `ModelicaTest.Fluid.TestExamplesVariants`: `BranchingDynamicPipes_MomentumSteadyState`, `HeatingSystem_FixedInitial`,
+`HeatingSystem_SteadyState` and `IncompressibleFluidNetwork_StandardWaterOnePhase`. None of them runs.
+
+**The counts belong to the four.** Read alone (`/tmp/m904/four.txt`) they take 549067405 names, 10800669 expansions and
+189871 bodies. Without them expansions and bodies are the first column to the digit, and names are 1479061985, 1.35%
+more. The points and the Newton iterations differ by the four's own 6 and 30. The flattening seconds are not read as a
+gain: the first half does the same expansions and asks eleven switches besides.
+
+**The heavy models**, eighteen with the new one (`/tmp/m904/h18.txt`, the binary of the pair, the desk shared with other
+work): 18 flatten and 3 run. The fifteen that m903 read are the same model by model, and come to the same 341059 points,
+2431737 Newton iterations and 10043 Jacobians (`/tmp/m903/h15p15.txt`). `BranchingDynamicPipes_StandardWater` itself is
+refused after 1489 points and 3832 iterations. Its price beside the name is the one taken alone on a quiet desk.
+
+### What the probes of the same day found and what is parked
+
+Six more patches were written on top of these and wait for a pair of their own; the main check has read five of them
+together and lost nothing (`/tmp/m904/p8.txt`). Three of the faults they mend gave a wrong number without a word: a
+value that reaches an array of components from outside the class holding it, a value written on a package in short form,
+and a class or a package that a package redeclares, which the rest of that package did not build with. They are named
+with their probes in `docs/COMPLIANCE.md`, item 18.

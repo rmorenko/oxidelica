@@ -336,8 +336,24 @@ pub(super) fn instantiate_components(
         let mut extra_modifiers = Vec::new();
         let mut redeclared_each: Vec<String> = Vec::new();
         let mut child_redeclares = Vec::new();
-        if let Some(redeclare) = redeclares.iter().find(|r| r.name == component.name) {
+        let mut inside = super::statements::alias_redeclares_at(&component.type_name, prefix);
+        let mut own_redeclares = component.redeclares.clone();
+        if let Some(redeclare) =
+            super::inheritance::redeclared_last(redeclares, |r| r.name == component.name)?
+        {
             check_redeclare(registry, class, &component, redeclare)?;
+            same_lengths(&component, redeclare)?;
+            inside = redeclare.inside.clone();
+            // What the default wrote goes with the default, where a
+            // constraining clause says what every replacement is given.
+            if let Some((modifiers, given)) = component.constraint_gives.take() {
+                // `OXIDELICA_DEFAULT_OUTLIVES=1` keeps the old reading.
+                if std::env::var_os("OXIDELICA_DEFAULT_OUTLIVES").is_none() {
+                    component.modifiers = modifiers;
+                    own_redeclares = given;
+                }
+            }
+            super::inheritance::take_prefixes(&mut component, redeclare);
             component.type_name = redeclare.type_name.clone();
             extra_modifiers.extend(redeclare.modifiers.iter().cloned());
             redeclared_each.extend(redeclare.each_modifiers.iter().cloned());
@@ -356,7 +372,7 @@ pub(super) fn instantiate_components(
                 });
             }
         }
-        for redeclare in &component.redeclares {
+        for redeclare in &own_redeclares {
             let mut qualified =
                 qualify_redeclare(redeclare, registry, class, prefix, outers, imports)?;
             // A redeclaration that names an alias of this instance
@@ -379,6 +395,7 @@ pub(super) fn instantiate_components(
             }
             child_redeclares.push(qualified);
         }
+        child_redeclares.extend(inside);
 
         // A connector may be one value rather than a set of members:
         // `connector RealInput = input Real` is how every signal in
@@ -2540,4 +2557,18 @@ fn settle_fixed(flat: &mut Component, value: Expr) {
             flat.fixed_expr = Some(other);
         }
     }
+}
+
+/// Holds the lengths a redeclaration repeats to those it replaces
+/// (6.4): `redeclare D a[2]` on `replaceable A a[2]`. Lengths that are
+/// not the same as written are not worked out here, and are refused
+/// rather than taken for the ones of the declaration.
+fn same_lengths(component: &Component, redeclare: &Redeclare) -> Result<(), String> {
+    if redeclare.dimensions.is_empty() || redeclare.dimensions == component.dimensions {
+        return Ok(());
+    }
+    Err(format!(
+        "`redeclare {} {}` writes other lengths than the declaration it replaces",
+        redeclare.type_name, redeclare.name
+    ))
 }

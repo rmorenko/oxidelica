@@ -67,17 +67,36 @@ impl Parser {
             let mut modifiers = Vec::new();
             let mut redeclares = Vec::new();
             let mut each_modifiers = Vec::new();
+            let mut final_modifiers = Vec::new();
             if self.peek() == &Token::LParen {
                 if matches!(
                     type_name.as_str(),
                     "Real" | "Integer" | "Boolean" | "String"
                 ) {
                     self.bump();
+                    let mut written: Vec<String> = Vec::new();
                     loop {
+                        let mut has_final = false;
                         while matches!(self.peek(), Token::Final | Token::Each) {
-                            self.bump();
+                            has_final |= self.bump() == Token::Final;
                         }
                         let attr = self.ident("attribute name")?;
+                        if has_final {
+                            final_modifiers.push(attr.clone());
+                        }
+                        if !crate::flatten::modifiers_unheld() {
+                            if !crate::flatten::attribute_of(&type_name, &attr) {
+                                return Err(
+                                    self.err(format!("`{type_name}` has no attribute `{attr}`"))
+                                );
+                            }
+                            if written.contains(&attr) {
+                                return Err(
+                                    self.err(format!("`{attr}` is modified twice in one list"))
+                                );
+                            }
+                            written.push(attr.clone());
+                        }
                         self.expect(&Token::Assign, "`=` in attribute")?;
                         match attr.as_str() {
                             "start" => start = Some(self.expr()?),
@@ -155,7 +174,15 @@ impl Parser {
                         }
                     }
                 } else {
-                    (modifiers, redeclares, each_modifiers, _) = self.modifier_list()?;
+                    let broken;
+                    (
+                        modifiers,
+                        redeclares,
+                        each_modifiers,
+                        broken,
+                        final_modifiers,
+                    ) = self.modifier_list()?;
+                    self.leaves_nothing_out(&broken)?;
                 }
             }
 
@@ -169,12 +196,14 @@ impl Parser {
             // `constrainedby Interface(...)` and the condition `if expr` may
             // follow the declaration, in either order.
             let mut constrained_by = None;
+            let mut constraint_gives = None;
             let mut condition = None;
             loop {
                 match self.peek() {
                     Token::ConstrainedBy => {
                         self.bump();
                         constrained_by = Some(self.dotted_name("constraining type")?);
+                        let mut gives = (Vec::new(), Vec::new());
                         // MLS 7.3.2: the modifiers of a constraining
                         // clause are applied to the declaration and to
                         // every later redeclaration, and the
@@ -185,7 +214,11 @@ impl Parser {
                         // and `min` of the empty input was the only
                         // thing that said so.
                         if self.peek() == &Token::LParen {
-                            let (constraint_modifiers, _, _, _) = self.modifier_list()?;
+                            let (constraint_modifiers, held, _, _, _) = self.modifier_list()?;
+                            gives = (constraint_modifiers.clone(), held.clone());
+                            if !class_redeclares_lost() {
+                                redeclares.extend(held);
+                            }
                             if std::env::var_os("OXIDELICA_NO_CONSTRAINT_MODIFIERS").is_none() {
                                 for (key, value) in constraint_modifiers {
                                     if !modifiers.iter().any(|(k, _)| *k == key) {
@@ -194,6 +227,7 @@ impl Parser {
                                 }
                             }
                         }
+                        constraint_gives = Some(gives);
                     }
                     Token::If => {
                         self.bump();
@@ -233,6 +267,7 @@ impl Parser {
                 scope,
                 replaceable,
                 constrained_by,
+                constraint_gives,
                 condition,
                 redeclares,
                 redeclaration,
@@ -244,6 +279,7 @@ impl Parser {
                 annotations: annotated.kept,
                 // Nothing is expanded yet; flattening sets it on the
                 // elements it makes.
+                final_modifiers,
                 element_of_an_array: false,
             });
             match self.bump() {
@@ -296,15 +332,18 @@ impl Parser {
         let mut redeclares = Vec::new();
         let mut each_names = Vec::new();
         let mut broken = Vec::new();
+        let mut finals = Vec::new();
         // An empty list, `Interface()`, modifies nothing.
         if self.peek() == &Token::RParen {
             self.bump();
-            return Ok((modifiers, redeclares, each_names, broken));
+            return Ok((modifiers, redeclares, each_names, broken, finals));
         }
         loop {
             let mut has_each = false;
+            let mut has_final = false;
             while matches!(self.peek(), Token::Final | Token::Each) {
                 has_each |= self.peek() == &Token::Each;
+                has_final |= self.peek() == &Token::Final;
                 self.bump();
             }
             if self.peek() == &Token::Break {
@@ -323,20 +362,31 @@ impl Parser {
                     broken.push(Deselect::Component(self.component_ref()?));
                 }
             } else if self.peek() == &Token::Redeclare {
-                redeclares.push(self.redeclaration()?);
+                let (redeclare, inside, value) = self.redeclaration()?;
+                // `redeclare Real a = 6` gives `a` what `a = 6` would.
+                if let Some(value) = value {
+                    modifiers.push((redeclare.name.clone(), value));
+                }
+                redeclares.push(redeclare);
+                redeclares.extend(inside);
             } else {
                 let name = self.component_ref()?;
                 if has_each {
                     each_names.push(name.clone());
                 }
+                if has_final {
+                    finals.push(name.clone());
+                }
                 if self.peek() == &Token::LParen {
-                    let (nested, nested_redeclares, nested_each, _nested_break) =
+                    let (nested, nested_redeclares, nested_each, nested_break, nested_final) =
                         self.modifier_list()?;
+                    self.leaves_nothing_out(&nested_break)?;
                     modifiers.extend(
                         nested
                             .into_iter()
                             .map(|(sub, value)| (format!("{name}.{sub}"), value)),
                     );
+                    finals.extend(nested_final.into_iter().map(|sub| format!("{name}.{sub}")));
                     each_names.extend(nested_each.into_iter().map(|sub| format!("{name}.{sub}")));
                     redeclares.extend(nested_redeclares.into_iter().map(|mut r| {
                         r.name = format!("{name}.{}", r.name);
@@ -378,7 +428,25 @@ impl Parser {
                 }
             }
         }
-        Ok((modifiers, redeclares, each_names, broken))
+        // 7.2: one modifier per element in one list. Written twice,
+        // `a(k = 3, k = 4)` kept the first and said nothing.
+        if !crate::flatten::modifiers_unheld() {
+            for (nth, (name, _)) in modifiers.iter().enumerate() {
+                if modifiers[..nth].iter().any(|(other, _)| other == name) {
+                    return Err(self.err(format!("`{name}` is modified twice in one list")));
+                }
+            }
+        }
+        Ok((modifiers, redeclares, each_names, broken, finals))
+    }
+
+    /// Refuse a `break` where nothing is extended: 7.4 gives it to the
+    /// `extends` clause, and on a component it was read and dropped.
+    fn leaves_nothing_out(&self, broken: &[Deselect]) -> Result<(), ParseError> {
+        match broken.is_empty() || crate::flatten::modifiers_unheld() {
+            true => Ok(()),
+            false => Err(self.err("`break` is written in an `extends` clause only".to_string())),
+        }
     }
 
     /// Whether the current token closes a modifier or the whole list.
@@ -394,9 +462,19 @@ impl Parser {
 
     /// `redeclare [replaceable] Type name(modifiers) [constrainedby C]`
     /// inside a modifier list.
-    pub(super) fn redeclaration(&mut self) -> Result<Redeclare, ParseError> {
+    ///
+    /// What the modifiers of a redeclared component redeclare in their
+    /// turn comes back beside it, under the component's own name:
+    /// `redeclare D a(redeclare package S = Q)` is the `a.S` that
+    /// `a(redeclare package S = Q)` would have written, and goes down
+    /// the same road.
+    pub(super) fn redeclaration(
+        &mut self,
+    ) -> Result<(Redeclare, Vec<Redeclare>, Option<Expr>), ParseError> {
         self.expect(&Token::Redeclare, "redeclare")?;
+        let mut replaceable = false;
         while matches!(self.peek(), Token::Replaceable | Token::Final | Token::Each) {
+            replaceable |= self.peek() == &Token::Replaceable;
             self.bump();
         }
         // `redeclare package Medium = Oil` swaps a class alias.
@@ -421,8 +499,14 @@ impl Parser {
             // for their characteristics this way.
             let mut modifiers = Vec::new();
             let mut each_modifiers = Vec::new();
+            let mut inside = Vec::new();
             if self.peek() == &Token::LParen {
-                (modifiers, _, each_modifiers, _) = self.modifier_list()?;
+                let broken;
+                (modifiers, inside, each_modifiers, broken, _) = self.modifier_list()?;
+                self.leaves_nothing_out(&broken)?;
+            }
+            if class_redeclares_lost() {
+                inside.clear();
             }
             if self.peek() == &Token::ConstrainedBy {
                 self.bump();
@@ -432,21 +516,64 @@ impl Parser {
                 }
             }
             self.opt_string();
-            return Ok(Redeclare {
+            let redeclare = Redeclare {
                 name,
                 type_name: target,
                 modifiers,
                 each_modifiers,
                 class_level: true,
-            });
+                inside,
+                dimensions: Vec::new(),
+                replaceable,
+                variability: None,
+                causality: None,
+            };
+            return Ok((redeclare, Vec::new(), None));
+        }
+        // A variable may repeat its prefixes, or tighten them.
+        let mut variability = None;
+        let mut causality = None;
+        loop {
+            match self.peek() {
+                Token::Parameter => variability = Some(Variability::Parameter),
+                Token::Constant => variability = Some(Variability::Constant),
+                Token::Discrete => variability = Some(Variability::Discrete),
+                Token::Input => causality = Some(Causality::Input),
+                Token::Output => causality = Some(Causality::Output),
+                _ => break,
+            }
+            self.bump();
         }
         let type_name = self.dotted_name("redeclared type")?;
         let name = self.ident("redeclared component name")?;
-        let (modifiers, each_modifiers) = if self.peek() == &Token::LParen {
-            let (modifiers, _, each_modifiers, _) = self.modifier_list()?;
-            (modifiers, each_modifiers)
+        // `redeclare D a[2]` repeats the lengths of what it replaces.
+        let dimensions = match self.peek() == &Token::LBracket {
+            true => self.type_dimensions()?,
+            false => Vec::new(),
+        };
+        let (modifiers, each_modifiers, inside) = if self.peek() == &Token::LParen {
+            let (modifiers, inside, each_modifiers, broken, _) = self.modifier_list()?;
+            self.leaves_nothing_out(&broken)?;
+            (modifiers, each_modifiers, inside)
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
+        };
+        let value = match self.peek() == &Token::Assign {
+            true => {
+                self.bump();
+                self.modifier_value()?
+            }
+            false => None,
+        };
+        let inside = match inner_redeclares_lost() {
+            true => Vec::new(),
+            false => inside
+                .into_iter()
+                .map(|r| Redeclare {
+                    name: format!("{name}.{}", r.name),
+                    ..r
+                })
+                .collect(),
         };
         if self.peek() == &Token::ConstrainedBy {
             self.bump();
@@ -456,13 +583,19 @@ impl Parser {
             }
         }
         self.opt_string();
-        Ok(Redeclare {
+        let redeclare = Redeclare {
             name,
             type_name,
             modifiers,
             each_modifiers,
             class_level: false,
-        })
+            inside: Vec::new(),
+            dimensions,
+            replaceable,
+            variability,
+            causality,
+        };
+        Ok((redeclare, inside, value))
     }
 
     /// A dotted component reference: `a.b.c`.
@@ -475,4 +608,17 @@ impl Parser {
         }
         Ok(name)
     }
+}
+
+/// Whether a redeclaration written inside the modifiers of another is
+/// dropped, as it was: `OXIDELICA_INNER_REDECLARES_LOST`, so that one
+/// binary gives both halves of a measurement.
+pub(crate) fn inner_redeclares_lost() -> bool {
+    std::env::var_os("OXIDELICA_INNER_REDECLARES_LOST").is_some()
+}
+
+/// Whether what a class-level redeclaration or a short definition
+/// redeclares inside its target is dropped, as it was: `OXIDELICA_CLASS_REDECLARES_LOST`.
+pub(crate) fn class_redeclares_lost() -> bool {
+    std::env::var_os("OXIDELICA_CLASS_REDECLARES_LOST").is_some()
 }

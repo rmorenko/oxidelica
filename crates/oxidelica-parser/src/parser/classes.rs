@@ -67,17 +67,20 @@ impl Parser {
         if self.peek() == &Token::Extends {
             self.bump();
             let name = self.dotted_name("the class being extended")?;
-            let (modifiers, redeclares, _each, broken) = if self.peek() == &Token::LParen {
-                self.modifier_list()?
-            } else {
-                (Vec::new(), Vec::new(), Vec::new(), Vec::new())
-            };
+            let (modifiers, redeclares, _each, broken, final_modifiers) =
+                if self.peek() == &Token::LParen {
+                    self.modifier_list()?
+                } else {
+                    (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+                };
             let inherited = Extend {
                 base: name.clone(),
                 modifiers,
+                final_modifiers,
                 broken,
                 redeclares,
                 from_base: true,
+                protected: false,
             };
             return self.class_body(
                 kind,
@@ -128,10 +131,10 @@ impl Parser {
             // primitive it holds.
             if is_predefined(&target) {
                 let alias_dimensions = self.type_dimensions()?;
-                let (attributes, unit) = if self.peek() == &Token::LParen {
+                let (attributes, unit, alias_finals) = if self.peek() == &Token::LParen {
                     self.type_attributes()?
                 } else {
-                    (Vec::new(), None)
+                    (Vec::new(), None, Vec::new())
                 };
                 self.opt_string();
                 if self.peek() == &Token::Annotation {
@@ -147,6 +150,7 @@ impl Parser {
                     alias_of: Some((target, attributes)),
                     alias_dimensions,
                     alias_unit: unit,
+                    alias_finals,
                     alias_causality,
                     ..ClassDef::empty()
                 })));
@@ -158,8 +162,11 @@ impl Parser {
             // declaration goes. The pumps of the standard library ask
             // for their characteristics this way.
             let mut modifiers = Vec::new();
+            let mut redeclares = Vec::new();
+            let mut broken = Vec::new();
+            let mut final_modifiers = Vec::new();
             if self.peek() == &Token::LParen {
-                modifiers = self.modifier_list()?.0;
+                (modifiers, redeclares, _, broken, final_modifiers) = self.modifier_list()?;
             }
             let mut constrained_by = None;
             if self.peek() == &Token::ConstrainedBy {
@@ -205,9 +212,21 @@ impl Parser {
                 kind,
                 ClassKind::Model | ClassKind::Block | ClassKind::Record
             ) && std::env::var_os("OXIDELICA_SHORT_MODELS_AS_ALIASES").is_none();
+            // And what a short model redeclares or leaves out has no road
+            // but this one: `model StandardWater = Pipes(redeclare
+            // package Medium = Water)` ran with the medium `Pipes`
+            // declares, and said nothing. In a package a value may name
+            // something as well, since a package holds constants and no
+            // parameters, and there is no prefix for it to want.
+            // `OXIDELICA_SHORT_MODELS_FORGET=1` keeps the old reading.
+            let whole = matches!(kind, ClassKind::Model | ClassKind::Block)
+                && of_a_class
+                && std::env::var_os("OXIDELICA_SHORT_MODELS_FORGET").is_none();
+            let writes_more = whole && !(redeclares.is_empty() && broken.is_empty());
+            let names_settle = whole && self.holder == ClassKind::Package;
             if (kind == ClassKind::Function || of_a_class)
-                && !modifiers.is_empty()
-                && modifiers.iter().all(|(_, value)| literal(value))
+                && (!modifiers.is_empty() || writes_more)
+                && (names_settle || modifiers.iter().all(|(_, value)| literal(value)))
                 && !replaceable
                 && !redeclaration
                 && constrained_by.is_none()
@@ -221,9 +240,17 @@ impl Parser {
                     extends: vec![Extend {
                         base: target,
                         modifiers,
-                        redeclares: Vec::new(),
-                        broken: Vec::new(),
+                        final_modifiers,
+                        redeclares: match writes_more {
+                            true => redeclares,
+                            false => Vec::new(),
+                        },
+                        broken: match writes_more {
+                            true => broken,
+                            false => Vec::new(),
+                        },
                         from_base: false,
+                        protected: false,
                     }],
                     ..ClassDef::empty()
                 })));
@@ -235,6 +262,10 @@ impl Parser {
                 redeclaration,
                 constrained_by,
                 modifiers,
+                redeclares: match super::class_redeclares_lost() {
+                    true => Vec::new(),
+                    false => redeclares,
+                },
                 connector: kind == ClassKind::Connector,
                 causality: alias_causality,
             }));
@@ -245,6 +276,7 @@ impl Parser {
         let mut alias_of = None;
         let mut alias_dimensions = Vec::new();
         let mut alias_unit = None;
+        let mut alias_finals = Vec::new();
         let mut enumeration = Vec::new();
         // A `type` is usually the short form, `type Voltage = Real(...)`,
         // but the long one is a class body like any other - the standard
@@ -260,8 +292,9 @@ impl Parser {
                 let base = self.dotted_name("aliased type")?;
                 alias_dimensions = self.type_dimensions()?;
                 let modifiers = if self.peek() == &Token::LParen {
-                    let (modifiers, unit) = self.type_attributes()?;
+                    let (modifiers, unit, finals) = self.type_attributes()?;
                     alias_unit = unit;
+                    alias_finals = finals;
                     modifiers
                 } else {
                     Vec::new()
@@ -282,6 +315,7 @@ impl Parser {
                 alias_of,
                 alias_dimensions,
                 alias_unit,
+                alias_finals,
                 enumeration,
                 ..ClassDef::empty()
             })));
@@ -296,6 +330,24 @@ impl Parser {
     /// `redeclare record extends X` already has - its own body may add
     /// more.
     fn class_body(
+        &mut self,
+        kind: ClassKind,
+        name: String,
+        partial: bool,
+        encapsulated: bool,
+        expandable: bool,
+        inherited: Vec<Extend>,
+    ) -> Result<ClassItem, ParseError> {
+        // Whose body this is is known to what is written inside it, and
+        // forgotten again on the way out.
+        let outside = std::mem::replace(&mut self.holder, kind);
+        let read = self.class_body_inside(kind, name, partial, encapsulated, expandable, inherited);
+        self.holder = outside;
+        read
+    }
+
+    /// The body itself, read with `holder` set to its kind.
+    fn class_body_inside(
         &mut self,
         kind: ClassKind,
         name: String,
@@ -406,7 +458,9 @@ impl Parser {
                     when_clauses.push(self.when_clause()?);
                 }
                 Token::Extends => {
-                    extends.push(self.extends_clause()?);
+                    let mut clause = self.extends_clause()?;
+                    clause.protected = in_protected;
+                    extends.push(clause);
                 }
                 Token::Connect => {
                     connects.push(self.connect_clause()?);
@@ -562,6 +616,7 @@ impl Parser {
             alias_of,
             alias_causality: Causality::None,
             alias_dimensions,
+            alias_finals: Vec::new(),
             alias_unit,
             enumeration,
             nested,
@@ -708,11 +763,12 @@ impl Parser {
     pub(super) fn extends_clause(&mut self) -> Result<Extend, ParseError> {
         self.expect(&Token::Extends, "extends")?;
         let base = self.dotted_name("base class name")?;
-        let (modifiers, redeclares, _each, broken) = if self.peek() == &Token::LParen {
-            self.modifier_list()?
-        } else {
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new())
-        };
+        let (modifiers, redeclares, _each, broken, final_modifiers) =
+            if self.peek() == &Token::LParen {
+                self.modifier_list()?
+            } else {
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            };
         self.opt_string();
         if self.peek() == &Token::Annotation {
             self.annotation_body(&mut Annotated::default())?;
@@ -721,9 +777,11 @@ impl Parser {
         Ok(Extend {
             base,
             modifiers,
+            final_modifiers,
             broken,
             redeclares,
             from_base: false,
+            protected: false,
         })
     }
 
@@ -754,15 +812,25 @@ impl Parser {
         self.expect(&Token::LParen, "type attributes")?;
         let mut out = Vec::new();
         let mut unit = None;
+        let mut finals = Vec::new();
+        let mut written: Vec<String> = Vec::new();
         loop {
             // `type Angle = Real(final unit = "rad")` - `final` forbids
             // anyone downstream from setting the attribute again, and
             // `each` spreads one value over an array. Neither changes
-            // the value, so both are read and dropped.
+            // the value: the first is kept by name, the second dropped.
+            let mut has_final = false;
             while matches!(self.peek(), Token::Final | Token::Each) {
-                self.bump();
+                has_final |= self.bump() == Token::Final;
             }
             let name = self.ident("attribute name")?;
+            if written.contains(&name) && !crate::flatten::modifiers_unheld() {
+                return Err(self.err(format!("`{name}` is modified twice in one list")));
+            }
+            written.push(name.clone());
+            if has_final {
+                finals.push(name.clone());
+            }
             self.expect(&Token::Assign, "`=` in a type attribute")?;
             // The unit string feeds the dimensional check; the other
             // descriptive attributes are kept as opaque text and
@@ -802,7 +870,7 @@ impl Parser {
                 }
             }
         }
-        Ok((out, unit))
+        Ok((out, unit, finals))
     }
 
     /// A class-level `annotation ( ... ) ;`.
@@ -1037,7 +1105,7 @@ impl Parser {
 
     /// `[4]` after the type a short definition names: a type that is
     /// an array rather than a value.
-    fn type_dimensions(&mut self) -> Result<Vec<Expr>, ParseError> {
+    pub(super) fn type_dimensions(&mut self) -> Result<Vec<Expr>, ParseError> {
         let mut dimensions = Vec::new();
         if self.peek() != &Token::LBracket {
             return Ok(dimensions);

@@ -1158,6 +1158,35 @@ fn substitute_class_constants_at(
     substitute_at(expr, registry, scope, imports, shadow, depth, false)
 }
 
+/// Whether the head of the dotted `name` is a component this class
+/// declares or inherits while a package outside goes by the same name:
+/// the component is the nearer one (5.3.1). A package's own constants
+/// are read on the road below, so only another class is asked.
+/// `OXIDELICA_PACKAGE_OVER_COMPONENT` keeps the package.
+pub(super) fn a_component_hides_the_package(
+    registry: &HashMap<&str, &ClassDef>,
+    name: &str,
+    scope: &str,
+    imports: &[(String, String)],
+    shadow: &[&str],
+) -> bool {
+    let Some((head, _)) = name.split_once('.') else {
+        return false;
+    };
+    // What the class declares is held for it, and says no to most names
+    // before the registry is walked.
+    let head = head.split('[').next().unwrap_or(head);
+    let declared = shadow.contains(&head)
+        || registry
+            .get(scope)
+            .is_some_and(|class| class.kind != ClassKind::Package)
+            && declared_in(registry, head, scope);
+    declared
+        && std::env::var_os("OXIDELICA_PACKAGE_OVER_COMPONENT").is_none()
+        && lookup(registry, head, scope, imports)
+            .is_some_and(|found| found.kind == ClassKind::Package)
+}
+
 /// See [`substitute_class_constants`]. `settle_calls` says whether a
 /// call to a library function is to be worked out here as well, which
 /// is what a constant's own binding needs - `2*Modelica.Math.asin(1)`
@@ -1175,6 +1204,13 @@ fn substitute_at(
 ) -> Expr {
     let recur = |e: &Expr| substitute_at(e, registry, scope, imports, shadow, depth, settle_calls);
     match expr {
+        // `d.k` of a component `d` is that component's, whatever package
+        // of that name stands further out.
+        Expr::Ref(name)
+            if a_component_hides_the_package(registry, name, scope, imports, shadow) =>
+        {
+            expr.clone()
+        }
         Expr::Ref(name) if name.contains('.') => {
             match class_constant_at(registry, name, scope, imports, depth) {
                 Some(value) if class_constant_is_boolean(registry, name, scope, imports, depth) => {
@@ -1566,11 +1602,11 @@ pub(super) fn names_of_the_top<'a>(
             let top = top.borrow();
             expr.for_each(&mut |inner| {
                 if let Expr::Ref(name) = inner {
-                    if !name.contains('.')
-                        && !names.contains(&name.as_str())
-                        && declared_in(registry, name, &top)
-                    {
-                        names.push(name);
+                    // A dotted name is held back by its head, the
+                    // component the path starts from.
+                    let head = name.split(['.', '[']).next().unwrap_or(name);
+                    if !names.contains(&head) && declared_in(registry, head, &top) {
+                        names.push(head);
                     }
                 }
             });

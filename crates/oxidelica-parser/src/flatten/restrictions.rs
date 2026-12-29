@@ -69,7 +69,7 @@ pub(super) fn nothing_reaches_inside<'a>(
                     .iter()
                     .any(|one| one.name == member && one.protected);
         });
-        kept
+        kept || brought_behind(registry, found, member, 0)
     };
 
     // Naming the member: `m.inertia` anywhere a value is written.
@@ -100,6 +100,88 @@ pub(super) fn nothing_reaches_inside<'a>(
             own[&component]
         )),
     }
+}
+
+/// Whether a restriction on `extends` is left unasked, as it was:
+/// `OXIDELICA_EXTENDS_UNHELD=1`.
+fn extends_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_EXTENDS_UNHELD").is_some())
+}
+
+/// The class an `extends` names, itself where it names itself.
+fn base_of<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    class: &ClassDef,
+    extend: &Extend,
+) -> Option<&'c ClassDef> {
+    match extend.from_base {
+        true => super::inheritance::inherited_class(registry, class, &extend.base, 0),
+        false => lookup(registry, &extend.base, &class.name, &class.imports),
+    }
+}
+
+/// Whether a class has a member only by an `extends` it wrote under
+/// `protected`.
+fn brought_behind(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    member: &str,
+    depth: usize,
+) -> bool {
+    if extends_unheld() || depth > MAX_DEPTH {
+        return false;
+    }
+    class.extends.iter().any(|extend| {
+        base_of(registry, class, extend)
+            .filter(|base| base.name != class.name)
+            .is_some_and(|base| match extend.protected {
+                true => !matches!(
+                    element(registry, base, member),
+                    Element::Missing | Element::Unknown
+                ),
+                false => brought_behind(registry, base, member, depth + 1),
+            })
+    })
+}
+
+/// Refuse a class that comes to extend itself (7.1), and one that
+/// extends a package without being one (7.1.3).
+///
+/// `model A extends A;` ran as though the clause were not there.
+pub(super) fn every_base_may_be_one(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+) -> Result<(), String> {
+    if extends_unheld() {
+        return Ok(());
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    let mut ahead = vec![class];
+    while let Some(step) = ahead.pop() {
+        for extend in &step.extends {
+            let Some(base) = base_of(registry, step, extend) else {
+                continue;
+            };
+            // One that redeclares what it inherited goes by its name.
+            if base.name == class.name && !extend.from_base {
+                return Err(format!("`{}` extends itself", class.name));
+            }
+            if base.kind == ClassKind::Package && step.kind != ClassKind::Package {
+                return Err(format!(
+                    "`{}` is a {} and extends the package `{}`",
+                    step.name,
+                    super::stands_in::kind_word(step.kind),
+                    base.name
+                ));
+            }
+            if !seen.contains(&base.name.as_str()) {
+                seen.push(&base.name);
+                ahead.push(base);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Refuse naming a class that the class holding it keeps back.
@@ -275,6 +357,367 @@ pub(super) fn every_output_of_a_block_is_settled_inside(
              which is what makes it a block rather than a model"
         )),
     }
+}
+
+/// Whether a redeclaration is taken as it comes, aimed at something or
+/// not: `OXIDELICA_REDECLARES_UNHELD=1`, the old reading.
+pub(super) fn redeclares_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARES_UNHELD").is_some())
+}
+
+/// What a class has under a name, for a redeclaration to replace.
+enum Element {
+    /// Something that may be reached.
+    Open,
+    /// A component the class keeps to itself.
+    KeptBack,
+    /// Nothing, and every base was asked.
+    Missing,
+    /// Nothing was found, and not every base could be.
+    Unknown,
+    /// Something a class on the way gave a value written `final`.
+    Settled,
+}
+
+fn element(registry: &HashMap<&str, &ClassDef>, class: &ClassDef, name: &str) -> Element {
+    let mut found = None;
+    let mut whole = true;
+    with_bases(registry, class, 0, &mut |step| {
+        if let Some(held) = step
+            .components
+            .iter()
+            .find(|c| c.name == name && !c.redeclaration)
+        {
+            found = Some(match held.protected {
+                true => Element::KeptBack,
+                false => Element::Open,
+            });
+        } else if step.class_aliases.iter().any(|a| a.name == name)
+            || registry.contains_key(format!("{}.{name}", step.name).as_str())
+        {
+            found = found.take().or(Some(Element::Open));
+        }
+        whole = whole
+            && step.alias_of.is_none()
+            // The literals are all it declares, and `start` is not one.
+            && step.enumeration.is_empty()
+            && step.extends.iter().all(|extend| match extend.from_base {
+                true => false,
+                false => lookup(registry, &extend.base, &step.name, &step.imports)
+                    .is_some_and(|base| base.name != step.name),
+            });
+    });
+    match (found, whole) {
+        (Some(element), _) => element,
+        (None, true) => Element::Missing,
+        (None, false) => Element::Unknown,
+    }
+}
+
+/// Whether a name written `final` is the one a path leads to, or one
+/// the path goes through.
+fn reached(finals: &[String], path: &str) -> bool {
+    finals.iter().any(|name| {
+        path.strip_prefix(name.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    })
+}
+
+/// What a path of names leads to from a class: `b.a` is the `a` of what
+/// the component `b` is of. Followed only where a component says of
+/// itself what it is, since a replaceable one may be something else by
+/// the time the path is read. The class where the walk ended comes
+/// back with the answer, and the name it was asked for.
+fn element_at<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    class: &'c ClassDef,
+    path: &str,
+) -> (Element, String, String) {
+    let mut at = class;
+    let mut rest = path;
+    loop {
+        if let Some(found) = attribute_out_of_reach(registry, at, Some(rest)) {
+            return found;
+        }
+        let name = head(rest).to_string();
+        let below = rest.split_once('.').map(|(_, below)| below);
+        let mut last = false;
+        with_bases(registry, at, 0, &mut |step| {
+            last |= step
+                .extends
+                .iter()
+                .any(|e| reached(&e.final_modifiers, rest))
+                || below.is_some_and(|below| {
+                    step.components
+                        .iter()
+                        .any(|c| c.name == name && reached(&c.final_modifiers, below))
+                });
+        });
+        if last {
+            return (Element::Settled, at.name.clone(), rest.to_string());
+        }
+        let found = element(registry, at, &name);
+        let here = (at.name.clone(), name.clone());
+        let Some(below) = below else {
+            return (found, here.0, here.1);
+        };
+        // The first name is judged for being kept back, and those
+        // under it only for being there at all.
+        if !matches!(found, Element::Open) {
+            return (found, here.0, here.1);
+        }
+        let mut next = None;
+        let mut builtin = None;
+        with_bases(registry, at, 0, &mut |step| {
+            if let Some(held) = step.components.iter().find(|c| c.name == name) {
+                if !held.redeclaration && !attribute_of(&held.type_name, below) {
+                    builtin = Some(held.type_name.clone());
+                }
+                next = match held.replaceable || held.redeclaration {
+                    true => None,
+                    false => settled(registry, at, step, &held.type_name, &step.imports),
+                };
+            }
+        });
+        if let Some(builtin) = builtin {
+            return (Element::Missing, builtin, below.to_string());
+        }
+        match next {
+            Some(class) => at = class,
+            None => return (Element::Unknown, here.0, here.1),
+        }
+        rest = below;
+    }
+}
+
+/// The class a type name written in `writer` leads to, where nothing
+/// from outside can lead it elsewhere. `Medium.State` with a replaceable
+/// `Medium` is whatever the medium handed in has under `State`, and the
+/// default's fields are no judge of that. The aliases are asked for
+/// from `whole`, since a class further out may replace what a base
+/// declares.
+fn settled<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    whole: &ClassDef,
+    writer: &ClassDef,
+    type_name: &str,
+    imports: &[(String, String)],
+) -> Option<&'c ClassDef> {
+    let first = head(type_name);
+    let mut open = false;
+    with_bases(registry, whole, 0, &mut |step| {
+        open |= step
+            .class_aliases
+            .iter()
+            .any(|a| a.name == first && (a.replaceable || a.redeclaration));
+    });
+    match open {
+        true => None,
+        false => lookup(registry, type_name, &writer.name, imports),
+    }
+}
+
+/// Whether a modifier of something the class does not have is dropped
+/// without a word: `OXIDELICA_MODIFIERS_UNHELD=1`, the old reading.
+pub(crate) fn modifiers_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_MODIFIERS_UNHELD").is_some())
+}
+
+/// Whether a predefined type has an attribute (4.9). A name that is no
+/// predefined type has none of these to be judged by.
+pub(crate) fn attribute_of(builtin: &str, attribute: &str) -> bool {
+    match builtin {
+        "Real" => matches!(
+            attribute,
+            "quantity"
+                | "unit"
+                | "displayUnit"
+                | "min"
+                | "max"
+                | "start"
+                | "fixed"
+                | "nominal"
+                | "unbounded"
+                | "stateSelect"
+        ),
+        "Integer" => matches!(attribute, "quantity" | "min" | "max" | "start" | "fixed"),
+        "Boolean" | "String" => matches!(attribute, "quantity" | "start" | "fixed"),
+        _ => true,
+    }
+}
+
+/// The attribute a path from a type names and the type does not have,
+/// or has given for good. The type is followed through its short
+/// definitions down to the predefined one, and what those definitions
+/// write is judged too.
+fn attribute_out_of_reach<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    class: &'c ClassDef,
+    asked: Option<&str>,
+) -> Option<(Element, String, String)> {
+    let mut at = class;
+    let mut names: Vec<&str> = asked.into_iter().collect();
+    for _ in 0..MAX_DEPTH {
+        let (target, written) = at.alias_of.as_ref()?;
+        if let Some(name) = names.iter().find(|name| reached(&at.alias_finals, name)) {
+            return Some((Element::Settled, at.name.clone(), name.to_string()));
+        }
+        names.extend(written.iter().map(|(name, _)| name.as_str()));
+        if matches!(target.as_str(), "Real" | "Integer" | "Boolean" | "String") {
+            return names
+                .into_iter()
+                .find(|name| !attribute_of(target, name))
+                .map(|name| (Element::Missing, target.clone(), name.to_string()));
+        }
+        at = lookup(registry, target, &at.name, &at.imports).filter(|on| on.name != at.name)?;
+    }
+    None
+}
+
+/// Refuse a modifier of an element there is not (7.2).
+///
+/// `Resistor r(r = 100)` for `R = 100` left the resistance at its
+/// default and ran. What the class is cannot always be told from here -
+/// a base reached through a medium, an alias of a type - and there
+/// nothing is said.
+pub(super) fn every_modifier_has_its_element(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if modifiers_unheld() {
+        return Ok(());
+    }
+    let why = |found: &Element, of: &str, name: &str| match found {
+        Element::Missing => Some(format!("`{of}` declares no `{name}`")),
+        Element::Settled => Some(format!("`{of}` gave `{name}` a `final` value")),
+        _ => None,
+    };
+    let judge = |target: Option<&ClassDef>, modifiers: &[(String, Expr)]| {
+        let Some(target) = target else {
+            return Ok(());
+        };
+        for (path, _) in modifiers {
+            let (found, of, name) = element_at(registry, target, path);
+            let Some(why) = why(&found, &of, &name) else {
+                continue;
+            };
+            return Err(format!(
+                "`{}` modifies `{path}` of `{}`, and {why}",
+                class.name, target.name
+            ));
+        }
+        Ok(())
+    };
+    for component in &class.components {
+        let target = settled(registry, class, class, &component.type_name, imports);
+        judge(target, &component.modifiers)?;
+        if let Some((found, of, name)) =
+            target.and_then(|on| attribute_out_of_reach(registry, on, None))
+        {
+            return Err(format!(
+                "`{}` is of the type `{}`, which modifies `{name}`, and {}",
+                component.name,
+                component.type_name,
+                why(&found, &of, &name).unwrap_or_default()
+            ));
+        }
+    }
+    for extend in class.extends.iter().filter(|e| !e.from_base) {
+        judge(
+            lookup(registry, &extend.base, &class.name, imports),
+            &extend.modifiers,
+        )?;
+    }
+    Ok(())
+}
+
+/// Refuse a redeclaration that has nothing to replace, that reaches
+/// what a class keeps back, or that is written twice.
+///
+/// `B b(redeclare D q)` where `B` has no `q` was dropped without a
+/// word, so a misspelt name left the default standing and the run gave
+/// the number of the model nobody asked for.
+pub(super) fn every_redeclaration_has_its_element(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if redeclares_unheld() {
+        return Ok(());
+    }
+    let judge = |target: &ClassDef, redeclares: &[Redeclare], outside: bool| {
+        for (nth, one) in redeclares.iter().enumerate() {
+            let (found, of, name) = element_at(registry, target, &one.name);
+            match found {
+                Element::Missing => {
+                    return Err(format!(
+                        "`{}` redeclares `{}` of `{}`, and `{of}` declares no `{name}`",
+                        class.name, one.name, target.name
+                    ))
+                }
+                Element::KeptBack if outside => {
+                    return Err(format!(
+                        "`{}` redeclares `{name}` of `{}`, which keeps it `protected`",
+                        class.name, target.name
+                    ))
+                }
+                _ => {}
+            }
+            if redeclares[..nth].iter().any(|other| other.name == one.name) {
+                return Err(format!(
+                    "`{}` redeclares `{}` of `{}` twice",
+                    class.name, one.name, target.name
+                ));
+            }
+        }
+        Ok(())
+    };
+    for component in class.components.iter().filter(|c| !c.redeclares.is_empty()) {
+        if let Some(of) = settled(registry, class, class, &component.type_name, imports) {
+            judge(of, &component.redeclares, true)?;
+        }
+    }
+    let mut bases = Vec::new();
+    for extend in &class.extends {
+        let base = match extend.from_base {
+            true => super::inheritance::inherited_class(registry, class, &extend.base, 0),
+            false => lookup(registry, &extend.base, &class.name, imports),
+        };
+        if let Some(base) = base {
+            judge(base, &extend.redeclares, false)?;
+        }
+        bases.push(base);
+    }
+    // One written in the body replaces what the class inherits.
+    let inherited = |name: &str| {
+        bases.iter().any(|base| {
+            base.is_none_or(|base| !matches!(element(registry, base, name), Element::Missing))
+        })
+    };
+    let written = class
+        .components
+        .iter()
+        .filter(|c| c.redeclaration)
+        .map(|c| &c.name)
+        .chain(
+            class
+                .class_aliases
+                .iter()
+                .filter(|a| a.redeclaration)
+                .map(|a| &a.name),
+        );
+    for name in written {
+        if !inherited(name) {
+            return Err(format!(
+                "`{}` redeclares `{name}`, which it does not inherit",
+                class.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The name a dotted or subscripted reference starts from.
@@ -577,6 +1020,196 @@ pub(super) fn every_input_is_given_a_value(
              holding it, or by a connection, and none of those is written here"
         )),
     }
+}
+
+/// Refuse a `Real` where a class asks for a place or a literal of an
+/// enumeration, and an enumeration where it asks for a number (6.7, 10.5).
+///
+/// Asked before flattening, since an enumeration is an `Integer` from
+/// there on and a parameter is its value. Only a name with nothing in it
+/// to resolve but the declaration beside it is judged.
+/// `OXIDELICA_KINDS_UNSEEN` takes them as before.
+pub(super) fn every_value_is_of_its_kind(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if std::env::var_os("OXIDELICA_KINDS_UNSEEN").is_some() {
+        return Ok(());
+    }
+    let enumeration = |name: &str| {
+        lookup(registry, name, &class.name, imports).filter(|found| !found.enumeration.is_empty())
+    };
+    for component in &class.components {
+        let (name, Some(value)) = (&component.name, &component.binding) else {
+            continue;
+        };
+        let wanted = &component.type_name;
+        match value {
+            Expr::Number(_) | Expr::Bool(_) => {
+                if let Some(of) = enumeration(wanted) {
+                    return Err(format!(
+                        "`{name}` is of the enumeration `{}` and is given a value that is \
+                         none of its literals",
+                        of.name
+                    ));
+                }
+            }
+            Expr::Ref(written) if matches!(wanted.as_str(), "Real" | "Integer" | "Boolean") => {
+                let literal = written.rsplit_once('.').and_then(|(of, literal)| {
+                    enumeration(of).filter(|of| of.enumeration.iter().any(|one| one == literal))
+                });
+                if literal.is_some() {
+                    return Err(format!(
+                        "`{name}` is {wanted} and `{written}` a literal of an enumeration; \
+                         use `Integer()`"
+                    ));
+                }
+            }
+            // `E.a` and `F.a` are the same ordinal further on.
+            Expr::Ref(written) => {
+                let given = written.rsplit_once('.').and_then(|(of, literal)| {
+                    enumeration(of).filter(|of| of.enumeration.iter().any(|one| one == literal))
+                });
+                if let (Some(given), Some(of)) = (given, enumeration(wanted)) {
+                    if given.enumeration != of.enumeration || given.name != of.name {
+                        return Err(format!(
+                            "`{name}` is of the enumeration `{}` and `{written}` a literal of `{}`",
+                            of.name, given.name
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut misfit = None;
+    every_value(class, &mut |expr| {
+        expr.for_each(&mut |inside| {
+            if let (None, Expr::Call(called, given)) = (&misfit, inside) {
+                misfit = lookup(registry, called, &class.name, imports)
+                    .and_then(|function| argument_misfit(function, given));
+            }
+        });
+    });
+    if let Some(why) = misfit {
+        return Err(why);
+    }
+    // A continuous one is read at the run, by asking which place it
+    // names, and is left to that.
+    let reals: Vec<&str> = class
+        .components
+        .iter()
+        .filter(|c| c.type_name == "Real" && c.dimensions.is_empty())
+        .filter(|c| {
+            matches!(
+                c.variability,
+                Variability::Parameter | Variability::Constant
+            )
+        })
+        .map(|c| c.name.as_str())
+        .collect();
+    if reals.is_empty() {
+        return Ok(());
+    }
+    // A loop's own index hides a declaration of the same name.
+    let mut hidden: Vec<String> = Vec::new();
+    let mut real_place = None;
+    every_value(class, &mut |expr| {
+        expr.for_each(&mut |inside| match inside {
+            Expr::Comprehension(_, index, _) => hidden.push(index.clone()),
+            Expr::Index(_, places) => {
+                for place in places {
+                    if let Expr::Ref(name) = place {
+                        if real_place.is_none() && reals.contains(&name.as_str()) {
+                            real_place = Some(name.clone());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        });
+    });
+    match real_place.filter(|name| !hidden.contains(name) && !a_loop_counts(class, name)) {
+        Some(name) => Err(format!(
+            "`{name}` is Real and stands as a subscript of `{}`, where an Integer is wanted; \
+             use `integer()`",
+            class.name
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Why a literal argument does not fit the input it is given to: a
+/// fraction for an `Integer`, or a list of another length. What is not
+/// a literal is left to the reading that knows its value.
+fn argument_misfit(function: &ClassDef, given: &[Expr]) -> Option<String> {
+    if function.kind != ClassKind::Function || !function.extends.is_empty() {
+        return None;
+    }
+    let inputs = function
+        .components
+        .iter()
+        .filter(|c| c.causality == Causality::Input);
+    inputs.zip(given).find_map(|(input, value)| {
+        let place = format!("the input `{}` of `{}`", input.name, function.name);
+        match (value, input.dimensions.as_slice()) {
+            (Expr::Number(value), []) if input.type_name == "Integer" && value.fract() != 0.0 => {
+                Some(format!("{place} is an Integer and is given {value}"))
+            }
+            (Expr::Array(values), [Expr::Number(wanted)])
+                if values.iter().all(|one| matches!(one, Expr::Number(_)))
+                    && values.len() as f64 != *wanted =>
+            {
+                Some(format!(
+                    "{place} has {wanted} elements and is given {}",
+                    values.len()
+                ))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Whether a loop of this class counts with `name`.
+fn a_loop_counts(class: &ClassDef, name: &str) -> bool {
+    fn of_equation(loop_: &ForEquation, name: &str) -> bool {
+        loop_.variable == name
+            || loop_.body.iter().any(|item| match item {
+                ForBody::Nested(inside) => of_equation(inside, name),
+                ForBody::Branch(inside) => inside.branches.iter().any(|it| of_branch(it, name)),
+                _ => false,
+            })
+    }
+    fn of_branch(branch: &IfBranch, name: &str) -> bool {
+        branch.loops.iter().any(|it| of_equation(it, name))
+    }
+    fn of_statement(statement: &Statement, name: &str) -> bool {
+        match statement {
+            Statement::For(index, _, body) => {
+                index == name || body.iter().any(|inside| of_statement(inside, name))
+            }
+            Statement::While(_, body) => body.iter().any(|inside| of_statement(inside, name)),
+            Statement::If(branches) | Statement::When(branches) => branches
+                .iter()
+                .any(|it| it.body.iter().any(|inside| of_statement(inside, name))),
+            _ => false,
+        }
+    }
+    class
+        .for_equations
+        .iter()
+        .any(|loop_| of_equation(loop_, name))
+        || class
+            .if_equations
+            .iter()
+            .flat_map(|it| &it.branches)
+            .any(|it| of_branch(it, name))
+        || class
+            .algorithm
+            .iter()
+            .chain(&class.initial_algorithm)
+            .any(|statement| of_statement(statement, name))
 }
 
 /// The first reach into something kept back that this expression

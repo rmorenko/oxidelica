@@ -3644,3 +3644,439 @@ fn a_function_replaces_one_with_the_same_inputs() {
         assert!(said.contains(why), "{said}");
     }
 }
+
+/// A redeclaration written among the modifiers of another belongs to the
+/// component the outer one puts in: it was dropped, and the package or
+/// the part inside kept its default without a word.
+#[test]
+fn a_redeclaration_inside_a_redeclaration_is_carried_out() {
+    let classes = "package P constant Real k = 1; end P; package Q extends P(k = 6); end Q; \
+         model I Real z; end I; model G extends I; equation z = 1 + 0*time; end G; \
+         model H extends I; parameter Real c = 1; equation z = c*3 + 0*time; end H; \
+         model A extends I(z = 0*time); end A; \
+         model D extends I; replaceable package S = P; replaceable G g constrainedby I; \
+         equation z = S.k*10 + g.z; end D; \
+         model B replaceable A a constrainedby I; Real w = a.z; end B;";
+    let both = "redeclare D a(redeclare package S = Q, redeclare H g(c = 2))";
+    for body in [
+        format!("B b({both}); Real y = b.w;"),
+        format!("extends B({both}); Real y = w;"),
+        format!("extends B; {both}; Real y = w;"),
+        "B b(redeclare D a(redeclare package S = Q, g.z(start = 1))); Real y = b.w + 5;".into(),
+    ] {
+        assert_eq!(y_of(classes, &body), 66.0, "{body}");
+    }
+}
+
+/// A short model is a class of its own with everything it wrote on its
+/// target: what it redeclares, what it leaves out, and in a package a
+/// value given by the name of a constant.
+#[test]
+fn a_short_model_keeps_what_it_redeclares_and_names() {
+    let classes = "package P constant Real k = 1; end P; package Q extends P(k = 6); end Q; \
+         package Lib constant Real six = 6; \
+         model S replaceable package K = P; Real z = K.k + 0*time; end S; \
+         model V parameter Real p = 1; Real z = p + 0*time; end V; \
+         model W Real z = 6 + 0*time; Real u = 1/0; end W; \
+         model Sq = S(redeclare package K = Q); \
+         model Vn = V(p = six); model Vf = V(p = Lib.six); \
+         model Wb = W(break u); end Lib;";
+    for body in [
+        "Lib.Sq s; Real y = s.z;",
+        "Lib.Vn s; Real y = s.z;",
+        "Lib.Vf s; Real y = s.z;",
+        "Lib.Wb s; Real y = s.z;",
+        "model Here = Lib.S(redeclare package K = Q); Here s; Real y = s.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// A redeclaration from outside outranks the one a body between them
+/// wrote, as one written among the modifiers of an `extends` already was.
+#[test]
+fn a_redeclaration_from_outside_outranks_one_in_a_body() {
+    let classes = "model I Real z; end I; model A extends I(z = 1 + 0*time); end A; \
+         model D extends I(z = 6 + 0*time); end D; model E extends I(z = 7 + 0*time); end E; \
+         model B replaceable A a constrainedby I; Real w = a.z; end B; \
+         model B2 extends B; redeclare replaceable D a constrainedby I; end B2;";
+    assert_eq!(y_of(classes, "B2 b(redeclare E a); Real y = b.w;"), 7.0);
+    assert_eq!(y_of(classes, "B2 b; Real y = b.w;"), 6.0);
+}
+
+/// In a file that is a package, the model to run is the last one the
+/// package holds, and not a class that model keeps inside itself.
+#[test]
+fn a_class_inside_the_last_model_is_not_the_one_to_run() {
+    let classes = "model V parameter Real p = 1; Real z = p + 0*time; end V;";
+    for body in [
+        "model H extends V(p = 6); end H; H s; Real y = s.z;",
+        "model H = V(p = 6); H s; Real y = s.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// What a class redeclaration or a short definition redeclares inside
+/// its target reaches the components of that name, each instance and
+/// each alias its own, and a default goes away with what it wrote where
+/// a `constrainedby` says what every replacement is given.
+#[test]
+fn what_a_class_redeclaration_redeclares_inside_is_carried_out() {
+    let classes = "package P constant Real k = 1; end P; package Q extends P(k = 6); end Q; \
+         package Q2 extends P(k = 7); end Q2; model I Real z; end I; \
+         model A extends I(z = 1 + 0*time); end A; \
+         model S extends I; replaceable package K = P; parameter Real g = 1; \
+         equation z = g*K.k + 0*time; end S; model T0 extends S; end T0; \
+         model C replaceable model T = A constrainedby I; T t; Real w = t.z; end C; \
+         model N replaceable package Med = P; C c(redeclare model T = S(redeclare package K = Med)); end N; \
+         model F replaceable model T = S(redeclare replaceable package K = Q); replaceable model U = S; \
+         T t; U u; Real w = 10*t.z + u.z; end F; \
+         model L replaceable model T extends I(z = 1 + 0*time); end T; T t; Real w = t.z; end L; \
+         model D replaceable S a(g = 5, redeclare package K = Q) constrainedby S(g = 3); \
+         Real w = a.z; end D; \
+         model E replaceable A a[2] constrainedby I; Real w = a[2].z; end E;";
+    for (body, wanted) in [
+        (
+            "C c(redeclare model T = S(redeclare package K = Q)); C b; Real y = 10*c.w + b.w;",
+            61.0,
+        ),
+        (
+            "extends C; redeclare model T = S(g = 2, redeclare package K = Q); Real y = w;",
+            12.0,
+        ),
+        ("N n(redeclare package Med = Q); Real y = n.c.w;", 6.0),
+        ("F f; Real y = f.w;", 61.0),
+        ("F f(t(redeclare package K = Q2)); Real y = f.w;", 71.0),
+        (
+            "L l(redeclare model T = S(g = 2, redeclare package K = Q)); Real y = l.w;",
+            12.0,
+        ),
+        ("D d; Real y = d.w;", 30.0),
+        ("D d(redeclare T0 a); Real y = d.w;", 3.0),
+        ("E e(redeclare S a[2](each g = 6)); Real y = e.w;", 6.0),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}
+
+/// Sections 6.7 and 10.5: an enumeration is not a number, neither way,
+/// and a subscript is an Integer. The run would have taken all three,
+/// since an enumeration is its ordinal there and a parameter its value.
+#[test]
+fn a_value_of_another_kind_is_refused_before_it_is_a_number() {
+    let model = |body: &str| {
+        parse_model(&format!(
+            "package N type E = enumeration(a, b); type F = enumeration(a, b); \
+             function f input Integer n; input Real v[2]; output Real r; algorithm r := n + v[1]; end f; \
+             model M {body} \
+             annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;"
+        ))
+    };
+    for (body, why) in [
+        ("parameter E e = 2; Real y = time;", "none of its literals"),
+        ("Real y = E.b;", "a literal of an enumeration"),
+        ("parameter E e = F.a; Real y = time;", "a literal of `N.F`"),
+        (
+            "Real y = f(6.5, {1, 2}) + 0*time;",
+            "is an Integer and is given 6.5",
+        ),
+        (
+            "Real y = f(6, {1, 2, 3}) + 0*time;",
+            "has 2 elements and is given 3",
+        ),
+        (
+            "parameter Real r = 2; Real x[3] = {1, 2, 3}; Real y = x[r] + 0*time;",
+            "stands as a subscript",
+        ),
+    ] {
+        let said = model(body).unwrap_err().message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for body in [
+        "parameter E e = E.b; Real y = Integer(e) + 0*time;",
+        "Real y = f(6, {1, 2}) + 0*time;",
+        "parameter Integer i = 2; Real x[3] = {1, 2, 3}; Real y = x[i] + 0*time;",
+        "Real i = time; Real x[3]; Real y = x[2]; equation for i in 1:3 loop x[i] = i; end for;",
+        "Real i = time; Real y = sum({k[i] for i in 1:2}); parameter Real k[2] = {1, 1};",
+        "parameter E e = E.b; Real x[E] = {1, 2}; Real y = x[e] + 0*time;",
+    ] {
+        assert!(model(body).is_ok(), "{body}: {:?}", model(body).err());
+    }
+}
+
+/// Section 5.3.1: a name is looked for in the class before the ones
+/// around it, so `d.k` of a component `d` is its member and not the
+/// constant of a package `d` further out.
+#[test]
+fn a_component_is_nearer_than_a_package_of_its_name() {
+    let classes = "package d constant Real k = 7; end d; \
+         model A parameter Real k = 3; Real z = k + 0*time; end A; model B A d; end B;";
+    for (body, wanted) in [
+        ("A d; Real y = d.k + 0*time;", 3.0),
+        ("A d; Real y; equation y = d.k + 0*time;", 3.0),
+        ("A d; parameter Real q = 2*d.k; Real y = q + 0*time;", 6.0),
+        ("extends B; Real y = d.k + 0*time;", 3.0),
+        ("A d[2](k = {4, 5}); Real y = d[2].k + 0*time;", 5.0),
+        ("A e; Real y = d.k + e.z;", 10.0),
+        ("A d(k = 9); A e(k = d.k); Real y = e.z;", 9.0),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.3.3: a redeclaration needs something to replace, that the
+/// class does not keep back, and one written without `replaceable` is
+/// the last. Each was dropped or taken without a word.
+#[test]
+fn a_redeclaration_needs_an_element_open_to_it() {
+    let classes = "model A Real z = 1 + 0*time; end A; model D Real z = 6 + 0*time; end D; \
+         model E Real z = 7 + 0*time; end E; model B replaceable A a; end B; \
+         model F extends B(redeclare D a); end F; \
+         model G extends B(redeclare replaceable D a); end G; \
+         model H protected replaceable A a; public Real w = a.z; end H;";
+    for (body, why) in [
+        ("B b(redeclare D q); Real y = b.a.z;", "declares no `q`"),
+        ("extends B(redeclare D q); Real y = a.z;", "declares no `q`"),
+        ("redeclare D a; Real y = a.z;", "does not inherit"),
+        (
+            "B b(redeclare D a, redeclare E a); Real y = b.a.z;",
+            "twice",
+        ),
+        ("H h(redeclare D a); Real y = h.w;", "protected"),
+        (
+            "F f(redeclare E a); Real y = f.a.z;",
+            "without `replaceable`",
+        ),
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for (body, wanted) in [
+        ("G g(redeclare E a); Real y = g.a.z;", 7.0),
+        ("F f; Real y = f.a.z;", 6.0),
+        ("extends H(redeclare D a); Real y = w;", 6.0),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.4: `break` leaves something out of a base. On a component,
+/// at any depth, it was read and dropped, and the thing stayed.
+#[test]
+fn a_break_belongs_to_an_extends_clause() {
+    let classes = "model D Real z = 1 + 0*time; end D; \
+         model B D d; Real w = 6 + 0*time; end B; model H B b; end H;";
+    for body in [
+        "B b(break d); Real y = b.w;",
+        "H h(b(break d)); Real y = h.b.w;",
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains("`extends` clause only"), "{body}: {said}");
+    }
+    assert_eq!(y_of(classes, "extends B(break d); Real y = w;"), 6.0);
+}
+
+/// Section 7.1: a class does not extend itself, by however long a road,
+/// a package is a base for packages only, and what an `extends` under
+/// `protected` brings is not for the outside. All three used to run.
+#[test]
+fn an_extends_clause_is_held_to_what_may_be_a_base() {
+    let classes = "model A Real h = 6 + 0*time; end A; package P constant Real k = 6; end P; \
+         model S extends S; Real z = 6 + 0*time; end S; model R1 extends R2; Real z = time; end R1; \
+         model R2 extends R1; end R2; model Q protected extends A; public Real z = h; end Q; \
+         model Q2 extends Q; end Q2; model O extends A; end O;";
+    for (body, why) in [
+        ("S s; Real y = s.z;", "`N.S` extends itself"),
+        ("R1 r; Real y = r.z;", "`N.R1` extends itself"),
+        (
+            "extends P; Real y = k + 0*time;",
+            "extends the package `N.P`",
+        ),
+        ("Q q; Real y = q.h;", "`q.h` reaches a `protected`"),
+        ("Q2 q; Real y = q.h;", "`q.h` reaches a `protected`"),
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for body in [
+        "Q q; Real y = q.z;",
+        "O o; Real y = o.h;",
+        "extends Q; Real y = h;",
+        "protected extends A; public Real y = h;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: a variable is redeclared with a value and with prefixes,
+/// and keeps those the redeclaration leaves out. It stays of the type it
+/// was, moves no more than it did, and a constant is not redeclared.
+#[test]
+fn a_variable_is_redeclared_with_its_prefixes_and_its_value() {
+    let classes = "model B replaceable parameter Real a = 1; Real z = a + 0*time; end B; \
+         model H replaceable B b; end H; type T = Real(min = 0); \
+         model S replaceable Real a = 1; end S; model I replaceable input Real u; Real z = u; end I; \
+         model V replaceable parameter Real a[2] = {1, 2}; end V; \
+         model K replaceable constant Real a = 1; Real z = a + 0*time; end K; \
+         model F parameter Real a = 1; Real z = a + 0*time; end F;";
+    for (body, wanted) in [
+        ("B b(redeclare Real a = 6); Real y = b.z;", 6.0),
+        (
+            "B b(redeclare parameter Real a(min = 0) = 6 \"six\"); Real y = b.z;",
+            6.0,
+        ),
+        ("B b(redeclare parameter Real a); Real y = b.z;", 1.0),
+        ("B b(redeclare T a = 6); Real y = b.z;", 6.0),
+        ("extends B(redeclare Real a = 6); Real y = z;", 6.0),
+        ("H h(b(redeclare Real a = 6)); Real y = h.b.z;", 6.0),
+        (
+            "H h(redeclare B b(redeclare Real a = 6)); Real y = h.b.z;",
+            6.0,
+        ),
+        (
+            "parameter Real k = 6; B b(redeclare Real a = k); Real y = b.z;",
+            6.0,
+        ),
+        (
+            "V v(redeclare Real a[2] = {5, 6}); Real y = v.a[2] + 0*time;",
+            6.0,
+        ),
+        (
+            "S s(redeclare parameter Real a = 6); Real y = s.a + 0*time;",
+            6.0,
+        ),
+        ("I i(redeclare Real u = 6 + 0*time); Real y = i.z;", 6.0),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+    for (body, why) in [
+        (
+            "B b(redeclare Integer a = 6); Real y = b.z;",
+            "type Integer where Real",
+        ),
+        (
+            "B b(redeclare discrete Real a = 6); Real y = b.z;",
+            "discrete",
+        ),
+        (
+            "I i(redeclare output Real u = 6 + 0*time); Real y = i.z;",
+            "`input` or `output`",
+        ),
+        (
+            "K k(redeclare constant Real a = 6); Real y = k.z;",
+            "a constant is not redeclared",
+        ),
+        (
+            "F f(redeclare Real a = 6); Real y = f.z;",
+            "not declared replaceable",
+        ),
+        (
+            "B b(redeclare Real a = 6, a = 5); Real y = b.z;",
+            "`a` is modified twice",
+        ),
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+}
+
+/// Section 7.2: an attribute is one its type has, an element is modified
+/// once in one list, and what was written `final` is modified no more.
+/// All three were dropped without a word, the later value or the earlier.
+#[test]
+fn a_modifier_is_written_once_and_of_what_the_type_has() {
+    let classes =
+        "model A parameter Real k = 1; parameter Real n = 2; Real z = k + 0*time; end A; \
+         model B A a(final k = 3); end B; model C extends A(final k = 3); end C; \
+         model D parameter Real k(final min = 1) = 6; end D; \
+         type T = Real(min = 1); type U = Real(foo = 1); type W = Real(final min = 1); type X = W(min = 2); model H A a; end H;";
+    for (body, why) in [
+        ("A a(k = 3, k = 4); Real y = a.z;", "`k` is modified twice"),
+        (
+            "H h(a(k = 3), a(k = 4)); Real y = h.a.z;",
+            "`a.k` is modified twice",
+        ),
+        (
+            "Real y(start = 1, start = 2) = 6 + 0*time;",
+            "`start` is modified twice",
+        ),
+        ("Real y(foo = 1) = 6 + 0*time;", "no attribute `foo`"),
+        (
+            "parameter Integer i(nominal = 1) = 6; Real y = i + 0*time;",
+            "no attribute `nominal`",
+        ),
+        ("A a(k(foo = 3)); Real y = a.z;", "declares no `foo`"),
+        ("T y(foo = 2) = 6 + 0*time;", "declares no `foo`"),
+        ("U y = 6 + 0*time;", "declares no `foo`"),
+        ("W y(min = 2) = 6 + 0*time;", "gave `min` a `final` value"),
+        ("X y = 6 + 0*time;", "gave `min` a `final` value"),
+        (
+            "B b(a(k = 6)); Real y = b.a.z;",
+            "gave `a.k` a `final` value",
+        ),
+        ("C c(k = 6); Real y = c.z;", "gave `k` a `final` value"),
+        (
+            "D d(k(min = 2)); Real y = d.k + 0*time;",
+            "gave `k.min` a `final` value",
+        ),
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for (body, wanted) in [
+        ("A a(k(min = 0) = 3, n = 4); Real y = a.z;", 3.0),
+        ("B b(a(n = 6)); Real y = b.a.z;", 3.0),
+        ("A a[2](each k = 6); Real y = a[2].z;", 6.0),
+        ("A a[2](k = {5, 6}); Real y = a[2].z;", 6.0),
+        ("H h(a(k = 3), a(n = 4)); Real y = h.a.z;", 3.0),
+        ("W y(max = 9) = 6 + 0*time;", 6.0),
+        (
+            "T y(max = 9, nominal = 2, unbounded = false) = 6 + 0*time;",
+            6.0,
+        ),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.2: a modifier names an element there is. A misspelt one
+/// left the default standing, and the run gave the default's number.
+#[test]
+fn a_modifier_names_an_element_there_is() {
+    let classes = "model A parameter Real k = 1; Real z = k + 0*time; end A; \
+         model B A a; end B; model C extends A; end C; type T = Real(min = 0); \
+         type E = enumeration(a, b);";
+    for body in [
+        "A a(q = 3); Real y = a.z;",
+        "extends A(q = 3); Real y = z;",
+        "B b(a(q = 3)); Real y = b.a.z;",
+        "C c(q = 3); Real y = c.z;",
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains("declares no `q`"), "{body}: {said}");
+    }
+    for (body, wanted) in [
+        ("B b(a(k = 3)); Real y = b.a.z;", 3.0),
+        ("C c(k = 3, z(start = 1)); Real y = c.z;", 3.0),
+        ("T t(start = 1, max = 9) = 4 + 0*time; Real y = t;", 4.0),
+        (
+            "parameter E e(start = E.b) = E.b; Real y = Integer(e) + 0*time;",
+            2.0,
+        ),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}

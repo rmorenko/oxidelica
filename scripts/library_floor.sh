@@ -633,7 +633,18 @@ FILES_FLOOR=2671
 # and InverseParameterization_turbulent, running 1977 s off and 1816 s
 # on. 998 printed.
 # Raised with the change itself, ahead of the judge.
-FLATTEN_FLOOR=998
+# And 1002 = 998 + four short models of ModelicaTest.Fluid's
+# TestExamplesVariants, which are classes of their own now that a short
+# model keeps what it redeclares: BranchingDynamicPipes_Momentum-
+# SteadyState, HeatingSystem_FixedInitial, HeatingSystem_SteadyState and
+# IncompressibleFluidNetwork_StandardWaterOnePhase. The pair
+# /tmp/m904/off.txt and on.txt (binary ox1, md5 dd07434f) printed
+# flatten and run 1002 / 878 on against 998 / 878 off, runnable
+# 883 / 828 against 879 / 828, no victims, running 1843 s off and
+# 1840 s on. None of the four runs, so no run floor moves. The fifth,
+# BranchingDynamicPipes_StandardWater, is in scripts/heavy_models.txt.
+# Raised with the change itself, ahead of the judge.
+FLATTEN_FLOOR=1002
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2449,7 +2460,9 @@ RUN_FLOOR=875
 # and InverseParameterization_turbulent, running 1977 s off and 1816 s
 # on. 879 printed.
 # Raised with the change itself, ahead of the judge.
-RUNNABLE_FLATTEN_FLOOR=879
+# And 883 = 879 + the four short models named at FLATTEN_FLOOR, all four
+# runnable examples (/tmp/m904/on.txt).
+RUNNABLE_FLATTEN_FLOOR=883
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -3193,8 +3206,14 @@ WORK_CLASSES=279797
 # reason given at WORK_NAMES: 95319262 -> 97227950 and 1404952 ->
 # 1429546 (/tmp/m900/off.txt, on.txt), 2.0% and 1.8% up. Classes stand,
 # as above.
-WORK_EXPANSIONS=97227950
-WORK_BODIES=1429546
+#
+# And with the pair of 2026-12-29 that reads four short models for the
+# first time: 97227950 -> 108019207 and 1429546 -> 1619327
+# (/tmp/m904/off.txt, on.txt), 11.1% and 13.3% up. The four alone are
+# 10800669 and 189871 (/tmp/m904/four.txt), and without them both counts
+# are those of the other half to the digit. The bands are not moved.
+WORK_EXPANSIONS=108019207
+WORK_BODIES=1619327
 #
 # Refreshed from /tmp/m328/new.txt, the warm start restored on a
 # rejected step; its off side, /tmp/m328/old.txt
@@ -4120,7 +4139,14 @@ fi
 # (/tmp/m903/off.txt, on.txt), 21.1% down, and 20.9% down from the
 # centre before. That is past the standing rule of 5% and stands on
 # Roman's word of 2026-12-29 (question 145). The band is not moved.
-WORK_NAMES=1459351428
+#
+# Moved to 2028129390 on 2026-12-29 for the four short models named at
+# FLATTEN_FLOOR, on Roman's word of that day (question 147). One binary
+# printed 1459372725 off and 2028129390 on (/tmp/m904/off.txt, on.txt),
+# 39% up. The four alone look up 549067405 (/tmp/m904/four.txt), so the
+# 998 that were read before look up 1479061985, 1.35% up. The band is
+# not moved.
+WORK_NAMES=2028129390
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

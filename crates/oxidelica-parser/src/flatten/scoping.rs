@@ -76,9 +76,9 @@ pub(super) fn effective_imports(
         if alias.redeclaration {
             continue;
         }
-        let replacement = redeclares
-            .iter()
-            .find(|r| r.class_level && r.name == alias.name);
+        let replacement = super::inheritance::redeclared_last(redeclares, |r| {
+            r.class_level && r.name == alias.name
+        })?;
         let target = match replacement {
             Some(redeclare) => {
                 if !alias.replaceable {
@@ -183,6 +183,17 @@ pub(super) fn effective_imports(
             }
             None => {}
         }
+        // And what is redeclared inside the target, by whoever's word
+        // the alias now stands on.
+        let inside = match replacement {
+            Some(held) => held.inside.clone(),
+            None => alias
+                .redeclares
+                .iter()
+                .map(|r| qualify_redeclare(r, registry, class, prefix, outers, &imports))
+                .collect::<Result<_, _>>()?,
+        };
+        super::statements::remember_alias_redeclares(&alias.name, prefix, inside);
         // What the alias itself wrote, kept apart from what a
         // redeclaration wrote: `package Medium = MoistAir(
         // extraPropertiesNames = {"CO2"})` gives a constant of that
@@ -236,6 +247,19 @@ pub(super) fn effective_imports(
                 continue;
             }
             meets_replaced(registry, redeclare, &nested, &[])?;
+            if !redeclare.modifiers.is_empty() && !crate::parser::class_redeclares_lost() {
+                super::statements::remember_filled_inputs(
+                    &redeclare.type_name,
+                    &redeclare.name,
+                    prefix,
+                    redeclare.modifiers.clone(),
+                );
+            }
+            super::statements::remember_alias_redeclares(
+                &redeclare.name,
+                prefix,
+                redeclare.inside.clone(),
+            );
             imports.push((redeclare.name.clone(), redeclare.type_name.clone()));
         }
     }

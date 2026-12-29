@@ -166,9 +166,10 @@ closed to modification from an enclosing class, `each` spreads a
 modifier over an array where a bare list is handed out one entry per
 element, and a selective `extends Base(break f)` leaves a component and
 its connections out - `break connect(a, b)` one connection - refusing a
-break that matches nothing. It is not complete: two shapes of modifier
-are dropped and most of what the chapter forbids is accepted, which is
-item 18 of the list below.
+break that matches nothing. A modifier or a redeclaration of what is not
+there is refused since 29 December. It is not complete: a list handed
+through a component to an array inside it is dropped, and some of what
+the chapter forbids is accepted, which is item 18 of the list below.
 
 **Class restrictions** (ch. 4): what a class kind may hold and who may
 reach into it. A declaration under `protected` is visible inside its
@@ -1103,50 +1104,51 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     may, and `'a\?b'` is a different name from `'a?b'`, where 2.3.1 makes
     them one. `1e999` is infinity, and `1/a` of it a quiet zero.
     Chapter 2 moved from Full to Mostly on this.
-18. Ch. 7: two shapes of modifier are dropped without a word. A short
-    class definition that stands beside its user in a package lost what
-    it wrote: with `model B = A(p = 2);` every reader of `B` had the
-    default `p = 1`. Mended for a model, a block and a record whose
-    modifiers are all literal values, which are now the class
-    `B extends A(p = 2)` that 4.6.1 says they are (test
-    `a_short_class_keeps_the_values_it_was_written_with`). Still lost:
-    a value that names something, `A(p = 2*k)` with `k` a constant of
-    the package (probe m898 `alias_k_scope`), a redeclaration,
-    `A(redeclare T2 t)` (m900 `k_redecl`), and anything written on a
-    package, `package P2 = P0(k = 6)` (m900 `b_const_s`,
-    `b_short_comp`). And a list handed through a component
-    to an array inside it is not heard: `B b(a(p = {5, 6}))` over an
-    `A a[2](p = {3, 4})` leaves 3 and 4 (`ne_outer1`), and one level
-    more, `B b[2](a(p = {{1, 2}, {5, 6}}))`, is lost as well
-    (`ne_outer`). The rest is accepted where the chapter owes a refusal:
-    a modifier naming nothing the class has (`mod_missing`, `unknown_member`,
-    `unknown_attribute`), the same element modified twice in one list
-    (`mod_twice`), a scalar over an array without `each`
-    (`each_missing`), `final` written in a modifier, on an `extends` or
-    on an attribute of a type (`final_in_mod`, `final_ext`,
-    `final_attr`), a second redeclaration of what the first one closed
-    (`redecl_twice_closed`), a replacement without the members of what it
-    replaces, where no `constrainedby` is written (`redecl_not_subtype`),
-    a member of a protected base read from outside (`ext_protected`), a
-    base class that is itself inherited or replaceable
-    (`base_name_from_base`, `extends_replaceable`) and two classes that
-    extend each other (`cyclic`). A redeclaration is dropped the same
-    way where it has nothing to replace: with a class `B` that declares
-    `a` and no `q`, `B b(redeclare D q)` keeps the `a` it had (m903
-    `nr_missing`, `no_ext`, `no_deep`, `no_pkg`), and one of an element
-    the class keeps `protected` is carried out from outside
-    (`vis_prot`), as is the second of two for one element (`twice`). An
-    attribute the type has not, `Real y(foo = 1)`, is passed over
-    (`attr_real`, `attr_through`). And three forms the grammar has are
-    refused: a redeclared variable with a value, `redeclare Real a = 6`
-    (`var_inherits`), one with a prefix, `redeclare parameter Real a`
-    (`mod_var_kept`), and `redeclare type` (`type_red`). Of the
-    bases themselves, a class that extends itself (`cyclic_self`) and a
-    model that extends a package (`ext_package`) run, and what
-    an `extends` under `protected` brings is read from outside
-    (`prot_ext`). A `break` written on a component, where 7.4
-    gives it to `extends` alone, is read and dropped (`brk_in_comp`).
-    Chapter 7 stays at Mostly.
+18. Ch. 7: a list handed through a component to an array inside it is
+    not heard: `B b(a(p = {5, 6}))` over an `A a[2](p = {3, 4})` leaves
+    3 and 4 (`ne_outer1`), and one level more,
+    `B b[2](a(p = {{1, 2}, {5, 6}}))`, is lost as well (`ne_outer`). It
+    is not the list that is lost but any value that reaches such an array
+    from outside, one for all of them and one with `each` too (m904
+    `ch7_e.py`, 2 of 9 right). So is anything written on a package in
+    short form, `package P2 = P0(k = 6)` (m900 `b_const_s`,
+    `b_short_comp`), and two of them made in one model from one package
+    with a list each both read the last list, as does the package itself
+    (m904 `ch7_p.py`, 8 of 21). A class a package redeclares is not what
+    the other classes of that package build with: `P2.U u` holds the `T`
+    of the base (m904 `ch7_q.py`, 12 of 29). A short
+    model or block keeps all it writes since 29 December: its literals,
+    a value that names something of the package around it, 8 for
+    `A(p = 2*k)`, and what it redeclares (tests
+    `a_short_class_keeps_the_values_it_was_written_with`,
+    `a_short_model_keeps_what_it_redeclares_and_names`).
+    Refused by name since the same day, where each ran on what the class
+    had before: a modifier or a redeclaration of an element there is
+    not, an attribute the type has not, one element written twice in a
+    list, a modifier over a value given as `final`, a redeclaration of
+    what is `protected` or of what was replaced without `replaceable`, a
+    class that extends itself, directly or in a circle, a model that
+    extends a package, what a `protected extends` brings read from
+    outside, and a `break` outside an `extends` (tests
+    `a_modifier_names_an_element_there_is`,
+    `a_modifier_is_written_once_and_of_what_the_type_has`,
+    `a_redeclaration_needs_an_element_open_to_it`,
+    `an_extends_clause_is_held_to_what_may_be_a_base`,
+    `a_break_belongs_to_an_extends_clause`). Where the class cannot be
+    told, behind a replaceable package or type, nothing is said.
+    `redeclare Real a = 6` and `redeclare parameter Real a` are read
+    (`a_variable_is_redeclared_with_its_prefixes_and_its_value`).
+    Still accepted where a refusal is owed: a base that is replaceable
+    (`extends_replaceable`, `ext_repl_long`) or found only through
+    another base (`base_from_base`), `extends Real` in a model
+    (`ext_builtin_eq`), a scalar over an array without `each`
+    (`each_missing`) and `each` where there is no array (`each_scalar`),
+    a parameter redeclared without its prefix and given a value that
+    moves (`var_weaker`), and one element broken twice or broken and
+    modified in one clause (`brk_twice`, `brk_and_mod`). Still refused
+    though allowed: `redeclare type` (`type_red`). The probes are m903
+    `ch7_v.py` to `ch7_b.py`, 128 of 139 right. Chapter 7 stays at
+    Mostly.
 19. Ch. 10: of three wrong answers without a word two are mended. `A^n`
     of a matrix was taken element by element where 10.6.8 multiplies, 8
     where 54 is owed; it is multiplied now, `A^0` is the identity, and a
@@ -1271,9 +1273,9 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     `P1` redeclares still comes from `P0` there (probe m900
     `b_ext_typ`), and a package written short, `package P2 = P0(k = 6)`,
     still drops the 6 (`b_const_s`, `b_short_comp`, `b_short_ext`). A component
-    `d` with a member `k` is still read as the constant `d.k` of a
-    package of that name outside (`head_eq`, `head_param`, `head_var`,
-    with a patch parked, `park/m902_component_over_package.patch`).
+    `d` with a member `k` is nearer than the constant `d.k` of a package
+    of that name outside, since 29 December
+    (`a_component_is_nearer_than_a_package_of_its_name`).
     And a class that is `inner outer` reads its own instance, 5, where
     5.4 gives it the outer one, 3 (`io_both_up`): the parser keeps the
     `inner` half of such a declaration and drops the other
@@ -1301,7 +1303,7 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     given to `b, a` exchanged the two without a word. A record whose
     fields have other names altogether is refused, naming the field
     (`a_record_whose_fields_have_other_names_is_refused`). Of 62 small
-    models of the chapter 57 are right, and of the 14 for records all
+    models of the chapter 59 are right, and of the 14 for records all
     (probes m900 `ch6_p.py`, `ch6_q.py`). A replacement is compared by
     its members, with `constrainedby` and without
     (`a_replacement_is_judged_by_what_it_declares`): one that lacks a
@@ -1313,36 +1315,35 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     replaceable alias, a base that does not resolve, a size that is not a
     literal, an expandable connector. A fraction given to an `Integer`
     through a parameter is refused as the literal is
-    (`an_integer_does_not_hold_the_fraction_of_a_parameter`). Still
+    (`an_integer_does_not_hold_the_fraction_of_a_parameter`). An
+    enumeration that takes a number or gives one, a literal of another
+    enumeration, and a `Real` parameter as an index are refused since 29
+    December, as are a fraction given to an `Integer` input and a list
+    of another length given to an input
+    (`a_value_of_another_kind_is_refused_before_it_is_a_number`). Still
     accepted where a refusal is owed: an input the replacement adds and
-    nothing joins, which reads 0 (`pl_input`), a `Real` index
-    (`ex_int_idx`), a `Real` that is whole given to an `Integer`
-    (`ex_real_int_w`), and an enumeration that takes a number or gives one
-    (`ex_enum_int`, `ex_enum_real`), or a literal of another enumeration
-    (m903 `enum_cross`). Of a call, `6.5` is taken into an `Integer`
-    input as it stands (`fn_real_to_int`), and three values into an input
-    of two (`fn_size`). The index and the enumeration have a
-    patch parked, `park/m902_kinds.patch`. Chapter 6 stays at Minimal.
+    nothing joins, which reads 0 (`pl_input`), a `Real` that is whole
+    given to an `Integer` (`ex_real_int_w`), and an enumeration
+    redeclared as another (`st_enum`). An enumeration is judged where it
+    is declared and not in an equation or a modifier, and an index that
+    moves is read as it stands. Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by
-    probe on 29 December (`m901` `ch6_s.py`, `ch6_t.py`). One written
-    among the modifiers of another, `redeclare D a(redeclare package S =
-Q)`, is dropped (`ok_medium`, 1 where 6 is meant), and so is one
-    written on the target of a class redeclaration (`cls_inner`). A
-    short model drops what it redeclares and any value that is not a
-    literal: `model StandardWater = Pipes(redeclare package Medium =
-Water)` is read as a second name for `Pipes`. The library writes five
-    models so, all in `ModelicaTest.Fluid.TestExamplesVariants`, and none
-    of them is counted among its examples. A redeclaration in the body of
-    a base outranks one from outside (`outer_wins`, 6 for 7). A modifier
-    of the default outlives a replacement where `constrainedby` is
-    written (`default_kept`, 6 for 1). And in a file that is one package,
-    a class kept inside the last model is run in place of that model
-    (`full`). Each has a parked
-    patch and none is in the tree. The first form, the short models, the
-    order and the choice of model wait on one refused library model that
-    runs for half an hour (`park/m902_ch7_short_models.md`), and
-    `park/m902_class_redeclares.patch`, for the other two, lies on top of
-    them. Chapter 7 stays at Mostly.
+    probe on 29 December and mended the same day. One written among the
+    modifiers of another, `redeclare D a(redeclare package S = Q)`
+    (`a_redeclaration_inside_a_redeclaration_is_carried_out`), and one
+    written on the target of a class redeclaration, are carried out;
+    a modifier of the default goes with the default where
+    `constrainedby` is written (7.3.2)
+    (`what_a_class_redeclaration_redeclares_inside_is_carried_out`); one
+    from outside outranks one in the body of a base
+    (`a_redeclaration_from_outside_outranks_one_in_a_body`); and in a
+    file that is one package a class kept inside the last model is not
+    run in place of that model
+    (`a_class_inside_the_last_model_is_not_the_one_to_run`). The short
+    models of item 18 are the fifth. The library writes five of them,
+    all in `ModelicaTest.Fluid.TestExamplesVariants`. They are counted
+    among its examples now, and all five flatten and are refused in the
+    run. Probes m901 `ch6_s.py` and `ch6_t.py`, 28 of 28 and 15 of 15.
 
 The rest came back as the map says:
 

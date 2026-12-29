@@ -53,6 +53,7 @@ mod operators;
 mod partitions;
 mod record_fields;
 mod restrictions;
+pub(crate) use restrictions::{attribute_of, modifiers_unheld};
 mod scoping;
 mod shapes;
 mod stands_in;

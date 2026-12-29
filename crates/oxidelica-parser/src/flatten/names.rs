@@ -787,7 +787,14 @@ pub(super) fn resolve(
             // the parameter mark so an equation's constant keeps its
             // unit.
             None if name.contains('.')
-                && super::constants::SETTLING_PARAMETER.with(|on| on.get()) =>
+                && super::constants::SETTLING_PARAMETER.with(|on| on.get())
+                && !super::constants::a_component_hides_the_package(
+                    registry,
+                    name,
+                    scope,
+                    imports,
+                    &[],
+                ) =>
             {
                 match super::constants::class_constant_at(registry, name, scope, imports, 0) {
                     Some(value) => Expr::Number(value),

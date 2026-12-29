@@ -62,6 +62,7 @@ fn parse_file_within(source: &str) -> Result<(Vec<ClassDef>, Option<String>), Pa
         tokens,
         pos: 0,
         in_subscript: false,
+        holder: ClassKind::Package,
     };
     let mut classes = Vec::new();
     let mut within: Option<String> = None;
@@ -204,6 +205,21 @@ fn parse_model_among(mut classes: Vec<ClassDef>, source: &str) -> Result<Model, 
         .iter()
         .rev()
         .find(|c| c.kind.is_model() && !c.partial && top_level(c))
+        // Where the file is a package, the last model a package holds:
+        // a class written inside a model is that model's own part.
+        // `OXIDELICA_INNERMOST_MODEL=1` keeps the old choice.
+        .or_else(|| {
+            let of_a_package = |class: &ClassDef| {
+                class.name.rsplit_once('.').is_none_or(|(holder, _)| {
+                    own.iter()
+                        .all(|c| c.name != holder || c.kind == ClassKind::Package)
+                })
+            };
+            own.iter()
+                .rev()
+                .filter(|_| std::env::var_os("OXIDELICA_INNERMOST_MODEL").is_none())
+                .find(|c| c.kind.is_model() && !c.partial && of_a_package(c))
+        })
         .or_else(|| own.iter().rev().find(|c| c.kind.is_model() && !c.partial))
         .ok_or_else(|| ParseError {
             message: "no model class in file".into(),
@@ -221,20 +237,25 @@ struct Parser {
     /// Whether a subscript is being parsed: only there does the `end`
     /// keyword mean "the length of this dimension".
     in_subscript: bool,
+    /// The kind of the class whose body is being read; a file's own
+    /// level counts as a package, since only packages hold a file.
+    holder: ClassKind,
 }
 
 /// What a modifier list contributes: value modifiers by (possibly
 /// dotted) name, the redeclarations found among them, the names that
-/// carried `each`, and the `break` deselections of a selective
-/// `extends`.
+/// carried `each`, the `break` deselections of a selective `extends`,
+/// and the names that were written `final`.
 type Modifications = (
     Vec<(String, Expr)>,
     Vec<Redeclare>,
     Vec<String>,
     Vec<Deselect>,
+    Vec<String>,
 );
-/// Attribute defaults of a `type` alias, with the `unit` string apart.
-type AliasAttributes = (Vec<(String, Expr)>, Option<String>);
+/// Attribute defaults of a `type` alias, with the `unit` string and the
+/// names written `final` apart.
+type AliasAttributes = (Vec<(String, Expr)>, Option<String>, Vec<String>);
 
 /// One item of a class body that introduces a class: a full definition
 /// or a short alias.
@@ -313,6 +334,7 @@ pub(crate) fn old_array_reading() -> bool {
 
 mod classes;
 mod declarations;
+pub(crate) use declarations::{class_redeclares_lost, inner_redeclares_lost};
 mod equations;
 mod expressions;
 pub mod statements;

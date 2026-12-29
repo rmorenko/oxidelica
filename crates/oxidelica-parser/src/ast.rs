@@ -61,6 +61,21 @@ pub struct Redeclare {
     /// `redeclare package Medium = Oil` swaps what the name `Medium`
     /// stands for inside the class that declared it replaceable.
     pub class_level: bool,
+    /// What a class-level redeclaration redeclares inside its target:
+    /// `redeclare model Pipe = Dynamic(redeclare package Medium = Oil)`.
+    /// A component-level one files them beside itself instead, under
+    /// the component's own name.
+    pub inside: Vec<Redeclare>,
+    /// The lengths written after the name, `redeclare D a[2]`.
+    pub dimensions: Vec<Expr>,
+    /// The variability it was written with. A prefix it leaves out is
+    /// the one the declaration had (7.3).
+    pub variability: Option<Variability>,
+    /// The causality it was written with, on the same terms.
+    pub causality: Option<Causality>,
+    /// Whether it was written `redeclare replaceable`, and so may be
+    /// redeclared again from further out (7.3.3).
+    pub replaceable: bool,
 }
 
 /// A short class definition: `package Medium = Media.Water;` gives the
@@ -86,6 +101,8 @@ pub struct ClassAlias {
     /// the same partial application as `function g(a = 1)`, written
     /// where a declaration goes.
     pub modifiers: Vec<(String, Expr)>,
+    /// Redeclarations written on the target of the alias.
+    pub redeclares: Vec<Redeclare>,
     /// Whether the short definition said `connector`: `connector
     /// ComplexOutput = output Complex` gives a record a name that a
     /// `connect` may join, and the record itself says nothing of that.
@@ -115,6 +132,9 @@ pub struct ExternalCall {
     /// What it is handed, as written.
     pub arguments: Vec<Expr>,
 }
+
+/// The modifiers and the redeclarations of a `constrainedby` clause.
+pub type Constraint = (Vec<(String, Expr)>, Vec<Redeclare>);
 
 /// A component (variable) declaration.
 #[derive(Debug, Clone)]
@@ -194,6 +214,10 @@ pub struct Component {
     pub replaceable: bool,
     /// `constrainedby Interface` — the class a redeclaration must extend.
     pub constrained_by: Option<String>,
+    /// What a `constrainedby` clause writes on its class: every
+    /// replacement is given that, and what the declaration wrote on its
+    /// own default goes with the default (7.3.2).
+    pub constraint_gives: Option<Constraint>,
     /// `if <condition>` — the component exists only when the condition,
     /// a compile-time constant, holds.
     pub condition: Option<Expr>,
@@ -213,6 +237,9 @@ pub struct Component {
     /// component, `each` spreads a value over every element rather than
     /// handing the elements the slices of it.
     pub each_modifiers: Vec<String>,
+    /// The names written `final`, attributes among them, which nothing
+    /// further out may modify again (7.2.6).
+    pub final_modifiers: Vec<String>,
     /// What the declaration's annotation said: where a diagram puts it,
     /// which dialog group it belongs to, whether its value is worth
     /// writing down.
@@ -377,8 +404,14 @@ pub struct Extend {
     pub base: String,
     /// Modifier overrides applied to the base.
     pub modifiers: Vec<(String, Expr)>,
+    /// Those of them written `final`, which nothing further out may
+    /// modify again (7.2.6).
+    pub final_modifiers: Vec<String>,
     /// Redeclarations applied to the base.
     pub redeclares: Vec<Redeclare>,
+    /// Whether the clause stood in a `protected` section, which keeps
+    /// back everything the base brings (7.1.2).
+    pub protected: bool,
     /// Selective extension: elements of the base to leave out.
     pub broken: Vec<Deselect>,
     /// Whether this is the `extends` of a class that redeclares one it
@@ -428,6 +461,8 @@ pub struct ClassDef {
     /// and its own dimensions come first: `Orientation o[2]` is
     /// `[2, 4]`.
     pub alias_dimensions: Vec<Expr>,
+    /// The attributes a type alias writes `final`, `unit` among them.
+    pub alias_finals: Vec<String>,
     /// The `unit` attribute of a type alias:
     /// `type Voltage = Real(unit = "V")`.
     pub alias_unit: Option<String>,
@@ -547,6 +582,7 @@ impl ClassDef {
             alias_of: None,
             alias_dimensions: Vec::new(),
             alias_unit: None,
+            alias_finals: Vec::new(),
             enumeration: Vec::new(),
             nested: Vec::new(),
             class_extensions: Vec::new(),

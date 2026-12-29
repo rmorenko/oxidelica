@@ -2425,6 +2425,7 @@ pub(super) fn forget_what_one_model_wrote() {
     FILLED_INPUTS.with(|held| held.borrow_mut().clear());
     FILLED_AT.with(|held| held.borrow_mut().clear());
     FILLED_BY_ALIAS.with(|held| held.borrow_mut().clear());
+    ALIAS_REDECLARES.with(|held| held.borrow_mut().clear());
     FILLED_DISAGREE.with(|held| held.borrow_mut().clear());
     ALIAS_MODIFIERS.with(|held| held.borrow_mut().clear());
 }
@@ -2433,6 +2434,34 @@ pub(super) fn forget_what_one_model_wrote() {
 /// [`forget_what_one_model_wrote`].
 pub(super) fn model_tables_forgotten() -> bool {
     std::env::var("OXIDELICA_KEEP_MODEL_TABLES").as_deref() != Ok("1")
+}
+
+thread_local! {
+    /// What an alias of the instance at a prefix redeclares inside the
+    /// class it stands for, by the prefix and the name of the alias.
+    static ALIAS_REDECLARES: RefCell<HashMap<(String, String), Vec<Redeclare>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Remember what the alias `alias` of the instance at `prefix`
+/// redeclares inside its target. Nothing is remembered as well: the
+/// name may have stood for another class a moment ago.
+pub(super) fn remember_alias_redeclares(alias: &str, prefix: &str, inside: Vec<Redeclare>) {
+    ALIAS_REDECLARES.with(|held| {
+        held.borrow_mut()
+            .insert((prefix.to_string(), alias.to_string()), inside)
+    });
+}
+
+/// What the alias `alias` of the instance at `prefix` redeclares inside
+/// the class it stands for; nothing where it is no alias.
+pub(super) fn alias_redeclares_at(alias: &str, prefix: &str) -> Vec<Redeclare> {
+    ALIAS_REDECLARES.with(|held| {
+        held.borrow()
+            .get(&(prefix.to_string(), alias.to_string()))
+            .cloned()
+            .unwrap_or_default()
+    })
 }
 
 /// Remember what a redeclaration filled in on a class, gathered for
