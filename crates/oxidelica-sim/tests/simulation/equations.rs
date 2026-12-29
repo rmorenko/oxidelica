@@ -3442,6 +3442,45 @@ fn a_record_given_to_another_goes_by_the_names_of_its_fields() {
     }
 }
 
+/// An `Integer` given a `Real` parameter that comes to a fraction held
+/// the fraction. A whole one is let by, as a whole literal is.
+#[test]
+fn an_integer_does_not_hold_the_fraction_of_a_parameter() {
+    for body in [
+        "parameter Real r = 3.5; Integer i = r; Real y = i + 0*time;",
+        "parameter Real r = 7; parameter Integer i = r/2; Real y = i + 0*time;",
+        "parameter Real a = b; parameter Real b = 3.5; Integer i = a; Real y = i + 0*time;",
+    ] {
+        let said = parse_model(&format!("model M {body} end M;"))
+            .unwrap_err()
+            .message;
+        assert!(said.contains("`i` is an Integer"), "{body}: {said}");
+        assert!(said.contains("3.5"), "{body}: {said}");
+    }
+    let whole = "parameter Real r = 3; Integer i = r; Real y = i + 0*time;";
+    assert_eq!(y_of("", whole), 3.0);
+}
+
+/// As many fields under other names is another type (6.4), in a binding,
+/// an equation and an algorithm alike.
+#[test]
+fn a_record_whose_fields_have_other_names_is_refused() {
+    let records = "record R Real a; Real b; end R; record S Real c; Real d; end S; \
+                   model A S s; Real z = s.d; end A;";
+    for body in [
+        "R r(a = 1, b = 2); S s = r; Real y = s.d;",
+        "R r(a = 1, b = 2); S s; Real y = s.d; equation s = r;",
+        "R r(a = 1, b = 2); S s; Real y; algorithm s := r; y := s.d + 0*time;",
+        "R r(a = 1, b = 2); A x(s = r); Real y = x.z;",
+        "parameter S s = R(a = 1, b = 2); Real y = s.d + 0*time;",
+    ] {
+        let said = parse_model(&format!("package N {records} model M {body} end M; end N;"))
+            .unwrap_err()
+            .message;
+        assert!(said.contains("it has no field `c`"), "{body}: {said}");
+    }
+}
+
 #[test]
 fn a_base_named_through_a_package_reads_that_package() {
     // Section 5.3.2 looks inside the package that was named, with what
@@ -3494,4 +3533,114 @@ fn a_when_reads_what_an_earlier_one_of_its_section_left() {
     .unwrap_err()
     .message;
     assert!(why.contains("after this one has written over it"), "{why}");
+}
+
+/// Sections 6.4 and 7.3.2: a replacement is held to what it replaces, or
+/// to what is written after `constrainedby`, by its members and not by
+/// its ancestry.
+#[test]
+fn a_replacement_is_judged_by_what_it_declares() {
+    let classes = |replacement: &str, constraint: &str| {
+        format!(
+            "partial model I Real z; end I; \
+             model A parameter Real k = 1; Real z = k + 0*time; Real v[2] = {{1, 2}}; end A; \
+             model D {replacement} end D; \
+             model B replaceable A a {constraint}; Real w = a.z; end B; \
+             model L replaceable model C = A {constraint}; C c; Real w = c.z; end L;"
+        )
+    };
+    let whole = "parameter Real k = 2; Real z = 6 + 0*time; Real v[2] = {3, 4};";
+    let less = "Real z = 6 + 0*time;";
+    for (use_it, name) in [
+        ("B b(redeclare D a); Real y = b.w;", "a"),
+        ("L b(redeclare model C = D); Real y = b.w;", "C"),
+    ] {
+        // Everything `A` declares, and `z` alone where only `I` is asked.
+        assert_eq!(y_of(&classes(whole, ""), use_it), 6.0, "{use_it}");
+        assert_eq!(
+            y_of(&classes(less, "constrainedby I"), use_it),
+            6.0,
+            "{use_it}"
+        );
+        let refused = |replacement: &str, constraint: &str| {
+            let inside = classes(replacement, constraint);
+            parse_model(&format!(
+                "package N {inside} model M {use_it} end M; end N;"
+            ))
+            .unwrap_err()
+            .message
+        };
+        for (replacement, constraint, why) in [
+            (less, "", "it has no `k`"),
+            ("Real w = 1;", "constrainedby I", "it has no `z`"),
+            (
+                "Real k = time; Real z = 6; Real v[2] = {3, 4};",
+                "",
+                "its `k` is a continuous variable where a parameter is wanted",
+            ),
+            (
+                "parameter Real k = 2; Boolean z = true; Real v[2] = {3, 4};",
+                "",
+                "its `z` is of type Boolean where Real is wanted",
+            ),
+            (
+                "parameter Real k = 2; Real z = 6; Real v[3] = {3, 4, 5};",
+                "",
+                "its `v` has size 3 where 2 is wanted",
+            ),
+            (
+                "parameter Real k = 2; Real z = 6; protected Real v[2] = {3, 4};",
+                "",
+                "its `v` is protected",
+            ),
+        ] {
+            let said = refused(replacement, constraint);
+            assert!(
+                said.contains(&format!("cannot replace `{name}`")) && said.contains(why),
+                "{said}"
+            );
+        }
+    }
+}
+
+/// Section 6.6: a function takes the place of another where its inputs
+/// have the same names in the same order, and any beyond them a value.
+#[test]
+fn a_function_replaces_one_with_the_same_inputs() {
+    let functions = |inputs: &str, body: &str| {
+        format!(
+            "function f input Real u; input Real k; output Real r; algorithm r := u - k; end f; \
+             function g {inputs} output Real r; algorithm r := {body}; end g; \
+             model A replaceable function h = f; Real z = h(9 + 0*time, 3); end A;"
+        )
+    };
+    let same = functions("input Real u; input Real k; input Real c = 2;", "c*(u - k)");
+    assert_eq!(
+        y_of(&same, "A a(redeclare function h = g); Real y = a.z;"),
+        12.0
+    );
+    let filled = functions("input Real u; input Real k; input Real c;", "c*(u - k)");
+    assert_eq!(
+        y_of(
+            &filled,
+            "A a(redeclare function h = g(c = 2)); Real y = a.z;"
+        ),
+        12.0
+    );
+    for (inputs, why) in [
+        ("input Real k; input Real u;", "its input number 1 is `k`"),
+        ("input Real u;", "it has no input `k`"),
+        (
+            "input Real u; input Real k; input Real c;",
+            "its input `c` has no value",
+        ),
+    ] {
+        let inside = functions(inputs, "u");
+        let said = parse_model(&format!(
+            "package N {inside} model M A a(redeclare function h = g); Real y = a.z; end M; end N;"
+        ))
+        .unwrap_err()
+        .message;
+        assert!(said.contains(why), "{said}");
+    }
 }

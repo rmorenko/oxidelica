@@ -1299,7 +1299,9 @@ fn record_value_per_field(
     // numbers.
     let without_constants = a_constant.iter().filter(|constant| !**constant).count();
     let by_name = given_record_of(&expr, &shapes, registry, scope, imports)
-        .and_then(|from| fields_by_name(registry, &of.name, &from));
+        .map(|from| fields_by_name(registry, &of.name, &from))
+        .transpose()?
+        .flatten();
     let one = |item: &Value| -> Option<Vec<Expr>> {
         let Value::Array(given) = item else {
             return None;

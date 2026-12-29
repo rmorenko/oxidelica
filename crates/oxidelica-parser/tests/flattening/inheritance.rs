@@ -92,6 +92,7 @@ fn a_replaceable_package_swaps_constants_and_functions() {
     .unwrap_err()
     .to_string();
     assert!(error.contains("does not extend"), "{error}");
+    assert!(error.contains("has no `f`"), "{error}");
 
     // And so is replacing an alias never marked replaceable.
     let error = parse_model(&format!(

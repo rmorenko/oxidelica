@@ -466,25 +466,46 @@ fn record_values_by_place() -> bool {
 /// For each field of `to`, the place it holds in `from`, where the two
 /// are different records with the same field names in another order.
 ///
-/// `None` wherever place and name say the same, and wherever the names
-/// are not one set: that is a type error for somebody else to refuse,
-/// and no order can be read out of it here.
+/// `None` wherever place and name say the same, and where one holds more
+/// fields than the other, which is refused where the values are counted.
+/// As many fields under other names is a type error (6.4) nothing else
+/// sees, so it is refused here.
 pub(super) fn fields_by_name(
     registry: &HashMap<&str, &ClassDef>,
     to: &str,
     from: &str,
-) -> Option<Vec<usize>> {
+) -> Result<Option<Vec<usize>>, String> {
     if to == from || record_values_by_place() {
-        return None;
+        return Ok(None);
     }
-    let to = record_fields_of(registry, registry.get(to)?, 0);
-    let from = record_fields_of(registry, registry.get(from)?, 0);
-    if to == from || to.len() != from.len() {
-        return None;
+    let (Some(wanted), Some(given)) = (registry.get(to), registry.get(from)) else {
+        return Ok(None);
+    };
+    let wanted = record_fields_of(registry, wanted, 0);
+    let given = record_fields_of(registry, given, 0);
+    if wanted == given || wanted.len() != given.len() {
+        return Ok(None);
     }
-    to.iter()
-        .map(|field| from.iter().position(|f| f == field))
-        .collect()
+    let mut places = Vec::with_capacity(wanted.len());
+    for field in &wanted {
+        match given.iter().position(|f| f == field) {
+            Some(at) => places.push(at),
+            None if records_of_any_names() => return Ok(None),
+            None => {
+                return Err(format!(
+                    "a `{from}` is given where a `{to}` is wanted, and it has no field `{field}`"
+                ))
+            }
+        }
+    }
+    Ok(Some(places))
+}
+
+/// Whether a record is laid over one whose fields have other names, as
+/// it was: `OXIDELICA_RECORDS_OF_ANY_NAMES`, so that one binary gives
+/// both halves of a measurement.
+fn records_of_any_names() -> bool {
+    std::env::var_os("OXIDELICA_RECORDS_OF_ANY_NAMES").is_some()
 }
 
 /// A record's value put in the order of the record it is equated with.
@@ -502,14 +523,19 @@ pub(super) fn value_by_name(
     from: &str,
     left: &Value,
     right: Value,
-) -> Value {
-    let Some(places) = fields_by_name(registry, to, from) else {
-        return right;
+) -> Result<Value, String> {
+    let Some(places) = fields_by_name(registry, to, from)? else {
+        return Ok(right);
     };
     let Some(class) = registry.get(to) else {
-        return right;
+        return Ok(right);
     };
-    laid_by_name(&record_fields_of(registry, class, 0), &places, left, right)
+    Ok(laid_by_name(
+        &record_fields_of(registry, class, 0),
+        &places,
+        left,
+        right,
+    ))
 }
 
 fn laid_by_name(fields: &[String], places: &[usize], left: &Value, right: Value) -> Value {

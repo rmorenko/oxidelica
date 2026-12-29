@@ -226,23 +226,87 @@ pub(super) fn check_redeclare(
             component.name, class.name
         ));
     }
-    let Some(constraint) = &component.constrained_by else {
-        return Ok(());
-    };
     let scope = class.name.as_str();
+    let Some(constraint) = &component.constrained_by else {
+        // Where none is written the declared type is the one to meet
+        // (7.3.2).
+        let declared = match stands_in::judged_by_members() {
+            true => lookup(registry, &component.type_name, scope, &class.imports),
+            false => None,
+        };
+        return match declared.and_then(|declared| {
+            stands_in::misfit(registry, &redeclare.type_name, &declared.name, &[], &[])
+        }) {
+            Some(why) => Err(format!(
+                "`{}` cannot replace `{}`: {why}",
+                redeclare.type_name, component.name
+            )),
+            None => Ok(()),
+        };
+    };
     let constraint = lookup(registry, constraint, scope, &class.imports).ok_or_else(|| {
         format!(
             "unknown constraining class `{constraint}` of `{}`",
             component.name
         )
     })?;
-    if !extends_class(registry, &redeclare.type_name, &constraint.name, 0) {
-        return Err(format!(
-            "`{}` cannot replace `{}`: it does not extend `{}`",
-            redeclare.type_name, component.name, constraint.name
-        ));
+    meets_constraint(
+        registry,
+        &redeclare.type_name,
+        &constraint.name,
+        &component.name,
+        &[],
+    )
+}
+
+/// Holds a replacement to the class written after `constrainedby`: it
+/// extends that class, or declares what that class declares.
+pub(super) fn meets_constraint(
+    registry: &HashMap<&str, &ClassDef>,
+    replacement: &str,
+    constraint: &str,
+    replaced: &str,
+    given: &[(String, Expr)],
+) -> Result<(), String> {
+    if extends_class(registry, replacement, constraint, 0) {
+        return Ok(());
     }
-    Ok(())
+    let why = match stands_in::judged_by_members() {
+        true => match stands_in::misfit(registry, replacement, constraint, given, &[]) {
+            Some(why) => format!(", and {why}"),
+            None => return Ok(()),
+        },
+        false => String::new(),
+    };
+    Err(format!(
+        "`{replacement}` cannot replace `{replaced}`: it does not extend `{constraint}`{why}"
+    ))
+}
+
+/// Holds a replacement of a class to the class it replaces, where no
+/// `constrainedby` says otherwise.
+pub(super) fn meets_replaced(
+    registry: &HashMap<&str, &ClassDef>,
+    redeclare: &Redeclare,
+    replaced: &str,
+    taken: &[(String, Expr)],
+) -> Result<(), String> {
+    if !stands_in::judged_by_members() {
+        return Ok(());
+    }
+    match stands_in::misfit(
+        registry,
+        &redeclare.type_name,
+        replaced,
+        &redeclare.modifiers,
+        taken,
+    ) {
+        Some(why) => Err(format!(
+            "`{}` cannot replace `{}`: {why}",
+            redeclare.type_name, redeclare.name
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Resolve a declared type down to a primitive: `type` aliases chain,

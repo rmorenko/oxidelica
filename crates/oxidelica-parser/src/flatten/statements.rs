@@ -952,8 +952,10 @@ fn one_assignment(
         .flatten()
         .and_then(|to| {
             let from = given_record_of(&value, &shapes, registry, scope, imports)?;
-            fields_by_name(registry, &to.name, &from)
-        });
+            Some(fields_by_name(registry, &to.name, &from))
+        })
+        .transpose()?
+        .flatten();
     let value = expand(&value, &shapes, registry, scope, imports, depth + 1)?.into_expr();
     // Expansion turns `p[i - 1]` into the element's own name,
     // which may itself be bound by an earlier statement - so

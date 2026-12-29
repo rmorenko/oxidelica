@@ -103691,3 +103691,31 @@ twenty-one minutes until it was stopped (`/tmp/m901/i8on.txt`). Which of the fiv
 the five left out the pass is the head's own (`/tmp/m901/i9on.txt` against `on.txt`, two binaries): 998 and 878,
 879 and 828, the lists equal line for line and the work equal to the digit. The patch needs those five timed one
 at a time before it can land, and the heavy fifteen have not been run on it.
+
+## Shift m902: a replacement is judged by its members, and the pair is taken again
+
+### The three patches of m901, landed
+
+A replacement is compared with what it replaces by its members, a function by its inputs by name and order, a
+package by its classes, with a `constrainedby` and without one. A record laid over one whose fields have other
+names is refused by the name of the field. And `Integer i = r` with `parameter Real r = 3.5` is refused as the
+literal is, where it held 3.5. The switches are `OXIDELICA_REPLACED_UNSEEN`, `OXIDELICA_RECORDS_OF_ANY_NAMES`
+and `OXIDELICA_FRACTIONS_IN_INTEGERS`, and each reddens its own test. Of the 62 small models of the chapter 57
+are right where 41 were, and of the 14 for records all.
+
+**The pair is not the one m901 took.** That one, `/tmp/m901/s5off.txt` and `s5on.txt`, stood on the tree before
+`1bf8f414`, and a pair speaks for the tree its binary was built from. So it was run again on the tree that lands,
+one binary (md5 ccc447ec3c386efd7134843d8c581b20), all three switches thrown in the first half and off in the
+second (`/tmp/m902/aoff.txt`, `aon.txt`):
+998 flatten and 878 run, 879 and 828 of the runnable, in both. The lists are equal line for line and so is the
+census of refusals, and the points, the Newton iterations and the Jacobians are equal to the digit: 24382532,
+36053775 and 797. No victims and no arrivals, so the new refusals meet no model of the library. Names looked up go
+from 1845019866 to 1845052574, thousandths of a percent, and neither floors nor centres move.
+
+The pair prices nothing. The first half shared the desk with builds, tests and a preflight and ran 2360 s, the
+second had it mostly to itself and ran 1871 s. The nearest quiet half of the same work is `/tmp/m900/p2on.txt` at
+1820 s, another binary, which puts the second half 2.8% above it.
+
+**The heavy fifteen** on the same binary: 15 flat and 2 run, name for name as in `/tmp/m901/s5h15.txt`, with the work equal to the
+digit (2431737 Newton iterations, 10043 Jacobians). The running half took 1449 s beside another corpus pass, 1299 s
+before (`/tmp/m902/ah15.txt`).

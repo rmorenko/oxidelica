@@ -12,7 +12,7 @@
 //! `x + 1` or `x = 5` never complain, mirroring how models are
 //! actually written.
 
-use crate::ast::{operator_name, BinOp, Component, Expr, Model, RelOp, WhenAction};
+use crate::ast::{operator_name, BinOp, Component, Expr, Model, RelOp, Variability, WhenAction};
 use crate::flatten::const_eval;
 use crate::units::{parse_unit, Dim, BASES};
 use std::collections::HashMap;
@@ -26,14 +26,16 @@ pub fn verify(model: &Model) -> Result<(), String> {
         .iter()
         .map(|component| (component.name.as_str(), component))
         .collect();
+    let settled = settled_parameters(model);
     for component in &model.components {
         types.declaration(component)?;
+        types.whole_parameter(component, &settled)?;
     }
     for equation in model.equations.iter().chain(&model.initial_equations) {
         types.equation(&equation.lhs, &equation.rhs)?;
         types.exact_equality(&equation.lhs)?;
         types.exact_equality(&equation.rhs)?;
-        types.pinned_to_a_fraction(&equation.lhs, &equation.rhs)?;
+        types.pinned_to_a_fraction(&equation.lhs, &equation.rhs, &settled)?;
         pinned_bounds(&declared, &equation.lhs, &equation.rhs)?;
         units.equation(&equation.lhs, &equation.rhs)?;
     }
@@ -80,6 +82,43 @@ pub fn verify(model: &Model) -> Result<(), String> {
         units.infer(condition)?;
     }
     Ok(())
+}
+
+/// What the parameters come to, read off their bindings until nothing
+/// more settles. `OXIDELICA_FRACTIONS_IN_INTEGERS` leaves the table
+/// empty, which is the reading where only a literal was held to being
+/// whole.
+fn settled_parameters(model: &Model) -> HashMap<String, f64> {
+    let mut settled = HashMap::new();
+    if std::env::var_os("OXIDELICA_FRACTIONS_IN_INTEGERS").is_some()
+        || !model.components.iter().any(|c| c.type_name == "Integer")
+    {
+        return settled;
+    }
+    let mut waiting: Vec<(&str, &Expr)> = model
+        .components
+        .iter()
+        .filter(|c| {
+            matches!(
+                c.variability,
+                Variability::Parameter | Variability::Constant
+            )
+        })
+        .filter_map(|c| Some((c.name.as_str(), c.binding.as_ref()?)))
+        .collect();
+    loop {
+        let before = waiting.len();
+        waiting.retain(|(name, binding)| match const_eval(binding, &settled) {
+            Some(value) => {
+                settled.insert(name.to_string(), value);
+                false
+            }
+            None => true,
+        });
+        if waiting.is_empty() || waiting.len() == before {
+            return settled;
+        }
+    }
 }
 
 /// A binding arrives here as an equation, so a declaration whose value
@@ -212,14 +251,21 @@ impl TypeLayer {
     /// still passes. That is deliberate, and of a piece with the rest of
     /// this module: a complaint needs a real contradiction, not a
     /// literal that happens to be spelled with a point.
-    fn pinned_to_a_fraction(&self, lhs: &Expr, rhs: &Expr) -> Result<(), String> {
-        let nothing = HashMap::new();
+    ///
+    /// The parameters are read with the values they settle to, so that
+    /// `Integer i = r` with `parameter Real r = 3.5` is the same fault.
+    fn pinned_to_a_fraction(
+        &self,
+        lhs: &Expr,
+        rhs: &Expr,
+        settled: &HashMap<String, f64>,
+    ) -> Result<(), String> {
         for (side, other) in [(lhs, rhs), (rhs, lhs)] {
             let Expr::Ref(name) = side else { continue };
             if self.vars.get(name) != Some(&Ty::Int) {
                 continue;
             }
-            if let Some(value) = const_eval(other, &nothing) {
+            if let Some(value) = const_eval(other, settled) {
                 if value.fract() != 0.0 {
                     return Err(format!(
                         "`{name}` is an Integer but `{}` works out to {value}; use `integer()`",
@@ -229,6 +275,24 @@ impl TypeLayer {
             }
         }
         Ok(())
+    }
+
+    /// An `Integer` parameter whose binding comes to a fraction.
+    fn whole_parameter(
+        &self,
+        component: &Component,
+        settled: &HashMap<String, f64>,
+    ) -> Result<(), String> {
+        if self.vars.get(&component.name) != Some(&Ty::Int) {
+            return Ok(());
+        }
+        match settled.get(&component.name) {
+            Some(value) if value.fract() != 0.0 => Err(format!(
+                "`{}` is an Integer but its value works out to {value}; use `integer()`",
+                component.name
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// A `start` attribute is a value for its variable just as much as a

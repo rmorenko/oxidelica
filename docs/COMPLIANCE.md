@@ -232,12 +232,13 @@ not knowable _there_ - and each is recorded in the analysis with the
 place it is asked from.
 
 **Type relationships** (ch. 6) are the thinnest layer here, and
-deliberately so. Subtyping is approximated by the `extends` chain:
-a class is accepted where its base is wanted, a `redeclare` is checked
-against the `constrainedby` it was declared under, and nothing else is
-compared. Structural subtyping - a class standing for another because
-its members happen to match - is not implemented, and neither is the
-distinction between a type and the class that names it. What that costs
+deliberately so. A replacement is held to what it replaces, or to what
+is written after `constrainedby`, by its members since 29 December: a
+class that extends the one wanted is taken at once, and another has to
+declare what it declares (6.4), take a function's inputs by the same
+names in the same order (6.6), and hold a package's classes. Outside a
+redeclaration nothing is compared that way, and the distinction between
+a type and the class that names it is not made. What that costs
 the standard library is not measured. What it costs a model of one's own
 is item 26 of the list below. One part of it was a wrong number, a
 record laid over a record of another class by place, and that goes by
@@ -1281,25 +1282,26 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     (`a_record_given_to_another_goes_by_the_names_of_its_fields`), as it
     already did into a function and through a `connect`. Until then `a, b`
     given to `b, a` exchanged the two without a word. A record whose
-    fields have other names altogether is still accepted where a refusal
-    is owed (probes m900 `ro_names`, `ro_names_eq`). Of 62 small models of
-    the chapter 41 are right. A redeclaration is compared with nothing where no
-    `constrainedby` is written: a replacement that lacks a member, or
-    has it of another type, size, variability or visibility, is taken
-    (`st_missing`, `st_type`, `st_type_bool`, `st_size`, `st_var`,
-    `st_protected`), and so are another kind of class (`st_kind`,
-    `cl_kind`), an input the replacement adds and nothing joins, which
-    reads 0 (`pl_input`), and a function whose inputs are named or
-    ordered otherwise, `f(u, k)` replaced by `g(k, u)` answering -6 where
-    6 was meant (`fn_name`, `fn_order`). Where it is written, a
-    replacement with the members asked for is refused unless it extends
-    the class (`st_con_struct`, `cl_struct_con`, `pk_struct_con`). Of
-    expressions, a `Real` index and a `Real` parameter given to an
-    `Integer` are accepted (`ex_int_idx`, `ex_real_int`), and an
-    enumeration takes a number and gives one (`ex_enum_int`,
-    `ex_enum_real`). Three patches, for the redeclarations, for
-    the records of other names and for a fraction held by an `Integer`,
-    are parked and cost the library no model (`park/m901_ch6.md`). Chapter 6 stays at Minimal.
+    fields have other names altogether is refused, naming the field
+    (`a_record_whose_fields_have_other_names_is_refused`). Of 62 small
+    models of the chapter 57 are right, and of the 14 for records all
+    (probes m900 `ch6_p.py`, `ch6_q.py`). A replacement is compared by
+    its members, with `constrainedby` and without
+    (`a_replacement_is_judged_by_what_it_declares`): one that lacks a
+    member, or has it of another type, size, variability or visibility,
+    or is another kind of class, is refused by the member's name, and one
+    that has them all is taken without extending anything. So is a
+    function by its inputs (`a_function_replaces_one_with_the_same_inputs`).
+    What cannot be told is not judged: a type reached through a
+    replaceable alias, a base that does not resolve, a size that is not a
+    literal, an expandable connector. A fraction given to an `Integer`
+    through a parameter is refused as the literal is
+    (`an_integer_does_not_hold_the_fraction_of_a_parameter`). Still
+    accepted where a refusal is owed: an input the replacement adds and
+    nothing joins, which reads 0 (`pl_input`), a `Real` index
+    (`ex_int_idx`), a `Real` that is whole given to an `Integer`
+    (`ex_real_int_w`), and an enumeration that takes a number or gives one
+    (`ex_enum_int`, `ex_enum_real`). Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by
     probe on 29 December (`m901` `ch6_s.py`, `ch6_t.py`). One written
     among the modifiers of another, `redeclare D a(redeclare package S =

@@ -109,19 +109,25 @@ pub(super) fn effective_imports(
                 .name
                 .clone(),
         };
-        if let (Some(constraint), Some(_)) = (&alias.constrained_by, replacement) {
+        if let (None, Some(redeclare)) = (&alias.constrained_by, replacement) {
+            if let Some(replaced) = lookup(registry, &alias.target, class.name.as_str(), &imports) {
+                meets_replaced(registry, redeclare, &replaced.name, &alias.modifiers)?;
+            }
+        }
+        if let (Some(constraint), Some(redeclare)) = (&alias.constrained_by, replacement) {
             let constraint = lookup(registry, constraint, scope, &imports).ok_or_else(|| {
                 format!(
                     "unknown constraining class `{constraint}` of `{}`",
                     alias.name
                 )
             })?;
-            if !extends_class(registry, &target, &constraint.name, 0) {
-                return Err(format!(
-                    "`{target}` cannot replace `{}`: it does not extend `{}`",
-                    alias.name, constraint.name
-                ));
-            }
+            meets_constraint(
+                registry,
+                &target,
+                &constraint.name,
+                &alias.name,
+                &redeclare.modifiers,
+            )?;
         }
         // What a redeclaration wrote on its target is remembered
         // against the name it gave: `redeclare function
@@ -229,6 +235,7 @@ pub(super) fn effective_imports(
             {
                 continue;
             }
+            meets_replaced(registry, redeclare, &nested, &[])?;
             imports.push((redeclare.name.clone(), redeclare.type_name.clone()));
         }
     }
