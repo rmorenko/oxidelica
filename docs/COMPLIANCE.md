@@ -1297,9 +1297,9 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     expressions, a `Real` index and a `Real` parameter given to an
     `Integer` are accepted (`ex_int_idx`, `ex_real_int`), and an
     enumeration takes a number and gives one (`ex_enum_int`,
-    `ex_enum_real`). Two patches for the redeclarations and for
-    the records of other names are parked, not measured on the library
-    (`park/m901_ch6.md`). Chapter 6 stays at Minimal.
+    `ex_enum_real`). Three patches, for the redeclarations, for
+    the records of other names and for a fraction held by an `Integer`,
+    are parked and cost the library no model (`park/m901_ch6.md`). Chapter 6 stays at Minimal.
 
 The rest came back as the map says:
 

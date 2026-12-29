@@ -103649,8 +103649,8 @@ digit and the running half at 1284 s against 1294 s (`/tmp/m901/h15.txt` against
 ### Chapter 6 asked what a replacement declares
 
 Fifteen of the 21 misses of `m900_ch6_p.py` were one layer. `check_redeclare` and `effective_imports` ask
-for an `extends` where a `constrainedby` is written and for nothing where none is. Two patches are parked,
-with the numbers in `park/m901_ch6.md`:
+for an `extends` where a `constrainedby` is written and for nothing where none is. Three patches are parked,
+one on top of another and each with a switch and a test, with the numbers in `park/m901_ch6.md`:
 
 - `park/m901_replaced_by_members.patch` compares the members (6.4), the inputs of a function by name and
   order (6.6) and the classes of a package, and takes whatever extends the class at once. It says nothing of
@@ -103658,6 +103658,16 @@ with the numbers in `park/m901_ch6.md`:
   right with it, where 41 were.
 - `park/m901_records_of_other_names.patch` refuses a record given to one whose fields have other names. All
   14 of `m900_ch6_q.py` are right with it, where 12 were.
+- `park/m901_whole_integers.patch` reads the parameters with what they settle to, so `Integer i = r` with
+  `parameter Real r = 3.5` is refused as the literal is. It held 3.5. That makes 57 of the 62.
 
-What is left of the 62 is five models where a `Real` or an enumeration stands for an `Integer` or the other
-way round, and an input the replacement adds and nothing joins, which reads 0.
+They were measured together, one binary (md5 6a5ab16fd673be31ffdb74972263576d), all three switches off and
+thrown (`/tmp/m901/s5on.txt`, `s5off.txt`): 998 flatten and 878 run, 879 and 828 of the runnable, in both
+halves, the lists equal line for line and the points, the Newton iterations and the Jacobians equal to the
+digit. The new refusals meet no model of the library. Names looked up go from 1845019866 to 1845052574.
+The half with the patches shared the desk with a preflight, 2157 s of running against 1821 s, so the pair
+prices nothing. The heavy fifteen are 15 flat and 2 run with the work equal to the digit
+(`/tmp/m901/s5h15.txt`).
+
+What is left of the 62 is a `Real` that is whole given to an `Integer`, a `Real` index, an enumeration given
+a number or giving one, and an input the replacement adds and nothing joins, which reads 0.
