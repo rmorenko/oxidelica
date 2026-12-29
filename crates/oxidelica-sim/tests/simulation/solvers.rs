@@ -1590,3 +1590,27 @@ fn a_root_overshot_from_either_side_is_taken_by_the_secant() {
         "dp = {dp}, flow = {flow}"
     );
 }
+
+/// A clock constructed inside the `sample` that reads on it is the
+/// clock a declaration would have named: the exact form, a conversion
+/// of one, and one form written twice.
+#[test]
+fn a_sample_may_construct_its_own_clock() {
+    let at_the_end = |body: &str, name: &str| {
+        let result = run(&format!(
+            "model M Real u; Real y(start = 0); equation {body} \
+             annotation(experiment(StopTime = 1, Interval = 0.25)); end M;"
+        ));
+        last_of(&result, name)
+    };
+    let sums = "y = previous(y) + u;";
+    // 0 + 0.25 + 0.5 + 0.75 + 1 over the ticks of a quarter second.
+    let quarters = format!("u = sample(time, Clock(1, 4)); {sums}");
+    assert!((at_the_end(&quarters, "y") - 2.5).abs() < 1e-9);
+    // Every other of those: 0 + 0.5 + 1.
+    let halves = format!("u = sample(time, subSample(Clock(1, 4), 2)); {sums}");
+    assert!((at_the_end(&halves, "y") - 1.5).abs() < 1e-9);
+    // Written twice, and still one clock for one equation.
+    let twice = format!("u = sample(time, Clock(1, 4)) + sample(2*time, Clock(1, 4)); {sums}");
+    assert!((at_the_end(&twice, "y") - 7.5).abs() < 1e-9);
+}

@@ -765,6 +765,93 @@ struct DeclaredClocks {
     declared: Vec<String>,
 }
 
+/// Gives a name to every clock constructed inside a `sample`.
+///
+/// `sample(u, Clock(1, 4))` says what `Clock c = Clock(1, 4)` and
+/// `sample(u, c)` say, and everything below asks which clocks a model
+/// has by their declarations. So the constructor is declared, and one
+/// written twice is one declaration. `OXIDELICA_NO_CLOCK_IN_SAMPLE`
+/// leaves it where it stood, to be read as the `sample` of an event.
+fn name_clocks_in_place(model: &mut Model) {
+    if std::env::var_os("OXIDELICA_NO_CLOCK_IN_SAMPLE").is_some() {
+        return;
+    }
+    let mut made: Vec<Expr> = Vec::new();
+    let mut lift = |expr: &mut Expr| {
+        if samples_on_a_made_clock(expr) {
+            *expr = sampled_on_names(expr, &mut made);
+        }
+    };
+    for equation in &mut model.equations {
+        lift(&mut equation.lhs);
+        lift(&mut equation.rhs);
+    }
+    for component in &mut model.components {
+        if let Some(binding) = &mut component.binding {
+            lift(binding);
+        }
+    }
+    for (which, clock) in made.into_iter().enumerate() {
+        model.components.push(Component {
+            name: clock_in_place(which),
+            type_name: "Clock".to_string(),
+            binding: Some(clock),
+            ..blank_component()
+        });
+    }
+}
+
+/// What the clock constructed `which`th inside a `sample` is called.
+fn clock_in_place(which: usize) -> String {
+    format!("$clock_in_place_{}", which + 1)
+}
+
+/// Whether an expression constructs a clock where it stands: `Clock` in
+/// any of its forms, or a conversion of one.
+fn makes_a_clock(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(name, args) => {
+            name == "Clock"
+                || (matches!(
+                    name.as_str(),
+                    "subSample" | "superSample" | "shiftSample" | "backSample"
+                ) && args.first().is_some_and(makes_a_clock))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a `sample` somewhere in an expression makes its own clock.
+fn samples_on_a_made_clock(expr: &Expr) -> bool {
+    let mut found = false;
+    super::algorithms::walk_expr(expr, &mut |node| {
+        found |= matches!(node, Expr::Call(name, args)
+            if name == "sample" && args.len() == 2 && makes_a_clock(&args[1]));
+    });
+    found
+}
+
+/// The same expression with each such clock read by its name.
+fn sampled_on_names(expr: &Expr, made: &mut Vec<Expr>) -> Expr {
+    let inner = expr.map_children(&mut |child| sampled_on_names(child, made));
+    match inner {
+        Expr::Call(name, mut args)
+            if name == "sample" && args.len() == 2 && makes_a_clock(&args[1]) =>
+        {
+            let which = match made.iter().position(|known| known == &args[1]) {
+                Some(which) => which,
+                None => {
+                    made.push(args[1].clone());
+                    made.len() - 1
+                }
+            };
+            args[1] = Expr::Ref(clock_in_place(which));
+            Expr::Call(name, args)
+        }
+        other => other,
+    }
+}
+
 /// What every clock the model declares ticks at.
 ///
 /// A clock says what it is either in its declaration or in an equation
@@ -778,6 +865,7 @@ struct DeclaredClocks {
 ///
 /// Moved out of `partition_clocks` unchanged.
 fn clocks_of_the_model(model: &mut Model) -> Result<Option<DeclaredClocks>, String> {
+    name_clocks_in_place(model);
     let declared: Vec<String> = model
         .components
         .iter()

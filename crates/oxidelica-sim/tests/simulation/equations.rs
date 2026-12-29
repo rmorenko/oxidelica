@@ -3464,3 +3464,34 @@ fn a_base_named_through_a_package_reads_that_package() {
         assert_eq!(written, 1.0, "extends P0.{class}");
     }
 }
+
+/// Two `when`s of one section that turn true at one instant are two
+/// statements of one list: the second reads what the first left. Where
+/// it writes over that and reads it again, nothing holds the value in
+/// between, and the refusal says so.
+#[test]
+fn a_when_reads_what_an_earlier_one_of_its_section_left() {
+    let model = |declared: &str, second: &str| {
+        format!(
+            "model M Integer n(start = 0, fixed = true); {declared} \
+             algorithm when time > 0.4 then n := n + 1; end when; \
+             when time > {second} end when; \
+             annotation(experiment(StopTime = 1, Interval = 0.25)); end M;"
+        )
+    };
+    let at_the_end = |second: &str| last_of(&run(&model("", second)), "n");
+    // At one instant, and with the second later than the first.
+    assert_eq!(at_the_end("0.4 then n := n*10;"), 10.0);
+    assert_eq!(at_the_end("0.6 then n := n*10;"), 10.0);
+    // The second first: the one before it in the list has not fired.
+    assert_eq!(at_the_end("0.2 then n := n + 5;"), 6.0);
+    // `pre` is what stood before the event, whoever wrote since.
+    assert_eq!(at_the_end("0.4 then n := pre(n) + 5;"), 5.0);
+    let why = parse_model(&model(
+        "Integer k(start = 0);",
+        "0.4 then n := n*10; k := n + 1;",
+    ))
+    .unwrap_err()
+    .message;
+    assert!(why.contains("after this one has written over it"), "{why}");
+}

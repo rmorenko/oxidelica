@@ -585,14 +585,13 @@ two clocks reaching one variable, a factor with nothing to settle it -
 it refuses and names what it could not decide, rather than picking one
 and carrying on.
 
-One form is refused that the specification allows, which is why the
-chapter stands at Mostly since 11 November: a clock constructed inside
-the call. `ud = sample(u, Clock(0.1))` is refused with "type mismatch
-in `ud = sample(u, Clock(0.1))`: Real against Boolean", as if the
-event form `sample(start, interval)` had been read. The same model
-with `Clock c = Clock(0.1)` and `sample(u, c)` runs and ticks at 0.1.
-The form appears in the library once, in `ModelicaReference`
-(`dc.yd=sample(plant.y, Clock(3))`).
+A clock constructed inside the call, `ud = sample(u, Clock(0.1))`, was
+refused until 29 December as if the event form `sample(start, interval)`
+had been read. It is given a name before the model is split into
+partitions, and one form written twice is one clock
+(`a_sample_may_construct_its_own_clock`). The library writes it once, in
+`ModelicaReference` (`dc.yd=sample(plant.y, Clock(3))`). What holds the
+chapter at Mostly is item 24 of the list below.
 
 A derived clock is kept as its root plus two exact fractions — the rate
 and the shift — so `subSample`, `superSample`, `shiftSample` and
@@ -1191,17 +1190,16 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     part of it, `connect(w.r.n, g.p)` (`x_inner_out`), and one between
     connectors whose parameters or constants differ (`x_par_ne`,
     `x_const`). Chapter 9 stays at Mostly.
-22. Ch. 11: two wrong answers without a word. Two `when` statements of
-    one section that turn true at one instant do not see each other
-    where the second assigns what it reads: `n := n + 1` in the first
-    and `n := n*10` in the second leave `n` at 0 where 10 is owed
-    (probes m899 `two_whens`, `w_two_add`, `w_real`, `w_sample_two`). A
-    second that assigns another name, or turns true later, is right.
-    The layer, by reading: `run_algorithm_sections` in
-    `crates/oxidelica-parser/src/flatten/equations.rs` lifts each into
-    a clause of its own and reads a name the clause assigns as it stood
-    before the event. And `if edge(c) then n := n + 1; end if;` outside
-    a `when` gives an infinite `n` where 1 is owed; with `pre(n)` it is
+22. Ch. 11: a wrong answer without a word, and one mended. Two `when`
+    statements of one section that turn true at one instant are two
+    statements of one list since 29 December: `n := n + 1` in the first
+    and `n := n*10` in the second leave 10
+    (`a_when_reads_what_an_earlier_one_of_its_section_left`), where they
+    left 0. A second that writes over the name and then reads it again,
+    `n := n*10; k := n + 1`, or that exchanges two names, is refused by
+    name, since nothing holds the value in between (probes m899
+    `w_lost`, `w_swap`). The one left: `if edge(c) then n := n + 1; end if;`
+    outside a `when` gives an infinite `n` where 1 is owed; with `pre(n)` it is
     right (`e_if_edge`, `e_if_edge_pre`). Accepted where a refusal is
     owed: a variable assigned in two sections, `algorithm y := 1;
 algorithm y := 2;` (`two_algs`), and an assignment to a loop's
@@ -1211,9 +1209,7 @@ algorithm y := 2;` (`two_algs`), and an assignment to a loop's
     an array assigned whole and then by element in a model's section
     (in a function it is read), a loop whose count is known only in the
     run, a target of a tuple that is an element of an array, and a
-    variable that falls back on its start. No class of the standard
-    library was found with two such `when`s reading what they both
-    assign. Chapter 11 stays at Partial.
+    variable that falls back on its start. Chapter 11 stays at Partial.
 23. Ch. 4: of 84 small models one gives a value it may not: an
     `Integer` set by an equation to a moving `Real`, `Integer i;
 equation i = time;`, holds 0.25 at a quarter of a second (probe m899
@@ -1301,7 +1297,9 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     expressions, a `Real` index and a `Real` parameter given to an
     `Integer` are accepted (`ex_int_idx`, `ex_real_int`), and an
     enumeration takes a number and gives one (`ex_enum_int`,
-    `ex_enum_real`). Chapter 6 stays at Minimal.
+    `ex_enum_real`). Two patches for the redeclarations and for
+    the records of other names are parked, not measured on the library
+    (`park/m901_ch6.md`). Chapter 6 stays at Minimal.
 
 The rest came back as the map says:
 

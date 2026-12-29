@@ -103621,3 +103621,43 @@ of a value is asked for before the switch is read. The heavy fifteen are 15 flat
 
 What neither patch reaches is in items 25 and 26 of the map: a type redeclared in the named package, a
 package written short, and records whose fields have other names.
+
+### Two whens of one section, and a clock made where it is read
+
+`park/m899_whens_in_order.patch` and `park/m899_clock_in_sample.patch` are in, measured together. The names
+an earlier `when` of a section assigned are read by a later one as the earlier one left them, unless the
+later one has written over them already, which is refused by name (`OXIDELICA_WHENS_APART` gives the old
+reading back). And a clock constructed inside a `sample` is declared under a name of its own before the
+model is split into partitions (`OXIDELICA_NO_CLOCK_IN_SAMPLE`).
+
+**The small court.** Of the 81 models of `/tmp/m899/ch11/p.py` 60 are right where 59 were, and of the 50 of
+`q.py` 33 where 30 were; `w_sample_two` gives 204 and not 202. Of the 68 of `ch16/p16.py` 49 are right where
+33 were (`/tmp/m901/small.txt`). Each test goes red under its own switch.
+
+**The pair on 1028 examples**, one binary (md5 b0a3052870a30cece1af48893582b9e7), both switches thrown in
+the first half (`/tmp/m901/off.txt`, `on.txt`): 998 flatten and 878 run, 879 and 828 of the runnable, in both.
+The lists are equal line for line, and so is every counter of work to the digit: 1845012255 names, 24382532
+points, 36053775 Newton iterations, 797 Jacobians. No victims, no arrivals, nothing moved in the floors or
+the centres: no model of the library leans on either form, and the change is made for wrong and refused
+answers outside it. The first half shared the desk with a preflight and says nothing of the price, running
+2605 s against 1827 s. A quiet half of the same work is `/tmp/m900/p2on.txt` at 1820 s, another binary, so
+the second half is 0.4% above it, inside the drift of the desk.
+
+**The heavy fifteen** on the same binary are 15 flat and 2 run, name for name, with the work equal to the
+digit and the running half at 1284 s against 1294 s (`/tmp/m901/h15.txt` against `/tmp/m900/p2h15.txt`).
+
+### Chapter 6 asked what a replacement declares
+
+Fifteen of the 21 misses of `m900_ch6_p.py` were one layer. `check_redeclare` and `effective_imports` ask
+for an `extends` where a `constrainedby` is written and for nothing where none is. Two patches are parked,
+with the numbers in `park/m901_ch6.md`:
+
+- `park/m901_replaced_by_members.patch` compares the members (6.4), the inputs of a function by name and
+  order (6.6) and the classes of a package, and takes whatever extends the class at once. It says nothing of
+  what it cannot tell, such as a type reached through a replaceable alias. 56 of the 62 small models are
+  right with it, where 41 were.
+- `park/m901_records_of_other_names.patch` refuses a record given to one whose fields have other names. All
+  14 of `m900_ch6_q.py` are right with it, where 12 were.
+
+What is left of the 62 is five models where a `Real` or an enumeration stands for an `Integer` or the other
+way round, and an input the replacement adds and nothing joins, which reads 0.

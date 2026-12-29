@@ -118,12 +118,17 @@ fn run_algorithm_sections(
         // step of the algorithm: it becomes a clause of its own and
         // the rest of the section runs without it.
         let mut plain = Vec::new();
+        // The names the `when`s before this one assign. The section is
+        // one list of statements, so a later `when` that turns true at
+        // the same instant reads them as the earlier one left them.
+        let mut left_by_earlier: HashSet<String> = HashSet::new();
         for statement in &class.algorithm {
             let Statement::When(branches) = statement else {
                 plain.push(statement.clone());
                 continue;
             };
             let mut lifted = Vec::new();
+            let mut left_here: Vec<String> = Vec::new();
             for branch in branches {
                 // The body of a `when` is an algorithm like any other:
                 // it may hold an `if`, a loop, or a write to one
@@ -175,14 +180,35 @@ fn run_algorithm_sections(
                 } else {
                     order.iter().map(String::as_str).collect()
                 };
-                for target in &order {
+                for (at, target) in order.iter().enumerate() {
                     // Every name the run put in the order it also gave
                     // a value; there is nothing to say about one that
                     // is not there.
                     let Some(value) = written.get(target) else {
                         continue;
                     };
-                    let value = as_entered(value, &entered);
+                    // What an earlier `when` of the section assigned is
+                    // read bare as long as this body has not written
+                    // over it: where that one fired it is what it left,
+                    // and where it did not it is what `pre` says. Once
+                    // written over, nothing holds the value in between.
+                    let mut before = entered.clone();
+                    if !left_by_earlier.is_empty() && !entered.is_empty() {
+                        before.retain(|name| !left_by_earlier.contains(*name));
+                        let reads =
+                            |gone: &str| as_entered(value, &HashSet::from([gone])) != *value;
+                        if let Some(lost) = order[..at]
+                            .iter()
+                            .find(|gone| left_by_earlier.contains(*gone) && reads(gone))
+                        {
+                            return Err(format!(
+                                "`{target}` is given a value in a `when` that reads `{lost}` as an \
+                                 earlier `when` of the section left it, after this one has written \
+                                 over it"
+                            ));
+                        }
+                    }
+                    let value = as_entered(value, &before);
                     // A vector assigned whole - `state := initialState(
                     // localSeed, globalSeed)` of the random generators,
                     // or plainly `st := {1, 2}` - is one action per
@@ -220,6 +246,7 @@ fn run_algorithm_sections(
                         resolve_here(&value)?,
                     ));
                 }
+                left_here.extend(order);
                 let condition = branch
                     .condition
                     .as_ref()
@@ -230,6 +257,11 @@ fn run_algorithm_sections(
                         actions: actions.clone(),
                     });
                 }
+            }
+            // `OXIDELICA_WHENS_APART=1` keeps each `when` blind to the
+            // ones before it, so that one binary gives both numbers.
+            if std::env::var_os("OXIDELICA_WHENS_APART").is_none() {
+                left_by_earlier.extend(left_here);
             }
             acc.when_clauses.push(WhenClause {
                 branches: lifted,
