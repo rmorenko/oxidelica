@@ -103284,3 +103284,140 @@ were not searched. The order of this shift left code for the next one, so the fa
 its output `Ho[:, :] = H` has a length the compiler refuses to see, which a small model over
 `dgesv` shows. And a plain double-shift QR gives the library's own judge 3.2e-14 against its limit
 of 1e-13, where LAPACK gives 2.0e-14 (`/tmp/m897/hqr.py`). The plan is `park/m897_door_a_plan.md`.
+
+## Shift m898: the nearer name is the one that is read
+
+### The two runs waiting for a judgement
+
+Run 52396390317 (1df983bc, prose only) is green, its floors skipped by the path filter. In run
+52393446739 (6ce02dd4) the judge of the library is green at 994 and 874, runnable 875 and 824, with
+fourteen lines of witness. The run is red only by its macOS half, which was cancelled.
+
+### The fix
+
+What m897 found under 5.3.1 is mended for names without a path. A name is looked up as a loop's
+variable, then as what the class declares or inherits, then among the imports, then in the packages
+around. `OXIDELICA_NO_NEARER_NAMES` gives the old reading back from the same binary. Of the 60 small
+models of m897, 51 of which answered wrongly, all 60 are right (`/tmp/m898/wide.py`).
+`Glycol47.h_pT(1e7, 320, false)` answers 179944.66, the sum of its two parts, where it answered
+177860.14. Five tests at the end of `crates/oxidelica-sim/tests/simulation/equations.rs` are green
+and all five are red with the key.
+
+Two more roads were found on the way and are closed by the same fix. A modifier `c(p = 2*k)` is worked
+out inside the class of `c`, and an argument `f(k)` is read again in the body of `f`. By then `k` is a
+component of the model at the top, and a package constant `k` around that class or body was taken in
+its place.
+
+### The first form was right and could not go in
+
+The first form asked for the nearer name before anything else. Its pair was clean (binary `/tmp/m898/ox3`,
+`/tmp/m898/eager/off.txt`, `on.txt`): 994 and 874, runnable 875 and 824 in both halves, the lists equal
+line for line, the points and the Newton steps equal to the digit. But the names looked up fell from
+1821618799 to 1439221579, which is 21%. A centre that moves by 5% or more is a question for Roman, so
+this form is parked with its pair as `park/m898_nearer_eager.patch`. The minutes of that pair do not
+measure the gain: the desk carried other runs beside its first half.
+
+The form that goes in puts the question only where something outside has answered. The numbers are the
+same and most of the walk outwards is still made.
+
+**The pair**, one binary (md5 d0a9e4ad0b36d3079293d358de69a6de), the halves one after the other
+(`/tmp/m898/off.txt`, `on.txt`):
+
+|                        | off        | on         |
+| ---------------------- | ---------- | ---------- |
+| flatten, run           | 994, 874   | 994, 874   |
+| runnable: flatten, run | 875, 824   | 875, 824   |
+| running                | 1879 s     | 1893 s     |
+| flattening             | 6857 s     | 6951 s     |
+| names looked up        | 1821618799 | 1817152430 |
+| expansions             | 95315720   | 95315149   |
+| bodies                 | 1405107    | 1404847    |
+| points                 | 24382430   | 24382430   |
+| Newton iterations      | 36053527   | 36053527   |
+
+The lists, 1868 lines, are equal line for line: no victims, no wins, and the floors stand. The run half
+is 0.7% dearer, inside the drift of two equal halves. The names fall by 2452 per million, outside
+their band of 2000 and under 5%, so their centre follows the pair in the same commit.
+
+**The heavy basket** on the same binary: the fifteen are 15 flat and 2 run (`Fourbar2`,
+`BranchingPipes12`), name for name the list of m897, and their running work is equal to the digit:
+341059 points, 2431737 Newton iterations, 10043 Jacobians (`/tmp/m898/h15.txt` against
+`/tmp/m897/on15.txt`). Their 1930 s against 1338 s is a desk shared with a preflight, not a price.
+`DynamicPipeWithNominalLaminarFlow` is flat and refused at 1853 s, as before at 1875 s
+(`/tmp/m898/nl.txt`). `BranchingPipes18` runs, in 4180 s where it took
+3837 s on a quieter desk (`/tmp/m898/b18.txt`). No verdict in the basket changed.
+
+**The preflight** on the tree of the commit is green (`/tmp/m898/preflight.txt`): 994 and 874, runnable
+875 and 824, and 1817152430 names, the new centre to the digit. The fourteen lines of witness are
+those of m897 (`/tmp/m898/witness.txt`).
+
+### What no list shows
+
+The lists count models that run and not what they answer, so 27 models that pass through the media
+were simulated with the key and without it and the answers compared byte for byte
+(`/tmp/m898/csv/verdict.txt`). In 23 they
+are equal. The other four give no answer in either half and stop with the same words: `MixtureGases`,
+`MoistAir` and `WaterIF97` on a step that shrinks to nothing, `TestTwoPhaseStates` on an unknown
+variable `medium.ph_explicit`. All four stand
+in the run list, which holds a model for ten output steps and no longer (`ten_steps` in
+`crates/oxidelica-cli/src/main.rs`): the first three stop at 0.299, 0.953 and 0.449 s of a run of one
+second. Why `TestTwoPhaseStates` differs was not traced. So no number of the library is known to have
+moved with this fix. `TestGlycol`, which m897 named as running on a reading that is wrong,
+does not move: `Glycol47` is built with `enthalpyOfT = true` and its models go through `h_T`, so the
+wrong branch of `h_pT` is reached only by a caller that asks for it.
+
+### What is left of the fault
+
+A name with a path is still read from outside: beside a package or a constant record `d` that holds
+`k = 7`, a component `R d(k = 3)` reads `2*d.k` as 14 where 6 is right, in an equation too
+(`/tmp/m898/d/dot.py`). The plan is `park/m898_nearer_rest.md`.
+
+### Chapter 7 probed
+
+Of 59 small models 37 are right (`/tmp/m898/ch7`). Two shapes of modifier are lost without a word. The
+short form `model B = A(p = 2)` written beside its user reads the default, and a list handed through a
+component to an array inside it is not heard. The rest are refusals that are owed and not given. The
+map says so in item 18. A patch for the short form is parked as
+`park/m898_short_class_modifiers.patch`: ten of ten small models are right with it, and neither the
+corpus nor the tests of the tree were run.
+
+### Chapter 10 probed
+
+Of 124 small models 78 are right (`/tmp/m898/ch10/p.py`, `q.py`). Three faults give a wrong number
+without a word:
+
+- `A^3` of a matrix is taken element by element, 8 where 54 is owed.
+- `{e for i in 1:2, j in 1:3}` has its rows and columns exchanged. The comment in the parser and the
+  test `a_comprehension_may_name_several_iterators` said the last iterator moves fastest. 10.4.1.2
+  says the reverse, and `sineSurface` of the library is written by that rule.
+- the value of a declaration is measured by the count of its elements, so a three by two is poured
+  into a two by three.
+
+They are item 19 of the map. The first two have a patch with tests, `park/m898_arrays.patch`, with
+which 100 of the 124 are right and the tests of the tree are green (`/tmp/m898/testarr.txt`). It has
+not met the corpus, and an exponent that is not known before
+the run becomes a refusal there, so it wants a pair of its own.
+
+The first pass of these probes read the answers wrongly: the header of the csv holds names such as
+`a[1,2]`, and splitting it at commas gave another column. Eighteen models looked broken that were
+not. The figures above are from the reader that was mended.
+
+### Chapter 12 probed
+
+Of 75 small models 65 are right, and of 19 more written to narrow the misses 6 (`/tmp/m898/ch12/p.py`,
+`q.py`). No valid model here answers with a wrong number. Handing a function over by its bare name is
+refused, where the map said a function may be handed over without a word about that form. The rest is a
+call that is not held to the declaration it calls, and bodies the chapter forbids. It is item 20 of the
+map.
+
+### Chapter 9 probed
+
+Of 46 small models 37 are right (`/tmp/m898/ch9/p.py`), and 16 more narrow two of the misses (`q.py`).
+Four of the nine are the bus member behind a short connector, which the map already names. A component
+with an open port is refused as unbalanced when the class above only reads that port: reading is taken
+for writing, and the zero its flow is owed is withheld. Whether the library meets this is not known. The
+census cuts a refusal off before the words "nothing determines", so its silence says nothing. Eight
+classes asked one at a time (`/tmp/m898/unb/w.py`) are short of an equation in those words, among them
+`DirectCapacitor` and the parts of `RobotR3`, and none was traced to this cause or cleared of it.
+An input connector nobody joined answers 0 without a word. It is item 21 of
+the map.

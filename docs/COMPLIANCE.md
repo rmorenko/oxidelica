@@ -415,7 +415,9 @@ Boolean _expression_ - `x[a > b]` - is read correctly; the dimension
 argument, `solve(function f(a = 2), 0, 1)`, which is how the standard
 library asks for a root; the receiver is specialized into a copy that
 calls the target directly rather than carrying a function value
-(`a_function_may_be_handed_over_with_its_inputs_filled_in`). A body written
+(`a_function_may_be_handed_over_with_its_inputs_filled_in`). Handed over
+by its bare name, `solve(f, 0, 1)`, it is refused, which is in item 20
+of the list below. A body written
 outside Modelica is answered where this compiler has an answer of its
 own - the strings, the tables, the generators, the files, and of
 LAPACK `dgesv`, `dgelsy`, `dgesvd`, `dgetrf` and `dgetri` - and
@@ -1161,6 +1163,41 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `loop_bool`, `enum_for`), a reduction whose range is left to be
     inferred (`for_infer`) and `max` over nothing (`max_empty_for`).
     Chapter 10 stays at Mostly.
+20. Ch. 12: a function handed to another by its bare name, `ap(sx, 3)`,
+    is refused as "unknown function `g`", the name of the input that
+    receives it, whether or not `sx` extends the partial function the
+    input is declared by (probes m898 `fa_ext`, `fa_plain`, `fa_named`).
+    With `function sx()` in its place it runs (`fa_plain_partial`). And a
+    call is not held to the declaration of what it calls. An input
+    `Real a[3]` takes two elements or four, an `a[:]` takes a matrix, and
+    two inputs tied by `size(a, 1)` take two lengths (`dim_less`,
+    `dim_more`, `dim_mat`, `x_sizes`). An `Integer` input takes 1.5 and
+    carries it on as 1.5, and an `Integer` output does the same
+    (`int_var`, `int_local`). A body may assign to its own input, to its
+    constant and to the variable of its loop (`x_assign_in`,
+    `x_param_write`, `x_loopvar`), hold a component of a `model`
+    (`x_model_in`) and declare a public variable that is neither input
+    nor output (`x_public`), each of which the chapter forbids. The
+    order of arguments, defaults that read other inputs, several outputs
+    and their skipped places, `return`, `break`, recursion and calls
+    spread over arrays all came out right. Chapter 12 stays at Mostly.
+21. Ch. 9: a component whose port is wired inside it and left open
+    outside is refused as soon as the class above reads that port. With
+    `W` holding `connect(a, s.p)`, a model `W w; Real y = w.a.v;` is
+    "unbalanced model: 4 algebraic equation(s) for 5 unknown(s)", and
+    with `y = w.s.p.v` it runs with `w.a.i` at 0 (probes m898
+    `h_port_v`, `h_inner`). The zero owed to an open port is withheld
+    where the class above writes any equation that names the port, and
+    reading it counts as writing (`the_ports_the_model_speaks_for` in
+    `crates/oxidelica-parser/src/flatten/mod.rs`). An input connector of
+    a component that nothing is joined to stands at its start, 0 where
+    none is written, and the model runs: `Gain g;` alone answers 0
+    (`x_in_alone`, `in_msl`, `in_arr`), where an input declared without
+    a connector class is refused by name (`in_start`). Accepted where a
+    refusal is owed: a connection that reaches past a component into a
+    part of it, `connect(w.r.n, g.p)` (`x_inner_out`), and one between
+    connectors whose parameters or constants differ (`x_par_ne`,
+    `x_const`). Chapter 9 stays at Mostly.
 
 The rest came back as the map says:
 
