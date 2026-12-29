@@ -2941,8 +2941,20 @@ UNREAD_CEILING=0
 # of them past the old ceiling of 0.96 with no model lost. The room is
 # his word of 15 November, 21% either way: 1.010 / 1.21 = 0.835, written
 # 0.83, and 1.010 x 1.21 = 1.222, written 1.22. Floors untouched.
-RATIO_LOW="${RATIO_LOW:-0.83}"
-RATIO_HIGH="${RATIO_HIGH:-1.22}"
+#
+# On 2026-12-29 both edges were moved by a factor, Roman's word, as on
+# 14 November: asking first whether the class declares a name makes the
+# flatten half 0.667 of what it was, 5244 s to 3498 s, and leaves the
+# run half alone, 1816 s to 1812 s. The two were taken one after the
+# other on a quiet desk, the head before against the head with the
+# change (/tmp/m903/lazy.txt, on.txt). 5244 / 3498 = 1.499, so 0.83
+# becomes 1.244, written 1.24, and 1.22 becomes 1.829, written 1.82.
+# Said outright: this band stands on arithmetic and on the desk's
+# factor. The first judge print after this commit is its first real
+# point, and the last ones before it, 0.932 to 1.061, put it at 1.40
+# to 1.59.
+RATIO_LOW="${RATIO_LOW:-1.24}"
+RATIO_HIGH="${RATIO_HIGH:-1.82}"
 
 # The band itself, as a function, so that it can be seen red without a
 # library pass: `library_floor.sh --ratio-check <flatten ms> <run ms>`
@@ -4100,7 +4112,16 @@ fi
 # 1844955811 off and 1845012255 on (/tmp/m900/p2off.txt, p2on.txt), the
 # centre before being 1839762251: 0.29% up, the lists equal line for
 # line, under the same standing rule. The band is not moved.
-WORK_NAMES=1845012255
+#
+# Moved to 1459351428 on 2026-12-29 for the question put first: whether
+# the class declares a name is asked before the walk outwards and not
+# after it, so a class's own names walk nowhere. One binary, its halves
+# one after the other on a desk with nothing else on it, printed
+# 1849512629 under OXIDELICA_NO_NEARER_NAMES and 1459351428 without
+# (/tmp/m903/off.txt, on.txt), 21.1% down, and 20.9% down from the
+# centre before. That is past the standing rule of 5% and stands on
+# Roman's word of 2026-12-29 (question 145). The band is not moved.
+WORK_NAMES=1459351428
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

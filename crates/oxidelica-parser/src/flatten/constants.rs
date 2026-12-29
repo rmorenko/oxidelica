@@ -1211,23 +1211,22 @@ fn substitute_at(
             // the constant being asked for, so there a declaration
             // outranks the imports and not the walk outwards.
             //
-            // Asked only where something outside has answered: most
-            // names are the class's own and nothing outside has them,
-            // so the question is put to the few that would be misread.
+            // Asked before anything outside is: most names are the
+            // class's own, and for those no walk outwards is made.
             let shadowed = shadow.contains(&name.as_str());
-            let declared = || nearer_names_open() && declared_in(registry, name, scope);
-            let hidden = || {
-                registry
-                    .get(scope)
-                    .is_some_and(|class| class.kind != ClassKind::Package)
-                    && declared()
-            };
+            let declared = !shadowed && nearer_names_open() && declared_in(registry, name, scope);
+            let hidden = shadowed
+                || (declared
+                    && registry
+                        .get(scope)
+                        .is_some_and(|class| class.kind != ClassKind::Package));
+            let outranked = declared || (shadowed && nearer_names_open());
             // A constant brought in by name is written without one:
             // `import Modelica.Constants.pi;` and then `pi`.
             if let Some(target) = imports
                 .iter()
+                .filter(|_| !outranked)
                 .find(|(local, _)| local == name)
-                .filter(|_| !(shadowed && nearer_names_open() || declared()))
                 .map(|(_, target)| target)
             {
                 if let Some(value) = class_constant_at(registry, target, scope, imports, depth) {
@@ -1243,7 +1242,7 @@ fn substitute_at(
             // constants in, but at the bottom of the pile: a component
             // of the model with the same name outranks it, so only a
             // name that is not one is looked for among them.
-            if !shadowed {
+            if !shadowed && !declared {
                 for (_, target) in imports.iter().filter(|(local, _)| local == WILDCARD_IMPORT) {
                     if let Some(value) = class_constant_at(
                         registry,
@@ -1251,9 +1250,7 @@ fn substitute_at(
                         scope,
                         imports,
                         depth,
-                    )
-                    .filter(|_| !declared())
-                    {
+                    ) {
                         return as_declared(
                             registry,
                             &format!("{target}.{name}"),
@@ -1269,11 +1266,8 @@ fn substitute_at(
             // named without one: `nXi` inside `BaseProperties` is the
             // medium's. Only packages are asked - what a model holds is
             // not in view of what is written inside another class of it.
-            if !shadowed {
+            if !hidden {
                 if let Some(value) = enclosing_constant(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     // Only at the top of the equation's own
                     // substitution. Below it a constant is being
                     // settled to a number - `data.R_s` of an ideal gas
@@ -1292,9 +1286,6 @@ fn substitute_at(
                 // `import Modelica.Constants.mu_0` once at the top of
                 // the library and every shape below writes `mu_0`.
                 if let Some(value) = enclosing_import(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     return Expr::Number(value);
                 }
                 // The same import, where what it brought in is a
@@ -1307,9 +1298,6 @@ fn substitute_at(
                     if let Some(value) =
                         super::lookup::enclosing_import_array(registry, name, scope, depth)
                     {
-                        if hidden() {
-                            return expr.clone();
-                        }
                         return value;
                     }
                 }
@@ -1320,9 +1308,6 @@ fn substitute_at(
                 // flat model with the instance path on the front,
                 // which nothing declares.
                 if let Some(value) = enclosing_constant_array(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     return value;
                 }
                 // A record constant of a package this class is written
@@ -1334,9 +1319,6 @@ fn substitute_at(
                 // only as a number or a list, neither answered, and
                 // the bare name travelled into the flat model.
                 if let Some(value) = enclosing_record_constant_whole(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     return value;
                 }
                 // The same array, asked of the medium the body was
@@ -1348,9 +1330,6 @@ fn substitute_at(
                 // of `mint_asked_as_constant` below, which does the
                 // same for a scalar.
                 if let Some(value) = asked_as_constant_array(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     return value;
                 }
                 // Nothing above answered, and this road does not fold
@@ -1359,9 +1338,6 @@ fn substitute_at(
                 // take. The name keeps the unit the declaration gave
                 // it, which is the whole reason not to fold.
                 if let Some(minted) = mint_asked_as_constant(registry, name, scope, depth) {
-                    if hidden() {
-                        return expr.clone();
-                    }
                     return minted;
                 }
             }

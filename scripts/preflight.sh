@@ -354,9 +354,11 @@ time_band_judges() {
   # 1.045 is still past it.
   # Since 2026-11-27 the band is 0.83..1.22 round the judge's centre of
   # 1.010: 0.700 under it, 1.300 past it, and 1.010 inside.
-  ./scripts/library_floor.sh --ratio-check 1000 700 > /dev/null && return 1
-  ./scripts/library_floor.sh --ratio-check 1000 1300 > /dev/null && return 1
-  ./scripts/library_floor.sh --ratio-check 1000 1010 || return 1
+  # Since 2026-12-29 the band is 1.24..1.82, both edges and the three
+  # points times 1.499: 1.050 under it, 1.950 past it, 1.510 inside.
+  ./scripts/library_floor.sh --ratio-check 1000 1050 > /dev/null && return 1
+  ./scripts/library_floor.sh --ratio-check 1000 1950 > /dev/null && return 1
+  ./scripts/library_floor.sh --ratio-check 1000 1510 || return 1
   # And the desk's band, at what the desk has measured and past either
   # end of it. Since 2026-11-14, with the cache of property answers:
   # inside, the two desk prints 0.342 (/tmp/m676/preflight_props.txt)
@@ -419,6 +421,19 @@ delta_guard_judges() {
   ./scripts/delta_guard.sh "$d/p" "$d/in" > /dev/null || return 1
   ./scripts/delta_guard.sh "$d/p" "$d/out" > /dev/null && return 1
   ./scripts/delta_guard.sh /missing "$d/in" > /dev/null || return 1
+  # The step known on 2026-12-29: a base with the names of the compiler
+  # before it takes a flatten half of 0.667 and refuses none; the same
+  # quotient over a base with the new names is outside again.
+  local old='work: flattening 1 classes, 1251436939 names; running 1 points'
+  local new='work: flattening 1 classes, 1000000000 names; running 1 points'
+  printf 'ran A\nwork A 1000 ms flattening 1000 ms running\n%s\n' "$old" > "$d/before"
+  printf 'ran A\nwork A 667 ms flattening 1000 ms running\n%s\n' "$new" > "$d/after"
+  printf 'ran A\nwork A 1000 ms flattening 1000 ms running\n%s\n' "$new" > "$d/same"
+  printf 'ran A\nwork A 445 ms flattening 1000 ms running\n%s\n' "$new" > "$d/again"
+  ./scripts/delta_guard.sh "$d/before" "$d/after" > /dev/null || return 1
+  ./scripts/delta_guard.sh "$d/before" "$d/same" > /dev/null && return 1
+  ./scripts/delta_guard.sh "$d/after" "$d/after" > /dev/null || return 1
+  ./scripts/delta_guard.sh "$d/after" "$d/again" > /dev/null && return 1
   rm -rf "$d"
   return 0
 }

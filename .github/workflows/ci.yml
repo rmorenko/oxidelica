@@ -389,7 +389,8 @@ jobs:
 
       # A judge beside the observer, on the print the observer just
       # downloaded into prev/: the delta's run/flatten quotient held to
-      # 0.75..1.25 (scripts/delta_guard.sh says why). No prev/main.txt
+      # 0.75..1.25 (scripts/delta_guard.sh says why, and names the one
+      # step of 2026-12-29 it lets through). No prev/main.txt
       # means not judged, and the step stays green.
       - name: The delta's run over flatten (guard)
         if: always()
@@ -617,11 +618,12 @@ jobs:
         # median - past its top, and 0.520 inside, the same three points
         # as time_band_judges in scripts/preflight.sh. Moved again on
         # 2026-11-27 with the band (0.83..1.22 round the judge's 1.010):
-        # 0.700 under, 1.300 past, 1.010 inside.
+        # 0.700 under, 1.300 past, 1.010 inside. And on 2026-12-29, the
+        # edges times 1.499 (1.24..1.82): 1.050, 1.950 and 1.510.
         run: |
-          if ./scripts/library_floor.sh --ratio-check 1000 700; then exit 1; fi
-          if ./scripts/library_floor.sh --ratio-check 1000 1300; then exit 1; fi
-          ./scripts/library_floor.sh --ratio-check 1000 1010
+          if ./scripts/library_floor.sh --ratio-check 1000 1050; then exit 1; fi
+          if ./scripts/library_floor.sh --ratio-check 1000 1950; then exit 1; fi
+          ./scripts/library_floor.sh --ratio-check 1000 1510
 
       - name: The cut of the library job is guarded
         # A model read by neither pass would be judged by nobody while

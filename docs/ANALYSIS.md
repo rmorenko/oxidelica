@@ -103777,3 +103777,56 @@ order is turned round in the parked patch, and one more half on it
 (`/tmp/m902/con9.txt`, md5 fe968fe3425e551e796af3af1bd91944) keeps the lists and the work and looks up 2467338540
 names where 2542536840 were, 0.9% above the patch below. The heavy fifteen, on the binary before that turn, are 15 flat
 and 2 run with the running work equal to the digit (`/tmp/m902/ch15.txt`).
+
+## Shift m903: the question put first
+
+### The nearer name without the walk
+
+`ba943ef3` read the nearest name first and paid the old price for it: every bare name was still looked for in the
+imports and in the packages around, and only an answer found there was held against what the class declares. The
+form parked in m898, which asks the class before anything else, goes in now on Roman's word, since it moves the
+centre of the names by more than the 5% a change may move by itself. It is one block of `constants.rs`, and
+`OXIDELICA_NO_NEARER_NAMES` gives the reading of before m898 back, as it did. Five tests are red under the switch.
+
+**Three halves**, one after the other on a desk with nothing else on it. The first two are one binary (md5
+8fe2d225bb6a8fdde66563b92339973d, `/tmp/m903/off.txt`, `on.txt`), the third is the head before the change (md5
+ccc447ec3c386efd7134843d8c581b20, `/tmp/m903/lazy.txt`):
+
+|                        | switch thrown | the question first | the head before |
+| ---------------------- | ------------- | ------------------ | --------------- |
+| flatten, run           | 997, 877      | 998, 878           | 998, 878        |
+| runnable: flatten, run | 878, 827      | 879, 828           | 879, 828        |
+| flattening             | 5309 s        | 3498 s             | 5244 s          |
+| running                | 1820 s        | 1812 s             | 1816 s          |
+| names looked up        | 1849512629    | 1459351428         | 1845052574      |
+| expansions             | 97224868      | 97218538           | 97227950        |
+| bodies                 | 1429723       | 1429456            | 1429546         |
+| points                 | 24382526      | 24382532           | 24382532        |
+| Newton iterations      | 36053775      | 36053775           | 36053775        |
+| Jacobians              | 797           | 797                | 797             |
+
+The lists of the last two are equal line for line. `ModelicaTest.Math.TestVectors` is the model the first column
+lacks: its body has a loop over a name the package around holds as a constant, and it came to run after m898. So the
+old reading loses it and this change does not win it. The running halves stand within 0.5% of each other over 49
+minutes, so the third taken off flattening is the change and not the desk. The 27% given for it before was put
+together from two pairs and was not a measurement.
+
+**The heavy fifteen** on the same binary (`/tmp/m903/h15e.txt` against `/tmp/m902/ah15.txt`) are 15 flat and 2 run, name for
+name, with the running work equal to the digit: 341059 points, 2431737 Newton iterations, 10043 Jacobians, 16324072
+damped. Names looked up go from 346957867 to 291337304. The seconds are not read, since the run shared the desk with
+another.
+
+### Two bands that a gain would have turned red
+
+The judge holds running over flattening to 0.83..1.22, and a second guard holds the same quotient to 0.75..1.25 of
+the last green print. A flatten half of 0.667 moves both by 1.499, so the runner's prints of 0.932 to 1.061 are to
+be expected at 1.40 to 1.59, and both would have gone red with nothing broken. On Roman's word the edges move in the
+same commit by the same factor, as they did on 14 November: 1.24..1.82. They stand on the desk's factor, and the
+runner's first print is their first real point.
+
+The guard against the last print is another matter, since its step comes once and its edges are right again after
+it. It keeps 0.75..1.25 and knows the step by a count that has no weather: a base whose main pass looks up 1251436939
+names, within two parts in a thousand, is the compiler before the change, and against such a base the edges are taken
+times 1.499. The first green print of the new compiler becomes the base, carries another count, and the exception
+never applies again. `delta_guard_judges` in `scripts/preflight.sh` sees all four cases. The desk's own band,
+0.28..0.67, is not moved: the quiet desk stands at 0.518.
