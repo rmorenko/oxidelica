@@ -1140,8 +1140,13 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     (`attr_real`, `attr_through`). And three forms the grammar has are
     refused: a redeclared variable with a value, `redeclare Real a = 6`
     (`var_inherits`), one with a prefix, `redeclare parameter Real a`
-    (`mod_var_kept`), and `redeclare type` (`type_red`). Chapter 7 stays
-    at Mostly.
+    (`mod_var_kept`), and `redeclare type` (`type_red`). Of the
+    bases themselves, a class that extends itself (`cyclic_self`) and a
+    model that extends a package (`ext_package`) run, and what
+    an `extends` under `protected` brings is read from outside
+    (`prot_ext`). A `break` written on a component, where 7.4
+    gives it to `extends` alone, is read and dropped (`brk_in_comp`).
+    Chapter 7 stays at Mostly.
 19. Ch. 10: of three wrong answers without a word two are mended. `A^n`
     of a matrix was taken element by element where 10.6.8 multiplies, 8
     where 54 is owed; it is multiplied now, `A^0` is the identity, and a
