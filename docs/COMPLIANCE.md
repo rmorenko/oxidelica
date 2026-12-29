@@ -1300,6 +1300,24 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     `ex_enum_real`). Three patches, for the redeclarations, for
     the records of other names and for a fraction held by an `Integer`,
     are parked and cost the library no model (`park/m901_ch6.md`). Chapter 6 stays at Minimal.
+27. Ch. 7: five ways of losing a redeclaration without a word, found by
+    probe on 29 December (`m901` `ch6_s.py`, `ch6_t.py`). One written
+    among the modifiers of another, `redeclare D a(redeclare package S =
+Q)`, is dropped (`ok_medium`, 1 where 6 is meant), and so is one
+    written on the target of a class redeclaration (`cls_inner`). A
+    short model drops what it redeclares and any value that is not a
+    literal: `model StandardWater = Pipes(redeclare package Medium =
+Water)` is read as a second name for `Pipes`. The library writes five
+    models so, all in `ModelicaTest.Fluid.TestExamplesVariants`, and none
+    of them is counted among its examples. A redeclaration in the body of
+    a base outranks one from outside (`outer_wins`, 6 for 7). A modifier
+    of the default outlives a replacement where `constrainedby` is
+    written (`default_kept`, 6 for 1). And in a file that is one package,
+    a class kept inside the last model is run in place of that model
+    (`full`). The first form, the short models, the order and the choice
+    of model have a parked patch
+    (`park/m901_redeclares_and_short_models.patch`), the other two do
+    not. Chapter 7 stays at Mostly.
 
 The rest came back as the map says:
 

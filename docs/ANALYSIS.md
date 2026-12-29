@@ -103671,3 +103671,23 @@ prices nothing. The heavy fifteen are 15 flat and 2 run with the work equal to t
 
 What is left of the 62 is a `Real` that is whole given to an `Integer`, a `Real` index, an enumeration given
 a number or giving one, and an input the replacement adds and nothing joins, which reads 0.
+
+### A redeclaration lost on the way, and five library models read as others
+
+Probing the parked patches for false refusals found none in 28 small models, and found instead that a
+redeclaration can be lost without a word. `park/m901_redeclares_and_short_models.patch` mends four forms, each
+with a switch and a test that is red under it: a redeclaration among the modifiers of another, a short model
+with what it redeclares, leaves out or gives by name, the order between a redeclaration from outside and one in
+the body of a base, and the choice of the model to run in a file that is one package.
+
+The second reaches the library. Five short models of `ModelicaTest.Fluid.TestExamplesVariants` were second
+names for their targets and stood in no count, so the patch takes the set from 1028 to 1033. With it
+`IncompressibleFluidNetwork_StandardWaterOnePhase` flattens in 45 s and is refused at the start of its run, 66
+initial equations and nothing free to answer them. `BranchingDynamicPipes_StandardWater` was stopped by hand
+after more than four minutes with no verdict.
+
+The whole set with the patch did not finish: 936 of 1033 were read in 882 s, and nothing more came in the
+twenty-one minutes until it was stopped (`/tmp/m901/i8on.txt`). Which of the five held it was not measured. With
+the five left out the pass is the head's own (`/tmp/m901/i9on.txt` against `on.txt`, two binaries): 998 and 878,
+879 and 828, the lists equal line for line and the work equal to the digit. The patch needs those five timed one
+at a time before it can land, and the heavy fifteen have not been run on it.
