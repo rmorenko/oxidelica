@@ -936,6 +936,10 @@ fn instantiate_bases(
             broken: &extend.broken,
             inside_a_parameter: env.inside_a_parameter,
         };
+        let _asked = match extend.from_base {
+            true => None,
+            false => inlining::AskedAs::extending(&extend.base, base, registry, scope, imports),
+        };
         instantiate(registry, base, prefix, &base_env, acc, depth + 1)?;
     }
 

@@ -942,6 +942,18 @@ fn one_assignment(
             }
         });
     }
+    // Where each field of the record written to lies in the value, when
+    // the value is a record of another class with its fields in another
+    // order. Asked before the value comes apart, since a list of fields
+    // no longer says whose they are.
+    let places = subscripts
+        .is_empty()
+        .then(|| record_named(target, registry, scope, imports))
+        .flatten()
+        .and_then(|to| {
+            let from = given_record_of(&value, &shapes, registry, scope, imports)?;
+            fields_by_name(registry, &to.name, &from)
+        });
     let value = expand(&value, &shapes, registry, scope, imports, depth + 1)?.into_expr();
     // Expansion turns `p[i - 1]` into the element's own name,
     // which may itself be bound by an earlier statement - so
@@ -1205,7 +1217,8 @@ fn one_assignment(
             if let Expr::Array(items) = &value {
                 if items.len() == fields.len() {
                     bindings.remove(&target);
-                    for (field, item) in fields.into_iter().zip(items.iter()) {
+                    for (at, field) in fields.into_iter().enumerate() {
+                        let item = &items[places.as_ref().map_or(at, |places| places[at])];
                         let member = format!("{target}.{field}");
                         if !assigned.contains(&member) {
                             assigned.push(member.clone());
@@ -1368,20 +1381,27 @@ fn record_fields_named(
     scope: &str,
     imports: &[(String, String)],
 ) -> Option<Vec<String>> {
+    let fields = record_fields_of(registry, record_named(name, registry, scope, imports)?, 0);
+    match fields.is_empty() {
+        true => None,
+        false => Some(fields),
+    }
+}
+
+/// The record class one name of this class is declared with.
+fn record_named<'a>(
+    name: &str,
+    registry: &HashMap<&'a str, &'a ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<&'a ClassDef> {
     let class = registry.get(scope)?;
     let declared = class.components.iter().find(|c| c.name == name)?;
     if !declared.dimensions.is_empty() {
         return None;
     }
-    let held = lookup(registry, &declared.type_name, scope, imports)?;
-    if held.kind != ClassKind::Record {
-        return None;
-    }
-    let fields = record_fields_of(registry, held, 0);
-    match fields.is_empty() {
-        true => None,
-        false => Some(fields),
-    }
+    lookup(registry, &declared.type_name, scope, imports)
+        .filter(|held| held.kind == ClassKind::Record)
 }
 
 /// What an expression comes to, where a string may stand in it.

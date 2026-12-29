@@ -1305,6 +1305,36 @@ impl AskedAs {
         AskedAs::under(&named.name)
     }
 
+    /// The package an `extends` named, where the class it found is one
+    /// that package inherits.
+    ///
+    /// `package P1 extends P0(k = 6)` gives `P1.A` the value 6, and a
+    /// component `P1.A a` read it so, through [`AskedAs::resolving`].
+    /// `extends P1.A` landed on the body `P0` wrote and forgot `P1`, so
+    /// the same equations read the 1 of `P0`, without a word. Held only
+    /// where the class is not written inside the package named: a base
+    /// named by the path it stands at says nothing new, and holding that
+    /// path would hide the medium a component was asked under.
+    /// `OXIDELICA_EXTENDS_FORGETS_PACKAGE` gives the old reading back.
+    pub(super) fn extending<'a>(
+        written: &str,
+        found: &ClassDef,
+        registry: &HashMap<&'a str, &'a ClassDef>,
+        scope: &str,
+        imports: &[(String, String)],
+    ) -> Option<AskedAs> {
+        static FORGETS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let (head, _) = written.rsplit_once('.')?;
+        if *FORGETS.get_or_init(|| std::env::var_os("OXIDELICA_EXTENDS_FORGETS_PACKAGE").is_some())
+        {
+            return None;
+        }
+        let named = super::lookup::lookup(registry, head, scope, imports)?;
+        (!AskedAs::head_is_own_path(&found.name, &named.name))
+            .then(|| AskedAs::under(&named.name))
+            .flatten()
+    }
+
     /// The package a top model is written in, where that package is
     /// built on another.
     ///

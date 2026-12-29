@@ -1298,10 +1298,22 @@ fn record_value_per_field(
     // its own, so what is counted here is fields rather than
     // numbers.
     let without_constants = a_constant.iter().filter(|constant| !**constant).count();
+    let by_name = given_record_of(&expr, &shapes, registry, scope, imports)
+        .and_then(|from| fields_by_name(registry, &of.name, &from));
     let one = |item: &Value| -> Option<Vec<Expr>> {
         let Value::Array(given) = item else {
             return None;
         };
+        // A record of another class writes the same fields in its own
+        // order, and the names say which is which.
+        if let Some(places) = by_name.as_ref().filter(|all| all.len() == given.len()) {
+            return Some(
+                places
+                    .iter()
+                    .map(|at| given[*at].clone().into_expr())
+                    .collect(),
+            );
+        }
         let mut given = given.iter().cloned().map(Value::into_expr);
         if given.len() == fields.len() {
             return Some(given.collect());

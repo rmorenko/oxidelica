@@ -103589,3 +103589,35 @@ which the map had as not probed, are read past.
 
 The map lowered this chapter on three probes of 12 November. All three are right now, and the map no
 longer quotes them as faults (`/tmp/m900/ch7/w.py`, `k.py`).
+
+## Shift m901: a base keeps the package it was named through, and records go by name
+
+### The two patches of m900, landed
+
+`park/m900_extends_package.patch` and `park/m900_records_by_name.patch` are in, in one commit, because they
+were measured together and never apart. The first holds the package a base class is named through while
+that base is flattened, so `extends P1.A` reads the constants and functions of `P1`
+(`OXIDELICA_EXTENDS_FORGETS_PACKAGE` gives the old reading back). The second gives a record to a record of
+another class by the names of the fields (`OXIDELICA_RECORD_VALUES_BY_PLACE`).
+
+**What it stands on** is the pair m900 took on this very head, one binary (md5
+91b939b82db6cf4d44b15d7c60832c4f) with both patches, both switches thrown in the first half
+(`/tmp/m900/p2off.txt`, `p2on.txt`):
+
+|                        | off        | on         |
+| ---------------------- | ---------- | ---------- |
+| flatten, run           | 998, 878   | 998, 878   |
+| runnable: flatten, run | 879, 828   | 879, 828   |
+| running                | 1801 s     | 1820 s     |
+| names looked up        | 1844955811 | 1845012255 |
+| points                 | 24382532   | 24382532   |
+| Newton iterations      | 36053775   | 36053775   |
+| Jacobians              | 797        | 797        |
+
+The lists are equal line for line: no victims and no arrivals, so the floors stay. The names centre goes
+from 1839762251 to 1845012255, 0.29% up. The first half is itself above the old centre, because the class
+of a value is asked for before the switch is read. The heavy fifteen are 15 flat and 2 run as before, with
+341059 points, 2431737 Newton iterations and 10043 Jacobians (`/tmp/m900/p2h15.txt`).
+
+What neither patch reaches is in items 25 and 26 of the map: a type redeclared in the named package, a
+package written short, and records whose fields have other names.

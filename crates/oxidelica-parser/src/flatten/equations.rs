@@ -1297,6 +1297,34 @@ pub(super) fn flatten_equations(
             expand(e, &shapes, registry, scope, imports, 0)
         })
     };
+    // A record equated with a record of another class is matched by the
+    // names of the fields. The classes are asked for only where both
+    // sides came out as lists, so an equation of numbers costs nothing.
+    let by_name = |left: &Expr, right: &Expr, lhs: &Value, rhs: Value| -> Value {
+        if !matches!((lhs, &rhs), (Value::Array(_), Value::Array(_))) {
+            return rhs;
+        }
+        let no_loop_vars = HashMap::new();
+        let shapes = Shapes {
+            sizes: sizes_here,
+            loop_vars: &no_loop_vars,
+            consts: local_consts,
+            records: records_here,
+        };
+        let of = |side: &Expr| {
+            given_record_of(
+                &prefix_expr(side, prefix, outers),
+                &shapes,
+                registry,
+                scope,
+                imports,
+            )
+        };
+        match of(left).and_then(|to| Some((to, of(right)?))) {
+            Some((to, from)) => value_by_name(registry, &to, &from, lhs, rhs),
+            None => rhs,
+        }
+    };
     // What has to come to one value - a condition, what a `when` gives
     // a variable - still goes through the array layer to get there:
     // `min({pre(y), u, pre(u)})` is one value made out of three, and
@@ -1335,11 +1363,23 @@ pub(super) fn flatten_equations(
                     records: records_wider.as_ref().unwrap_or(records_here),
                 };
                 let worked = expand(value, &shapes, registry, scope, imports, 0)?;
-                records_written_out(worked, &shapes, registry, &|e| {
+                let worked = records_written_out(worked, &shapes, registry, &|e| {
                     expand(e, &shapes, registry, scope, imports, 0)
-                })?
+                })?;
+                let to = shapes
+                    .records
+                    .get(&flat_name(name, prefix, outers))
+                    .cloned();
+                let from = given_record_of(value, &shapes, registry, scope, imports);
+                match to.zip(from) {
+                    Some((to, from)) => value_by_name(registry, &to, &from, &lhs, worked),
+                    None => worked,
+                }
             }
-            false => expand_here(value, &no_loop_vars)?,
+            false => {
+                let worked = expand_here(value, &no_loop_vars)?;
+                by_name(&Expr::Ref(name.clone()), value, &lhs, worked)
+            }
         };
         // Where the value cannot be written out as fields - a record
         // named in a class this one knows nothing about - the two
@@ -1383,6 +1423,7 @@ pub(super) fn flatten_equations(
         }
         let lhs = expand_here(&equation.lhs, &no_loop_vars)?;
         let rhs = expand_here(&equation.rhs, &no_loop_vars)?;
+        let rhs = by_name(&equation.lhs, &equation.rhs, &lhs, rhs);
         push_equations(&lhs, &rhs, acc)?;
     }
 
@@ -1416,6 +1457,7 @@ pub(super) fn flatten_equations(
             expand_here(&equation.lhs, &no_loop_vars)?,
             expand_here(&equation.rhs, &no_loop_vars)?,
         );
+        let rhs = by_name(&equation.lhs, &equation.rhs, &lhs, rhs);
         let (mut left, mut right) = (Vec::new(), Vec::new());
         lhs.flatten_into(&mut left);
         rhs.flatten_into(&mut right);

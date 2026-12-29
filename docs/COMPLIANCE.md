@@ -239,8 +239,9 @@ compared. Structural subtyping - a class standing for another because
 its members happen to match - is not implemented, and neither is the
 distinction between a type and the class that names it. What that costs
 the standard library is not measured. What it costs a model of one's own
-is item 26 of the list below, and one part of it is a wrong number: a
-record is laid over a record of another class by place.
+is item 26 of the list below. One part of it was a wrong number, a
+record laid over a record of another class by place, and that goes by
+the names of the fields since 29 December.
 
 **Inheritance and redeclaration** (ch. 7) stand at Mostly since 12
 November. The three probes it was lowered on are mended, asked again on
@@ -1248,16 +1249,15 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     in an algorithm under such a `when` (`alg_clocked`), an interval
     counter that is itself clocked (`var_interval`), and `noClock` over
     a sample of another clock (`noclock`).
-25. Ch. 5: a base class named through a package reads another package,
-    without a word. With `k = 1` in `P0`, a model `A` that reads it, and
-    `package P1 extends P0(k = 6)`, a model that says `extends P1.A`
-    computes with 1 where a component `P1.A a` has 6 (probes m900
-    `b_ext`, `b_comp`). A length, an algorithm, a call of a function
-    `P1` redeclares and a type it redeclares go the same way
-    (`b_ext_size`, `b_ext_alg`, `b_ext_fnred`, `b_ext_typ`). The layer:
-    `instantiate_bases` in
-    `crates/oxidelica-parser/src/flatten/instantiate.rs` does not hold
-    the package that was named, which `instantiate_one` does. A component
+25. Ch. 5: a base class named through a package read another package
+    until 29 December. With `k = 1` in `P0`, a model `A` that reads it,
+    and `package P1 extends P0(k = 6)`, a model that says `extends P1.A`
+    now computes with 6, as a component `P1.A a` does, and so do a
+    length, an algorithm and a call of a function `P1` redeclares
+    (`a_base_named_through_a_package_reads_that_package`). A type that
+    `P1` redeclares still comes from `P0` there (probe m900
+    `b_ext_typ`), and a package written short, `package P2 = P0(k = 6)`,
+    still drops the 6 (`b_const_s`, `b_short_comp`, `b_short_ext`). A component
     `d` with a member `k` is still read as the constant `d.k` of a
     package of that name outside (`head_eq`, `head_param`, `head_var`).
     And a class that is `inner outer` reads its own instance, 5, where
@@ -1279,14 +1279,15 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     `A A` (`comp_vs_class`), a binding on an `outer` (`io_outer_mod`),
     and a constant read from inside an encapsulated model (`encap_out`).
     Chapter 5 stays at Partial.
-26. Ch. 6: a record given to a record of another class is laid over it by
-    place and not by name. With `a, b` in one and `b, a` in the other,
-    `S s = r` exchanges the two, in a binding, an equation, an
-    algorithm, a modifier, from a constructor and from a function (probes
-    m900 `ro_bind`, `ro_eq`, `ro_alg`, `ro_mod`, `ro_ctor`, `ro_fnret`);
-    with other names altogether it is accepted (`ro_names`). Handed to a
-    function or joined by a `connect` it goes by name (`ro_fn`,
-    `ro_conn`). A redeclaration is compared with nothing where no
+26. Ch. 6: a record given to a record of another class goes by the names
+    of its fields since 29 December, in a binding, an equation, an
+    algorithm, a modifier, from a constructor and from a function
+    (`a_record_given_to_another_goes_by_the_names_of_its_fields`), as it
+    already did into a function and through a `connect`. Until then `a, b`
+    given to `b, a` exchanged the two without a word. A record whose
+    fields have other names altogether is still accepted where a refusal
+    is owed (probes m900 `ro_names`, `ro_names_eq`). Of 62 small models of
+    the chapter 41 are right. A redeclaration is compared with nothing where no
     `constrainedby` is written: a replacement that lacks a member, or
     has it of another type, size, variability or visibility, is taken
     (`st_missing`, `st_type`, `st_type_bool`, `st_size`, `st_var`,

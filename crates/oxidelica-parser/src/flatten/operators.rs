@@ -323,49 +323,73 @@ fn function_record_memory_off() -> bool {
 
 /// The record class a function's one output is of, when that record
 /// declares operators of its own.
+///
+/// Only such a record: that is what the reading is for, and a medium's
+/// state answered by `setState` is a record nobody divides, whose body
+/// is worked out by other roads that a record here would turn aside.
+/// Asked by exact name, so no scan of the registry.
 fn function_record_of(registry: &HashMap<&str, &ClassDef>, called: &ClassDef) -> Option<String> {
+    let of = answered_record(registry, called)?;
+    declares_operators(registry, &of.name).then(|| of.name.clone())
+}
+
+/// The record class a function's one output is of, operators or none.
+fn answered_record<'a>(
+    registry: &HashMap<&'a str, &'a ClassDef>,
+    called: &ClassDef,
+) -> Option<&'a ClassDef> {
+    // The cheap questions first: this is asked of every call inside
+    // every operator expression, and nearly every function answers with
+    // a number. The class's own outputs are read before the ones it
+    // inherits, and a built-in type says no before any lookup is paid
+    // for.
+    let own: Vec<&Component> = called
+        .components
+        .iter()
+        .filter(|c| c.causality == Causality::Output)
+        .collect();
+    let held;
+    let outputs: Vec<&Component> = if own.is_empty() && !called.extends.is_empty() {
+        held = inlining::function_components(registry, called, 0);
+        held.iter()
+            .filter(|c| c.causality == Causality::Output)
+            .collect()
+    } else {
+        own
+    };
+    let [output] = outputs.as_slice() else {
+        return None;
+    };
+    if !output.dimensions.is_empty()
+        || matches!(
+            output.type_name.as_str(),
+            "Real" | "Integer" | "Boolean" | "String"
+        )
     {
-        {
-            // The cheap questions first: this is asked of every call
-            // inside every operator expression, and nearly every
-            // function answers with a number. The class's own outputs
-            // are read before the ones it inherits, and a built-in type
-            // says no before any lookup is paid for.
-            let own: Vec<&Component> = called
-                .components
-                .iter()
-                .filter(|c| c.causality == Causality::Output)
-                .collect();
-            let held;
-            let outputs: Vec<&Component> = if own.is_empty() && !called.extends.is_empty() {
-                held = inlining::function_components(registry, called, 0);
-                held.iter()
-                    .filter(|c| c.causality == Causality::Output)
-                    .collect()
-            } else {
-                own
-            };
-            let [output] = outputs.as_slice() else {
-                return None;
-            };
-            if !output.dimensions.is_empty()
-                || matches!(
-                    output.type_name.as_str(),
-                    "Real" | "Integer" | "Boolean" | "String"
-                )
-            {
-                return None;
-            }
-            // Only a record that declares operators of its own: that is
-            // what the reading is for, and a medium's state answered by
-            // `setState` is a record nobody divides, whose body is
-            // worked out by other roads that a record here would turn
-            // aside. Asked by exact name, so no scan of the registry.
-            let of = lookup(registry, &output.type_name, &called.name, &called.imports)
-                .filter(|of| of.kind == ClassKind::Record)?;
-            declares_operators(registry, &of.name).then(|| of.name.clone())
+        return None;
+    }
+    lookup(registry, &output.type_name, &called.name, &called.imports)
+        .filter(|of| of.kind == ClassKind::Record)
+}
+
+/// The record class a value given to a record is of: what
+/// `record_class_of` says, and a function's record whether it declares
+/// operators or not, since all that is asked here is the order of its
+/// fields.
+pub(super) fn given_record_of(
+    expr: &Expr,
+    shapes: &Shapes,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    if let Expr::Call(name, _) = expr {
+        let called = lookup(registry, name, scope, imports)?;
+        if called.kind == ClassKind::Function {
+            return Some(answered_record(registry, called)?.name.clone());
         }
     }
+    record_class_of(expr, shapes, registry, scope, imports)
 }
 
 /// Whether a record declares operators of its own: an operator record,
@@ -430,6 +454,91 @@ pub(super) fn record_fields_of(
         out.push(component.name.clone());
     }
     out
+}
+
+/// Whether a record given to a record of another class is laid over it
+/// by place, as it was: `OXIDELICA_RECORD_VALUES_BY_PLACE`, so that one
+/// binary gives both halves of a measurement.
+fn record_values_by_place() -> bool {
+    std::env::var_os("OXIDELICA_RECORD_VALUES_BY_PLACE").is_some()
+}
+
+/// For each field of `to`, the place it holds in `from`, where the two
+/// are different records with the same field names in another order.
+///
+/// `None` wherever place and name say the same, and wherever the names
+/// are not one set: that is a type error for somebody else to refuse,
+/// and no order can be read out of it here.
+pub(super) fn fields_by_name(
+    registry: &HashMap<&str, &ClassDef>,
+    to: &str,
+    from: &str,
+) -> Option<Vec<usize>> {
+    if to == from || record_values_by_place() {
+        return None;
+    }
+    let to = record_fields_of(registry, registry.get(to)?, 0);
+    let from = record_fields_of(registry, registry.get(from)?, 0);
+    if to == from || to.len() != from.len() {
+        return None;
+    }
+    to.iter()
+        .map(|field| from.iter().position(|f| f == field))
+        .collect()
+}
+
+/// A record's value put in the order of the record it is equated with.
+///
+/// Both sides of `s = r` come out of the array layer as lists of their
+/// fields, each in the order its own class declares them, and the two
+/// lists are then matched by place. Records are compatible by the names
+/// of their fields (6.4), so where the orders differ the value was laid
+/// over the wrong ones: `a` of the one became `b` of the other. The
+/// left side is written as names, which is what says at which level of
+/// an array of records the fields begin.
+pub(super) fn value_by_name(
+    registry: &HashMap<&str, &ClassDef>,
+    to: &str,
+    from: &str,
+    left: &Value,
+    right: Value,
+) -> Value {
+    let Some(places) = fields_by_name(registry, to, from) else {
+        return right;
+    };
+    let Some(class) = registry.get(to) else {
+        return right;
+    };
+    laid_by_name(&record_fields_of(registry, class, 0), &places, left, right)
+}
+
+fn laid_by_name(fields: &[String], places: &[usize], left: &Value, right: Value) -> Value {
+    let (Value::Array(names), Value::Array(items)) = (left, &right) else {
+        return right;
+    };
+    if names.len() != items.len() {
+        return right;
+    }
+    let of_the_fields = names.len() == fields.len()
+        && names.iter().zip(fields).all(|(name, field)| {
+            let mut leaves = Vec::new();
+            name.flatten_into(&mut leaves);
+            matches!(leaves.first(), Some(Expr::Ref(path))
+                if path.split('.').any(|part| part.split('[').next() == Some(field.as_str())))
+        });
+    if of_the_fields {
+        return Value::Array(places.iter().map(|at| items[*at].clone()).collect());
+    }
+    let Value::Array(items) = right else {
+        return right;
+    };
+    Value::Array(
+        names
+            .iter()
+            .zip(items)
+            .map(|(name, item)| laid_by_name(fields, places, name, item))
+            .collect(),
+    )
 }
 
 /// The function a record offers for an operator, by symbol and by how

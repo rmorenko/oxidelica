@@ -3413,3 +3413,54 @@ fn a_short_class_keeps_the_values_it_was_written_with() {
         assert!((y - owed).abs() < 1e-9, "{short} {body}: {y}, not {owed}");
     }
 }
+
+#[test]
+fn a_record_given_to_another_goes_by_the_names_of_its_fields() {
+    // Two records with the same fields are compatible whatever order
+    // each declares them in. Laid over by place, `a` and `b` changed
+    // places and each of these answered 12.
+    let records = "record R Real a; Real b; end R; record S Real b; Real a; end S; \
+                   model A S s; Real z = s.b*10 + s.a + 0*time; end A; \
+                   function f input Real u; output R r; \
+                   algorithm r.a := u; r.b := 2*u; end f;";
+    let y = "Real y = s.b*10 + s.a + 0*time;";
+    let cases = [
+        format!("R r(a = 1, b = 2); S s = r; {y}"),
+        format!("R r(a = 1, b = 2); S s; {y} equation s = r;"),
+        format!("S s = R(a = 1, b = 2); {y}"),
+        format!("S s; {y} equation s = R(a = 1, b = 2);"),
+        format!("parameter R r(a = 1, b = 2); parameter S s = r; {y}"),
+        "R r(a = 1, b = 2); A x(s = r); Real y = x.z;".to_string(),
+        "R r(a = 1, b = 2); S s; Real y; algorithm s := r; y := s.b*10 + s.a + 0*time;".to_string(),
+        format!("S s = f(1 + 0*time); {y}"),
+        "R r[2](a = {1, 1}, b = {2, 2}); S s[2]; Real y = s[2].b*10 + s[2].a + 0*time; \
+         equation s = r;"
+            .to_string(),
+    ];
+    for body in cases {
+        assert_eq!(y_of(records, &body), 21.0, "{body}");
+    }
+}
+
+#[test]
+fn a_base_named_through_a_package_reads_that_package() {
+    // Section 5.3.2 looks inside the package that was named, with what
+    // it gave the constants and functions it inherits. `extends P1.A`
+    // read the package `A` was written in, and answered 1.
+    let packages = "package P0 constant Integer k = 1; \
+         replaceable function f input Real u; output Real r; algorithm r := u; end f; \
+         model A Real z = k + 0*time; end A; \
+         model B Real z = f(1 + 0*time); end B; \
+         model C Real x[k] = fill(1 + 0*time, k); Real z = sum(x); end C; end P0; \
+         package P1 extends P0(k = 6); \
+         redeclare function f input Real u; output Real r; algorithm r := 6*u; end f; end P1;";
+    for class in ["A", "B", "C"] {
+        let through_a_base = y_of(packages, &format!("extends P1.{class}; Real y = z;"));
+        assert_eq!(through_a_base, 6.0, "extends P1.{class}");
+        let component = y_of(packages, &format!("P1.{class} a; Real y = a.z;"));
+        assert_eq!(component, 6.0, "P1.{class} a");
+        // The package it was written in keeps its own.
+        let written = y_of(packages, &format!("extends P0.{class}; Real y = z;"));
+        assert_eq!(written, 1.0, "extends P0.{class}");
+    }
+}

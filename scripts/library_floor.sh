@@ -4093,7 +4093,14 @@ fi
 # and 1839762251 on (/tmp/m900/off.txt, on.txt), 1.24% up, two models
 # won and no victims, under the same standing rule. The band is not
 # moved.
-WORK_NAMES=1839762251
+#
+# Moved to 1845012255 on 2026-12-29 for the base that keeps the package
+# it was named through and the record given to another by the names of
+# its fields, which asks what class a value is of. One binary printed
+# 1844955811 off and 1845012255 on (/tmp/m900/p2off.txt, p2on.txt), the
+# centre before being 1839762251: 0.29% up, the lists equal line for
+# line, under the same standing rule. The band is not moved.
+WORK_NAMES=1845012255
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library
