@@ -103378,8 +103378,12 @@ Of 59 small models 37 are right (`/tmp/m898/ch7`). Two shapes of modifier are lo
 short form `model B = A(p = 2)` written beside its user reads the default, and a list handed through a
 component to an array inside it is not heard. The rest are refusals that are owed and not given. The
 map says so in item 18. A patch for the short form is parked as
-`park/m898_short_class_modifiers.patch`: ten of ten small models are right with it, and neither the
-corpus nor the tests of the tree were run.
+`park/m898_short_class_modifiers.patch`: ten of ten small models are right with it. It met the corpus
+after the push (`/tmp/m898/parkS.txt` against `/tmp/m898/pair5/on.txt`): 1028 models where there were
+1026, 996 and 876 where there were 994 and 874, no victims. Both arrivals are examples written as short
+classes, `InverseParameterization_laminar` and `InverseParameterization_turbulent` of
+`ModelicaTest.Fluid.TestExamplesVariants`. The names looked up rise by 1.24%. The tests of the tree are
+green (`/tmp/m898/testS.txt`) and the heavy basket is not measured.
 
 ### Chapter 10 probed
 
@@ -103394,9 +103398,11 @@ without a word:
   into a two by three.
 
 They are item 19 of the map. The first two have a patch with tests, `park/m898_arrays.patch`, with
-which 100 of the 124 are right and the tests of the tree are green (`/tmp/m898/testarr.txt`). It has
-not met the corpus, and an exponent that is not known before
-the run becomes a refusal there, so it wants a pair of its own.
+which 100 of the 124 are right and the tests of the tree are green (`/tmp/m898/testarr.txt`). An
+exponent that is not known before the run becomes a refusal there, and the library holds none that
+matters: measured after the push (`/tmp/m898/parkA.txt` against `/tmp/m898/pair5/on.txt`) it gives 994
+and 874, runnable 875 and 824, with the lists equal line for line and every counter of work equal to
+the digit. Those are two binaries, since the patch has no switch, and the heavy basket is not measured.
 
 The first pass of these probes read the answers wrongly: the header of the csv holds names such as
 `a[1,2]`, and splitting it at commas gave another column. Eighteen models looked broken that were
