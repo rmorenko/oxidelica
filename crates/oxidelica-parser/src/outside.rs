@@ -909,9 +909,9 @@ fn francis_sweep(a: &mut [Vec<f64>], first: usize, last: usize, shifts: (f64, f6
         let mirror = [p / s, q / s, r / s];
         q /= p;
         r /= p;
-        #[expect(
+        #[allow(
             clippy::needless_range_loop,
-            reason = "one column of three rows is changed together"
+            reason = "changes a column of three rows; not every clippy flags it"
         )]
         for j in k..=last {
             let mut sum = a[k][j] + q * a[k + 1][j];
