@@ -35,9 +35,24 @@ pub fn old_outside_fold() -> bool {
 /// model can write.
 pub const SOLVE_COLUMNS: &str = "$dgesv_columns";
 
+/// Whether the eigenvalues of a Hessenberg matrix are left to whoever
+/// has LAPACK, as they were before: the switch that lets one binary
+/// give both numbers.
+fn hessenberg_off() -> bool {
+    std::env::var_os("OXIDELICA_NO_DHSEQR").is_some()
+}
+
+/// Whether the fit held to equations is left to whoever has LAPACK, as
+/// it was before: the switch that lets one binary give both numbers.
+fn constrained_fit_off() -> bool {
+    std::env::var_os("OXIDELICA_NO_DGGLSE").is_some()
+}
+
 /// Whether a body of this name is one written here.
 pub fn written_here(called: &str) -> bool {
     called == SOLVE_COLUMNS
+        || (called == "dhseqr" && !hessenberg_off())
+        || (called == "dgglse" && !constrained_fit_off())
         || matches!(
             called,
             "ModelicaRandom_xorshift64star"
@@ -96,6 +111,25 @@ pub fn shape(called: &str, given: &[usize]) -> Option<(usize, usize)> {
         // count, as it is for a system of equations above.
         ("dgetri", [square, width]) if *width * *width == *square && *width > 0 => {
             Some((all, square + 1))
+        }
+        // A square matrix and nothing beside it, which is how the call
+        // for the eigenvalues alone arrives. Any other grouping asks
+        // for the Schur form as well, and that is not written here.
+        ("dhseqr", [square]) => {
+            let width = (1..=*square).find(|w| w * w >= *square)?;
+            (width * width == *square).then(|| (all, hessenberg_answers(width)))
+        }
+        // The three counts, the matrix and its side, the equations and
+        // theirs: both matrices are as wide as each other. The answer's
+        // length is known where the call was laid out.
+        ("dgglse", [1, 1, 1, matrix, rows, held, equations])
+            if *rows > 0
+                && *equations > 0
+                && matrix.is_multiple_of(*rows)
+                && *matrix > 0
+                && matrix / rows * equations == *held =>
+        {
+            Some((all, 0))
         }
         _ => None,
     }
@@ -233,6 +267,47 @@ pub fn answer(called: &str, given: &[f64]) -> Option<Vec<f64>> {
                     let mut kept = factors.to_vec();
                     kept.push((at + 1) as f64);
                     kept
+                }
+            })
+        }
+        // The matrix row by row; the real parts, the imaginary parts
+        // and word of how it went, then the three outputs LAPACK works
+        // in. The declaration calls those unspecified where only the
+        // eigenvalues are asked for, so they are no number rather than
+        // a zero somebody might believe.
+        ("dhseqr", _) => {
+            let width = (1..=given.len()).find(|w| w * w >= given.len())?;
+            if width * width != given.len() {
+                return None;
+            }
+            let (real, imaginary, info) = hessenberg_eigenvalues(given, width);
+            let mut answer = real;
+            answer.extend(imaginary);
+            answer.push(info as f64);
+            answer.resize(hessenberg_answers(width), f64::NAN);
+            Some(answer)
+        }
+        // The rows and columns of the matrix and the count of the
+        // equations, then the matrix, its side, the equations and
+        // theirs; the solution and word of how it went.
+        ("dgglse", [rows, columns, equations, rest @ ..]) => {
+            let (rows, columns) = (whole(*rows)?, whole(*columns)?);
+            let equations = whole(*equations)?;
+            let (matrix, rest) = rest.split_at_checked(rows * columns)?;
+            let (side, rest) = rest.split_at_checked(rows)?;
+            let (held, to) = rest.split_at_checked(equations * columns)?;
+            if to.len() != equations || !constrained_fit_fits(rows, columns, equations) {
+                return None;
+            }
+            Some(match constrained_fit(matrix, side, held, to, columns) {
+                Ok(mut solved) => {
+                    solved.push(0.0);
+                    solved
+                }
+                Err(info) => {
+                    let mut nothing = vec![f64::NAN; columns];
+                    nothing.push(info as f64);
+                    nothing
                 }
             })
         }
@@ -571,6 +646,290 @@ fn reflect(rows: &mut [Vec<f64>], columns: std::ops::Range<usize>, v: &[f64], vv
         let share = 2.0 * dot / vv;
         for (row, x) in rows.iter_mut().zip(v) {
             row[c] -= share * x;
+        }
+    }
+}
+
+/// Whether a fit held to equations is one LAPACK's `dgglse` takes:
+/// no more equations than unknowns, and no more unknowns than rows and
+/// equations together.
+pub fn constrained_fit_fits(rows: usize, columns: usize, equations: usize) -> bool {
+    rows > 0 && equations > 0 && equations <= columns && columns <= rows + equations
+}
+
+/// The `x` that brings `A x` nearest `c` among those with `B x = d`
+/// exactly, the matrices given row by row.
+///
+/// What LAPACK's `dgglse` answers, by way of the null space. The
+/// reflections `Q` that bring `B^T` to an upper triangle `R` split
+/// `x = Q [y; z]`: the equations read `R^T y = d` and settle `y`, and
+/// `z` is free, so it is the ordinary fit of what is left of `c` over
+/// the last columns of `A Q`.
+///
+/// Refused by number, as LAPACK does it: 1 where the equations depend
+/// on one another, 2 where the matrix and the equations together leave
+/// an unknown undecided. LAPACK looks for a zero exactly; here what is
+/// rounding beside the size of the row or the matrix counts as one.
+fn constrained_fit(
+    matrix: &[f64],
+    side: &[f64],
+    held: &[f64],
+    to: &[f64],
+    columns: usize,
+) -> Result<Vec<f64>, usize> {
+    let (rows, equations) = (side.len(), to.len());
+    let rounding = 8.0 * f64::EPSILON * (rows.max(columns) as f64);
+    // `B^T` and `A^T` side by side, so that one reflection serves both:
+    // what it does to the rows of `A^T` is what `Q` does to the columns
+    // of `A`.
+    let mut turned: Vec<Vec<f64>> = (0..columns)
+        .map(|j| {
+            let of_held = (0..equations).map(|i| held[i * columns + j]);
+            let of_matrix = (0..rows).map(|i| matrix[i * columns + j]);
+            of_held.chain(of_matrix).collect()
+        })
+        .collect();
+    let mut mirrors: Vec<(Vec<f64>, f64)> = Vec::new();
+    for step in 0..equations {
+        let whole_row = turned.iter().map(|r| r[step] * r[step]).sum::<f64>().sqrt();
+        let mut v: Vec<f64> = turned[step..].iter().map(|r| r[step]).collect();
+        let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if norm <= rounding * whole_row {
+            return Err(1);
+        }
+        v[0] += norm.copysign(v[0]);
+        let vv: f64 = v.iter().map(|x| x * x).sum();
+        reflect(&mut turned[step..], step..equations + rows, &v, vv);
+        mirrors.push((v, vv));
+    }
+    let mut x = vec![0.0; columns];
+    for i in 0..equations {
+        let known: f64 = (0..i).map(|j| turned[j][i] * x[j]).sum();
+        x[i] = (to[i] - known) / turned[i][i];
+    }
+    let free = columns - equations;
+    // With as many equations as unknowns nothing is left to fit.
+    if free > 0 {
+        let left: Vec<f64> = (0..rows)
+            .map(|i| {
+                let settled = (0..equations).map(|j| turned[j][equations + i] * x[j]);
+                side[i] - settled.sum::<f64>()
+            })
+            .collect();
+        let over: Vec<f64> = (0..rows)
+            .flat_map(|i| turned[equations..].iter().map(move |r| r[equations + i]))
+            .collect();
+        // The fit judges a column by the largest it was handed. Here the
+        // measure is the whole matrix: where the equations have taken
+        // all of it, the largest that is left is rounding itself.
+        let size = matrix.iter().map(|a| a * a).sum::<f64>().sqrt();
+        let largest = (0..free)
+            .map(|j| (0..rows).map(|i| over[i * free + j].powi(2)).sum::<f64>())
+            .fold(0.0, f64::max)
+            .sqrt();
+        if largest <= rounding * size {
+            return Err(2);
+        }
+        let (z, rank) =
+            least_squares(&over, rows, free, &left, rounding * size / largest).ok_or(2_usize)?;
+        if rank < free {
+            return Err(2);
+        }
+        x[equations..].copy_from_slice(&z[..free]);
+    }
+    let mut x: Vec<Vec<f64>> = x.into_iter().map(|value| vec![value]).collect();
+    for (step, (v, vv)) in mirrors.iter().enumerate().rev() {
+        reflect(&mut x[step..], 0..1, v, *vv);
+    }
+    Ok(x.into_iter().flatten().collect())
+}
+
+/// How many numbers `dhseqr` answers with for a matrix of this width:
+/// the two parts of each eigenvalue, word of how it went, the two
+/// matrices it would write and the room it works in.
+fn hessenberg_answers(width: usize) -> usize {
+    2 * width + 1 + 2 * width * width + 3 * width
+}
+
+/// How often one eigenvalue may be swept for before it is given up.
+const HESSENBERG_SWEEPS: usize = 30;
+
+/// The eigenvalues of an upper Hessenberg matrix given row by row: the
+/// real parts, the imaginary parts, and zero where all were found.
+///
+/// What LAPACK's `dhseqr` answers when asked for the eigenvalues alone,
+/// by the QR iteration of Francis with two shifts at a time, the `hqr`
+/// of EISPACK. Of a complex pair the one with the positive imaginary
+/// part comes first. An eigenvalue that does not settle is named by its
+/// place, counted from one; those after it stand and the rest are no
+/// numbers. Below the first subdiagonal nothing is read.
+fn hessenberg_eigenvalues(matrix: &[f64], width: usize) -> (Vec<f64>, Vec<f64>, usize) {
+    let mut a: Vec<Vec<f64>> = matrix.chunks(width).map(<[f64]>::to_vec).collect();
+    for (i, row) in a.iter_mut().enumerate() {
+        let below = i.saturating_sub(1);
+        row[..below].fill(0.0);
+    }
+    let size: f64 = a.iter().flatten().map(|x| x.abs()).sum();
+    let mut real = vec![f64::NAN; width];
+    let mut imaginary = vec![f64::NAN; width];
+    // What the exceptional shifts have taken off the diagonal so far.
+    let mut taken = 0.0;
+    // How many eigenvalues are still to be found; they are found from
+    // the bottom up.
+    let mut open = width;
+    let mut sweeps = 0;
+    while open > 0 {
+        let last = open - 1;
+        // The smallest block at the bottom that stands on its own.
+        let mut first = last;
+        while first > 0 {
+            let beside = a[first - 1][first - 1].abs() + a[first][first].abs();
+            let beside = if beside == 0.0 { size } else { beside };
+            if a[first][first - 1].abs() <= f64::EPSILON * beside {
+                a[first][first - 1] = 0.0;
+                break;
+            }
+            first -= 1;
+        }
+        let corner = a[last][last];
+        if first == last {
+            real[last] = corner + taken;
+            imaginary[last] = 0.0;
+            open -= 1;
+            sweeps = 0;
+            continue;
+        }
+        let above = a[last - 1][last - 1];
+        let across = a[last][last - 1] * a[last - 1][last];
+        if first + 1 == last {
+            let half = 0.5 * (above - corner);
+            let under = half * half + across;
+            let root = under.abs().sqrt();
+            let base = corner + taken;
+            if under >= 0.0 {
+                let far = half + root.copysign(half);
+                real[last - 1] = base + far;
+                real[last] = if far == 0.0 {
+                    base
+                } else {
+                    base - across / far
+                };
+                imaginary[last - 1] = 0.0;
+                imaginary[last] = 0.0;
+            } else {
+                real[last - 1] = base + half;
+                real[last] = base + half;
+                imaginary[last - 1] = root;
+                imaginary[last] = -root;
+            }
+            open -= 2;
+            sweeps = 0;
+            continue;
+        }
+        if sweeps == HESSENBERG_SWEEPS {
+            return (real, imaginary, open);
+        }
+        let mut shifts = (corner, above, across);
+        if sweeps == 10 || sweeps == 20 {
+            // A matrix that turns into itself under the ordinary shifts
+            // is knocked off its round with one of no meaning.
+            taken += corner;
+            for (i, row) in a.iter_mut().enumerate().take(open) {
+                row[i] -= corner;
+            }
+            let s = a[last][last - 1].abs() + a[last - 1][last - 2].abs();
+            shifts = (0.75 * s, 0.75 * s, -0.4375 * s * s);
+        }
+        sweeps += 1;
+        francis_sweep(&mut a, first, last, shifts);
+    }
+    (real, imaginary, 0)
+}
+
+/// One sweep of the QR iteration over the block from `first` to `last`,
+/// both shifts at once: the two values of the corner and the product
+/// across it.
+fn francis_sweep(a: &mut [Vec<f64>], first: usize, last: usize, shifts: (f64, f64, f64)) {
+    let (x, y, w) = shifts;
+    // Where the sweep may start: as low as two small subdiagonals in a
+    // row allow.
+    let mut start = last - 2;
+    let (mut p, mut q, mut r);
+    loop {
+        let z = a[start][start];
+        let (from_x, from_y) = (x - z, y - z);
+        p = (from_x * from_y - w) / a[start + 1][start] + a[start][start + 1];
+        q = a[start + 1][start + 1] - z - from_x - from_y;
+        r = a[start + 2][start + 1];
+        let s = p.abs() + q.abs() + r.abs();
+        p /= s;
+        q /= s;
+        r /= s;
+        if start == first {
+            break;
+        }
+        let small = a[start][start - 1].abs() * (q.abs() + r.abs());
+        let beside = a[start - 1][start - 1].abs() + z.abs() + a[start + 1][start + 1].abs();
+        if small <= f64::EPSILON * p.abs() * beside {
+            break;
+        }
+        start -= 1;
+    }
+    for i in start + 2..=last {
+        a[i][i - 2] = 0.0;
+        if i != start + 2 {
+            a[i][i - 3] = 0.0;
+        }
+    }
+    for k in start..last {
+        // The last reflection of the sweep has two rows, the rest three.
+        let three = k + 1 != last;
+        let mut scale = 0.0;
+        if k != start {
+            p = a[k][k - 1];
+            q = a[k + 1][k - 1];
+            r = if three { a[k + 2][k - 1] } else { 0.0 };
+            scale = p.abs() + q.abs() + r.abs();
+            if scale != 0.0 {
+                p /= scale;
+                q /= scale;
+                r /= scale;
+            }
+        }
+        let s = (p * p + q * q + r * r).sqrt().copysign(p);
+        if s == 0.0 {
+            continue;
+        }
+        if k != start {
+            a[k][k - 1] = -s * scale;
+        } else if first != start {
+            a[k][k - 1] = -a[k][k - 1];
+        }
+        p += s;
+        let mirror = [p / s, q / s, r / s];
+        q /= p;
+        r /= p;
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "one column of three rows is changed together"
+        )]
+        for j in k..=last {
+            let mut sum = a[k][j] + q * a[k + 1][j];
+            if three {
+                sum += r * a[k + 2][j];
+                a[k + 2][j] -= sum * mirror[2];
+            }
+            a[k + 1][j] -= sum * mirror[1];
+            a[k][j] -= sum * mirror[0];
+        }
+        for row in &mut a[first..=last.min(k + 3)] {
+            let mut sum = mirror[0] * row[k] + mirror[1] * row[k + 1];
+            if three {
+                sum += mirror[2] * row[k + 2];
+                row[k + 2] -= sum * r;
+            }
+            row[k + 1] -= sum * q;
+            row[k] -= sum;
         }
     }
 }
@@ -1000,6 +1359,177 @@ mod tests {
                 assert!(product.abs() < 1e-12, "A v = {product}");
             }
         }
+    }
+
+    /// Asks `dhseqr` through its name and holds every value to `want`,
+    /// in the order LAPACK gives them.
+    fn eigenvalues_are(matrix: &[f64], want: &[(f64, f64)]) {
+        let width = want.len();
+        let told = answer("dhseqr", matrix).unwrap();
+        assert_eq!(told[2 * width], 0.0, "{told:?}");
+        for (at, (real, imaginary)) in want.iter().enumerate() {
+            assert!(
+                (told[at] - real).abs() < 1e-13 && (told[width + at] - imaginary).abs() < 1e-13,
+                "{:?} against {want:?}",
+                &told[..2 * width]
+            );
+        }
+        // What the declaration calls unspecified is no number.
+        assert_eq!(
+            shape("dhseqr", &[width * width]),
+            Some((width * width, told.len()))
+        );
+        assert!(told[2 * width + 1..].iter().all(|x| x.is_nan()));
+    }
+
+    /// The eigenvalues of a Hessenberg matrix against ones known by
+    /// other means, and the shapes the call is refused for.
+    #[test]
+    fn the_eigenvalues_of_a_hessenberg_matrix_are_found() {
+        // The companion matrix of `2 z^3 - 4 z^2 - 2 z - 1`, which is
+        // the polynomial the test library asks the roots of.
+        eigenvalues_are(
+            &[2.0, 1.0, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+            &[
+                (2.483682570698014, 0.0),
+                (-0.24184128534900592, 0.37792428248764653),
+                (-0.24184128534900592, -0.37792428248764653),
+            ],
+        );
+        // Of a triangle the diagonal, and of one number the number.
+        eigenvalues_are(
+            &[3.0, 5.0, -2.0, 0.0, -1.0, 4.0, 0.0, 0.0, 7.0],
+            &[(3.0, 0.0), (-1.0, 0.0), (7.0, 0.0)],
+        );
+        eigenvalues_are(&[-4.5], &[(-4.5, 0.0)]);
+        eigenvalues_are(&[2.0, 1.0, 1.0, 2.0], &[(3.0, 0.0), (1.0, 0.0)]);
+
+        // More than the one matrix, and one that is not square.
+        assert_eq!(shape("dhseqr", &[9, 1]), None);
+        assert_eq!(shape("dhseqr", &[8]), None);
+        assert_eq!(shape("dhseqr", &[0]), None);
+        assert_eq!(answer("dhseqr", &[1.0, 2.0]), None);
+        assert_eq!(answer("dhseqr", &[]), None);
+    }
+
+    /// The matrix that moves each unknown one place on is its own QR
+    /// step: without the exceptional shift the iteration stands still.
+    #[test]
+    fn a_matrix_that_goes_round_is_knocked_off_its_round() {
+        let round = [
+            0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
+        ];
+        let told = answer("dhseqr", &round).unwrap();
+        assert_eq!(told[8], 0.0);
+        // The four fourth roots of one, in whatever order.
+        for (real, imaginary) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            assert!(
+                (0..4)
+                    .any(|k| (told[k] - real).abs() < 1e-13
+                        && (told[4 + k] - imaginary).abs() < 1e-13),
+                "{:?}",
+                &told[..8]
+            );
+        }
+        let up = (0..4).find(|k| told[4 + k] > 0.5).unwrap();
+        assert!(told[5 + up] < -0.5, "the positive of a pair comes first");
+    }
+
+    /// A matrix wide enough to be swept in blocks keeps the sum of its
+    /// eigenvalues, the sum of their squares and, where one is not to
+    /// be found, says which.
+    #[test]
+    fn a_wide_hessenberg_matrix_keeps_its_traces() {
+        let width = 8;
+        let entry = |i: usize, j: usize| match i <= j + 1 {
+            true => ((i * 7 + j * 3) % 11) as f64 - 4.5,
+            false => 0.0,
+        };
+        let mut matrix: Vec<f64> = (0..width * width)
+            .map(|at| entry(at / width, at % width))
+            .collect();
+        let told = answer("dhseqr", &matrix).unwrap();
+        assert_eq!(told[2 * width], 0.0);
+        let once: f64 = (0..width).map(|i| entry(i, i)).sum();
+        let twice: f64 = (0..width)
+            .flat_map(|i| (0..width).map(move |j| entry(i, j) * entry(j, i)))
+            .sum();
+        let (real, imaginary) = (&told[..width], &told[width..2 * width]);
+        assert!((real.iter().sum::<f64>() - once).abs() < 1e-11);
+        let squares: f64 = real
+            .iter()
+            .zip(imaginary)
+            .map(|(re, im)| re * re - im * im)
+            .sum();
+        assert!((squares - twice).abs() < 1e-10, "{squares} against {twice}");
+
+        // No sweep settles a matrix that holds no number.
+        matrix[width + 1] = f64::NAN;
+        let told = answer("dhseqr", &matrix).unwrap();
+        assert!(told[2 * width] > 0.0);
+    }
+
+    /// A fit held to equations: one that meets everything, one with
+    /// something left over, one with nothing left to choose, and the
+    /// two LAPACK refuses by number.
+    #[test]
+    fn a_fit_held_to_equations_keeps_them() {
+        fn asked(a: &[f64], c: &[f64], b: &[f64], d: &[f64]) -> Option<Vec<f64>> {
+            let columns = b.len() / d.len();
+            let mut given = vec![c.len() as f64, columns as f64, d.len() as f64];
+            for part in [a, c, b, d] {
+                given.extend(part);
+            }
+            answer("dgglse", &given)
+        }
+        fn is(told: Option<Vec<f64>>, want: &[f64]) {
+            let told = told.unwrap();
+            assert_eq!(told.len(), want.len());
+            for (got, want) in told.iter().zip(want) {
+                assert!((got - want).abs() < 1e-12, "{told:?}");
+            }
+        }
+        // The case of the test library: two rows, one equation, three
+        // unknowns, and everything met.
+        is(
+            asked(
+                &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                &[0.0, -2.0],
+                &[4.0, 3.0, 0.0],
+                &[2.0],
+            ),
+            &[-4.0, 6.0, -8.0 / 3.0, 0.0],
+        );
+        // `x - y = 1/2` held while three rows pull: the residual is
+        // `{13/12, -5/12, -1/3}` and does not go away.
+        let (a, c) = ([1.0, 0.0, 0.0, 1.0, 1.0, 1.0], [1.0, 2.0, 4.0]);
+        is(
+            asked(&a, &c, &[1.0, -1.0], &[0.5]),
+            &[25.0 / 12.0, 19.0 / 12.0, 0.0],
+        );
+        // As many equations as unknowns: the rows have no say.
+        is(
+            asked(&a, &c, &[1.0, 1.0, 1.0, -1.0], &[3.0, 1.0]),
+            &[2.0, 1.0, 0.0],
+        );
+        // One equation written twice.
+        let told = asked(&a, &c, &[0.1, 0.7, 0.3, 2.1], &[1.0, 3.0]).unwrap();
+        assert_eq!(told[2], 1.0);
+        assert!(told[0].is_nan() && told[1].is_nan());
+        // Rows that say no more than the equation does.
+        let told = asked(&[0.1, 0.7, 0.3, 2.1], &[1.0, 2.0], &[0.2, 1.4], &[1.0]).unwrap();
+        assert_eq!(told[2], 2.0);
+
+        assert_eq!(shape("dgglse", &[1, 1, 1, 6, 2, 3, 1]), Some((15, 0)));
+        assert_eq!(shape("dgglse", &[1, 1, 1, 6, 2, 2, 1]), None);
+        assert_eq!(shape("dgglse", &[6, 2, 3, 1]), None);
+        // Three unknowns against one row and one equation, and a list
+        // short of what its counts promise.
+        assert_eq!(
+            asked(&[1.0, 2.0, 3.0], &[1.0], &[1.0, 0.0, 0.0], &[1.0]),
+            None
+        );
+        assert_eq!(answer("dgglse", &[1.0, 1.0, 1.0, 2.0, 3.0]), None);
     }
 
     /// The factorization LAPACK's `dgetrf` writes, its pivots, and the

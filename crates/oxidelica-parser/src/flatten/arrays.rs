@@ -571,6 +571,23 @@ fn expand_at(
             // this is how `a[i]` works inside a function whose `a` was bound
             // to an array literal.
             Expr::Index(base, subscripts) => {
+                // A place of an eigenvalue call or of a fit held to
+                // equations, everything it was handed settled, is the
+                // number it comes to. Left standing it carries its whole
+                // matrix into every place that reads it, and a check
+                // over the roots of a polynomial raises each to a power
+                // and sums them: that ran past the ceiling above, and
+                // the body was refused for a pile of arithmetic over
+                // three numbers. A place that is no number stays the
+                // call it was, for the run to meet.
+                if matches!(base.as_ref(), Expr::Call(called, _)
+                    if matches!(called.as_str(), "dhseqr" | "dgglse"))
+                {
+                    let settled = const_eval(expr, &HashMap::new());
+                    if let Some(number) = settled.filter(|n| n.is_finite()) {
+                        return Ok(Value::Scalar(Expr::Number(number)));
+                    }
+                }
                 // A subscript written after a member of an array of
                 // components belongs to the member: `s.e[1]` over
                 // `Src s[2]` is `{s[1].e[1], s[2].e[1]}`. Worked out

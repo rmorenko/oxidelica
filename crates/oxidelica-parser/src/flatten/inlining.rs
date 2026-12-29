@@ -710,6 +710,50 @@ fn singular_values_call(
     Ok((Expr::Call(class_called(class).to_string(), given), answers))
 }
 
+/// A call of `dgglse` with the counts of rows, of unknowns and of
+/// equations written in front, and how many numbers it answers with.
+///
+/// The same reason as the fit's: how many numbers the two matrices and
+/// their sides come to does not say how wide they are.
+fn constrained_fit_call(
+    class: &ClassDef,
+    args: &[Expr],
+    shapes: &[Vec<i64>],
+) -> Result<(Expr, usize), String> {
+    let read = match shapes {
+        [matrix, side, held, to] if args.len() == 4 => {
+            match (
+                matrix.as_slice(),
+                side.as_slice(),
+                held.as_slice(),
+                to.as_slice(),
+            ) {
+                ([m, n], [m2], [p, n2], [p2]) if m == m2 && n == n2 && p == p2 => {
+                    Some((*m as usize, *n as usize, *p as usize))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let Some((rows, columns, equations)) =
+        read.filter(|(m, n, p)| crate::outside::constrained_fit_fits(*m, *n, *p))
+    else {
+        return Err(format!(
+            "`{}` is written here for a matrix, its side, the equations and theirs, with no \
+             more equations than unknowns and no more unknowns than rows and equations \
+             together, and was handed {shapes:?}",
+            class.name
+        ));
+    };
+    let mut given: Vec<Expr> = [rows, columns, equations]
+        .iter()
+        .map(|count| Expr::Number(*count as f64))
+        .collect();
+    given.extend(args.iter().cloned());
+    Ok((Expr::Call("dgglse".to_string(), given), columns + 1))
+}
+
 /// The name a body written outside Modelica is called by there.
 fn class_called(class: &ClassDef) -> &str {
     class
@@ -740,12 +784,26 @@ fn numbered_outputs(
             vec![Expr::Number(which as f64 + 1.0)],
         )
     };
+    let declared = function_components(registry, class, 0);
+    // `output Real Ho[:, :] = H` is as long as what it is bound to: an
+    // input the call handed over, or one left to a binding of its own,
+    // as `Zo` is bound to `Z` and `Z` to `H`.
+    let bound_length = |output: &Component, which: usize| {
+        let mut at = output;
+        for _ in 0..declared.len() {
+            let Some(Expr::Ref(name)) = &at.binding else {
+                return None;
+            };
+            if let Some(shape) = given_shapes.get(name) {
+                return shape.get(which).copied();
+            }
+            at = declared.iter().find(|c| &c.name == name)?;
+        }
+        None
+    };
     let mut outputs = Vec::new();
     let mut taken = 0;
-    for output in function_components(registry, class, 0)
-        .iter()
-        .filter(|c| c.causality == Causality::Output)
-    {
+    for output in declared.iter().filter(|c| c.causality == Causality::Output) {
         // A length is nearly always a constant of the package the
         // function is written in - `stateOut[nState]` of a generator -
         // or a length the call handed over - `x[size(A, 1)]` of a
@@ -753,13 +811,17 @@ fn numbered_outputs(
         // Each dimension read the same way, so a matrix of vectors -
         // what a decomposition answers with - is its rows in order.
         let mut lengths: Vec<usize> = Vec::new();
-        for dimension in &output.dimensions {
+        for (which, dimension) in output.dimensions.iter().enumerate() {
             let named =
                 substitute_class_constants(dimension, registry, &class.name, &class.imports, &[]);
             lengths.push(
                 const_eval(&named, consts)
                     .map(|length| length as i64)
                     .or_else(|| dimension_value(&named, consts, given_shapes))
+                    .or_else(|| match dimension {
+                        Expr::ColonSubscript => bound_length(output, which),
+                        _ => None,
+                    })
                     .ok_or_else(|| {
                         format!(
                             "`{}` answers with `{}`, whose length this compiler cannot see",
@@ -2387,14 +2449,22 @@ fn body_written_elsewhere(
         // twelve of them are three rows of four or four of three. So
         // the call carries the two counts in front, read off the shape
         // the matrix arrived in.
-        if matches!(call.called.as_str(), "dgelsy" | "dgesvd" | "dgetrf") {
-            if (call.called == "dgelsy" && least_squares_off())
-                || (call.called != "dgelsy" && singular_values_off())
-            {
+        if matches!(
+            call.called.as_str(),
+            "dgelsy" | "dgesvd" | "dgetrf" | "dgglse"
+        ) {
+            let held_back = match call.called.as_str() {
+                "dgelsy" => least_squares_off(),
+                // Its switch is asked where the name is looked up.
+                "dgglse" => false,
+                _ => singular_values_off(),
+            };
+            if held_back {
                 return Err(outside_this_language(class));
             }
             let (made, answers) = match call.called.as_str() {
                 "dgelsy" => least_squares_call(class, args, shapes)?,
+                "dgglse" => constrained_fit_call(class, args, shapes)?,
                 _ => singular_values_call(class, args, shapes)?,
             };
             let mut given_shapes: HashMap<String, Vec<i64>> = HashMap::new();

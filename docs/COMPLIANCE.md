@@ -261,13 +261,13 @@ extends the base, keeps the original `k = 1` (0.3679 instead of
 0.0498), and an equation added in the extension's body is not seen
 (`/tmp/m652/full/K1.mo`, `K1b.mo`).
 
-**Statements and algorithms** (ch. 11) are complete in their forms and
-partial in one direction only. `if`, `for`, `while`, `when`, `break`,
+**Statements and algorithms** (ch. 11) hold every form the chapter
+names, with the faults of item 22 of the list below. `if`, `for`, `while`, `when`, `break`,
 `return`, `assert` and `terminate` are all worked, in functions and in
 algorithm sections alike, and an algorithm section settles the
 variables it assigns the way an equation section settles the ones it
 names. Eighty-eight tests in `tests/flattening/algorithms.rs` hold
-that behaviour. What is missing is the
+that behaviour. What is missing besides is the
 other direction: an algorithm is a list of assignments carried out in
 order, and where the specification allows a tool to treat a tick as
 something to be solved rather than executed - an implicit method on a
@@ -420,8 +420,8 @@ by its bare name, `solve(f, 0, 1)`, it is refused, which is in item 20
 of the list below. A body written
 outside Modelica is answered where this compiler has an answer of its
 own - the strings, the tables, the generators, the files, and of
-LAPACK `dgesv`, `dgelsy`, `dgesvd`, `dgetrf` and `dgetri` - and
-refused by name where it has none; [EXTERNAL.md](EXTERNAL.md) says
+LAPACK `dgesv`, `dgelsy`, `dgesvd`, `dgetrf`, `dgetri`, `dgglse` and
+the eigenvalues of `dhseqr` - and refused by name where it has none; [EXTERNAL.md](EXTERNAL.md) says
 which and why. A function is inlined symbolically
 wherever it can be, which is what lets the compiler differentiate
 through one and fold it away where the arguments are known — and a
@@ -1198,6 +1198,51 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     part of it, `connect(w.r.n, g.p)` (`x_inner_out`), and one between
     connectors whose parameters or constants differ (`x_par_ne`,
     `x_const`). Chapter 9 stays at Mostly.
+22. Ch. 11: two wrong answers without a word. Two `when` statements of
+    one section that turn true at one instant do not see each other
+    where the second assigns what it reads: `n := n + 1` in the first
+    and `n := n*10` in the second leave `n` at 0 where 10 is owed
+    (probes m899 `two_whens`, `w_two_add`, `w_real`, `w_sample_two`). A
+    second that assigns another name, or turns true later, is right.
+    The layer, by reading: `run_algorithm_sections` in
+    `crates/oxidelica-parser/src/flatten/equations.rs` lifts each into
+    a clause of its own and reads a name the clause assigns as it stood
+    before the event. And `if edge(c) then n := n + 1; end if;` outside
+    a `when` gives an infinite `n` where 1 is owed; with `pre(n)` it is
+    right (`e_if_edge`, `e_if_edge_pre`). Accepted where a refusal is
+    owed: a variable assigned in two sections, `algorithm y := 1;
+algorithm y := 2;` (`two_algs`), and an assignment to a loop's
+    variable, to an input of a function and to a constant of one
+    (`for_assign_var`, `assign_input_fn`, `f_const`). Refused though
+    allowed: a loop over `Boolean` or over an enumeration by its name,
+    an array assigned whole and then by element in a model's section
+    (in a function it is read), a loop whose count is known only in the
+    run, a target of a tuple that is an element of an array, and a
+    variable that falls back on its start. No class of the standard
+    library was found with two such `when`s reading what they both
+    assign. Chapter 11 stays at Partial.
+23. Ch. 4: of 84 small models one gives a value it may not: an
+    `Integer` set by an equation to a moving `Real`, `Integer i;
+equation i = time;`, holds 0.25 at a quarter of a second (probe m899
+    `int_cont`); only a value settled before the run is held to being
+    whole. Accepted where a refusal is owed: a `constant` bound to a
+    parameter (`const_from_par`), a modifier of an attribute the type
+    declared `final` (`final_in_type`), a modifier of an attribute that
+    does not exist or that the type does not have (`attr_bad`,
+    `attr_bool_unit`), a scalar `start` without `each` over an array
+    (`start_scalar_for_array`), an enumeration given a number or a
+    literal of another, added to one or naming a literal twice
+    (`enum_int`, `enum_two_types`, `enum_arith`, `enum_dup`), a number
+    as the subscript of an array over an enumeration
+    (`enum_index_wrong`), an equation or a `protected` part in a record
+    or a connector (`record_eq`, `connector_eq`, `record_protected`), a
+    component added to a type that extends `Real` (`type_ext_comp`), a
+    public local of a function (`function_public`), a class declared
+    twice in a package (`dup_class`), `flow` outside a connector
+    (`flow_outside`), and an unbalanced component made good by the class
+    above it (`balance_local`). Refused though allowed: `E(3)` and
+    `E.max` of an enumeration (`enum_ctor`, `enum_min`). Chapter 4 stays
+    at Mostly.
 
 The rest came back as the map says:
 

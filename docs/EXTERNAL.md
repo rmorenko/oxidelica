@@ -90,9 +90,12 @@ specified), then strings, then the tables.
 The generators are done, the tables - both kinds, the strings, and
 `dgesv` - which is what `Modelica.Math.Matrices.solve` is built on:
 Gaussian elimination with partial pivoting, sixty lines and exactly
-what LAPACK does. What is left of LAPACK is the singular value
-decomposition and the Schur form, which are neither short nor easy to
-get right. That belongs behind the sandbox.
+what LAPACK does. Of LAPACK the least-squares fit (`dgelsy`), the fit
+held to equations (`dgglse`), the singular values (`dgesvd`), the
+triangular factors and the inverse (`dgetrf`, `dgetri`) and the
+eigenvalues of a Hessenberg matrix (`dhseqr`) followed since. What is
+left is the Schur form, which is neither short nor easy to get right.
+That belongs behind the sandbox.
 
 The file system is answered here in part, without being touched. What a
 function body makes, writes, renames or removes is kept on a sheet laid

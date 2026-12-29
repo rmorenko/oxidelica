@@ -618,7 +618,13 @@ FILES_FLOOR=2671
 # Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
 # 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
 # the win being CascadeControlledDrive.AbsoluteClocks. 994 printed.
-FLATTEN_FLOOR=994
+# `dhseqr` and `dgglse` of LAPACK answered here: the pair
+# /tmp/m899/off.txt and on.txt (binary ox5, md5 2e2551d3) printed
+# flatten and run 996 / 876 on against 994 / 874 off, no victims, the wins being
+# ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
+# and 1822 s on. 996 printed. Raised with the change itself, ahead of
+# the judge.
+FLATTEN_FLOOR=996
 # The two run floors came down by one, and the one is named: giving a
 # record constructor called with no arguments the values its `extends`
 # stated took `Modelica.Thermal.FluidHeatFlow.Examples.WaterPump` out
@@ -2116,7 +2122,14 @@ FLATTEN_FLOOR=994
 # 874 printed - 3 swings (SpringWithMass, SMPM_VoltageSource FW,
 # TestJunctionIdeal) = 871. Raised with the change itself, ahead of the
 # judge, on Roman's word of 2026-12-28.
-RUN_FLOOR=871
+# `dhseqr` and `dgglse` of LAPACK answered here: the pair
+# /tmp/m899/off.txt and on.txt (binary ox5, md5 2e2551d3) printed
+# flatten and run 996 / 876 on against 994 / 874 off, no victims, the wins being
+# ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
+# and 1822 s on. 876 printed - 3 swings (SpringWithMass,
+# SMPM_VoltageSource FW, TestJunctionIdeal) = 873. Raised with the change
+# itself, ahead of the judge.
+RUN_FLOOR=873
 # And runnable flatten 755 = 754 above, plus Filter, which is a
 # runnable example and flattens without running.
 #
@@ -2403,7 +2416,13 @@ RUN_FLOOR=871
 # Raised on 2026-12-27 by the judge of d4544b55 (run 52129628314, job
 # 161209208746): "994 flatten, 873 run; runnable 875 flatten, 823 run",
 # the win being CascadeControlledDrive.AbsoluteClocks. 875 printed.
-RUNNABLE_FLATTEN_FLOOR=875
+# `dhseqr` and `dgglse` of LAPACK answered here: the pair
+# /tmp/m899/off.txt and on.txt (binary ox5, md5 2e2551d3) printed
+# runnable 877 / 826 on against 875 / 824 off, no victims, the wins being
+# ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
+# and 1822 s on. 877 printed. Raised with the change itself, ahead of
+# the judge.
+RUNNABLE_FLATTEN_FLOOR=877
 # And runnable run 674 = 671 + the three batteries, all runnable
 # examples, by the same runner job as `RUN_FLOOR` (d58700e, job
 # 112530851204).
@@ -2747,7 +2766,14 @@ RUNNABLE_FLATTEN_FLOOR=875
 # 824 printed - 3 swings (SpringWithMass, SMPM_VoltageSource FW,
 # TestJunctionIdeal) = 821. Raised with the change itself, ahead of the
 # judge, on Roman's word of 2026-12-28.
-RUNNABLE_RUN_FLOOR=821
+# `dhseqr` and `dgglse` of LAPACK answered here: the pair
+# /tmp/m899/off.txt and on.txt (binary ox5, md5 2e2551d3) printed
+# runnable 877 / 826 on against 875 / 824 off, no victims, the wins being
+# ModelicaTest.Math.TestMatrices and TestVectors, running 1846 s off
+# and 1822 s on. 826 printed - 3 swings (SpringWithMass,
+# SMPM_VoltageSource FW, TestJunctionIdeal) = 823. Raised with the change
+# itself, ahead of the judge.
+RUNNABLE_RUN_FLOOR=823
 # Every file of the library parses. This is a ceiling reached rather
 # than a floor to hold, so it is written as the number left over: one
 # file that stops parsing takes its whole tree of classes with it, and

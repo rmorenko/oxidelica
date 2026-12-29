@@ -2643,6 +2643,96 @@ fn a_rank_is_worked_out_of_the_singular_values_of_a_written_matrix() {
     assert_eq!(last_of(&result, "info"), 0.0);
 }
 
+/// LAPACK's eigenvalues of a Hessenberg matrix and its fit held to
+/// equations, declared as the standard library declares them, and
+/// asked both by an equation and by a body the run walks.
+const HESSENBERG_AND_HELD_FIT: &str = "package H \
+     function dhseqr input Real H[:, size(H, 1)]; input Boolean eigenValuesOnly = true; \
+       input String compz = \"N\"; input Real Z[:, :] = H; \
+       output Real alphaReal[size(H, 1)]; output Real alphaImag[size(H, 1)]; \
+       output Integer info; output Real Ho[:, :] = H; output Real Zo[:, :] = Z; \
+       output Real work[3*max(1, size(H, 1))]; \
+       protected Integer n = size(H, 1); String job = if eigenValuesOnly then \"E\" else \"S\"; \
+       Integer ilo = 1; Integer ihi = n; Integer ldh = max(n, 1); \
+       Integer lwork = 3*max(1, size(H, 1)); \
+       external \"FORTRAN 77\" dhseqr(job, compz, n, ilo, ihi, Ho, ldh, alphaReal, alphaImag, \
+         Zo, ldh, work, lwork, info); \
+     end dhseqr; \
+     function dgglse_vec input Real A[:, :]; input Real c[size(A, 1)]; \
+       input Real B[:, size(A, 2)]; input Real d[size(B, 1)]; \
+       output Real x[size(A, 2)]; output Integer info; \
+       protected Integer nrow_A = size(A, 1); Integer nrow_B = size(B, 1); \
+       Integer ncol_A = size(A, 2); Real Awork[size(A, 1), size(A, 2)] = A; \
+       Real Bwork[size(B, 1), size(A, 2)] = B; Real cwork[size(A, 1)] = c; \
+       Real dwork[size(B, 1)] = d; Integer lwork = 50; Real work[50]; \
+       external \"FORTRAN 77\" dgglse(nrow_A, ncol_A, nrow_B, Awork, nrow_A, Bwork, nrow_B, \
+         cwork, dwork, x, work, lwork, info); \
+     end dgglse_vec; \
+     function largest input Real H[:, size(H, 1)]; output Real r; \
+       protected Real re[size(H, 1)]; Real im[size(H, 1)]; Integer info; \
+       algorithm (re, im, info) := dhseqr(H); r := max(re) + info; \
+     end largest; \
+     function check output Real r; protected Real C[3, 3]; \
+       algorithm C := [2, 1, 0.5; 1, 0, 0; 0, 1, 0]; r := largest(C); \
+     end check; \
+     function roots input Real p[:]; output Real z[size(p, 1) - 1, 2]; \
+       protected Integer n = size(p, 1) - 1; Real A[size(p, 1) - 1, size(p, 1) - 1]; \
+       Real re[size(p, 1) - 1]; Real im[size(p, 1) - 1]; Integer info; \
+       algorithm A[1, :] := -p[2:n + 1]/p[1]; \
+       A[2:n, :] := [identity(n - 1), zeros(n - 1)]; \
+       (re, im, info) := dhseqr(A); z := [re, im]; \
+     end roots; \
+     function held output Real left; \
+       protected Real p[4] = {2, -4, -2, -1}; Real z[3, 2]; Real re; Real im; Real was; \
+       algorithm z := roots(p); left := 0; \
+       for i in 1:3 loop re := 0; im := 0; \
+         for j in 1:4 loop was := re; re := was*z[i, 1] - im*z[i, 2] + p[j]; \
+           im := was*z[i, 2] + im*z[i, 1]; end for; \
+         left := left + sqrt(re^2 + im^2); \
+       end for; \
+       assert(abs(left) < 1e-13, \"not roots\"); \
+     end held; \
+     model M \
+       Real re[3]; Real im[3]; Integer info; Real x[2]; Integer info2; Real r; Real left; \
+     equation \
+       (re, im, info) = dhseqr([2, 1, 0.5; 1, 0, 0; 0, 1, 0]); \
+       (x, info2) = dgglse_vec([1, 0; 0, 1; 1, 1], {1, 2, 4}, [1, -1], {0.5}); \
+     algorithm \
+       when initial() then r := check(); left := held(); end when; \
+       annotation(experiment(StopTime = 0.01, Interval = 0.01)); \
+     end M; \
+     end H;";
+
+#[test]
+fn hessenberg_eigenvalues_and_a_fit_held_to_equations_are_answered_here() {
+    let result = run(HESSENBERG_AND_HELD_FIT);
+    let is = |name: &str, want: f64| {
+        let got = last_of(&result, name);
+        assert!((got - want).abs() < 1e-12, "{name} = {got} against {want}");
+    };
+    // The roots of `2 z^3 - 4 z^2 - 2 z - 1`, by its companion matrix.
+    is("re[1]", 2.483682570698014);
+    is("im[1]", 0.0);
+    is("re[2]", -0.24184128534900592);
+    is("im[2]", 0.37792428248764653);
+    is("im[3]", -0.37792428248764653);
+    is("info", 0.0);
+    is("r", 2.483682570698014);
+    // Every root put back into its polynomial, checked by the body that
+    // asked for them.
+    assert!(last_of(&result, "left") < 1e-13);
+    // The nearest to three rows among those with `x - y = 1/2`.
+    is("x[1]", 25.0 / 12.0);
+    is("x[2]", 19.0 / 12.0);
+    is("info2", 0.0);
+    // Both were handed nothing but numbers, so neither is left for the
+    // run: a call left standing carries its matrix to every place that
+    // reads it, and a body that raises a root to a power is refused for
+    // the depth of what is under it.
+    let flat = format!("{:?}", parse_model(HESSENBERG_AND_HELD_FIT).unwrap());
+    assert!(!flat.contains("dhseqr") && !flat.contains("dgglse"));
+}
+
 /// A matrix handed to an input whose default is empty: the balancing
 /// of the standard library takes `B[size(A, 1), :] = fill(0.0,
 /// size(A, 1), 0)` and answers with `Bs[size(A, 1), size(B, 2)]`.
