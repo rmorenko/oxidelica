@@ -23,6 +23,11 @@
 # a skew of 1.0%. These are desk seconds; the runner's wall swings by
 # about forty percent between two runs of one head, so they balance
 # the baskets and do not predict their minutes.
+#
+# On 2026-12-29 BranchingDynamicPipes_StandardWater went to this basket
+# on Roman's word, at 30s + 1929s on the desk. By the same prices that is
+# pass b 4797.7s over 10 names against 2868.5s over 8, so the two are no
+# longer even, and they were not dealt again.
 
 Modelica.Electrical.Spice3.Examples.Spice3BenchmarkFourBitBinaryAdder
 Modelica.Electrical.Spice3.Examples.Spice3BenchmarkFourBitBinaryAdder.FOURBIT
@@ -33,3 +38,4 @@ ModelicaTest.Fluid.TestComponents.Pipes.DynamicPipesWithTraceSubstances
 Modelica.Mechanics.MultiBody.Examples.Loops.Fourbar2
 ModelicaTest.Fluid.TestPipesAndValves.SeriesPipes13
 ModelicaTest.Fluid.TestPipesAndValves.SeriesPipes12
+ModelicaTest.Fluid.TestExamplesVariants.BranchingDynamicPipes_StandardWater

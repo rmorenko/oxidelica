@@ -144,9 +144,20 @@ set -euo pipefail
 #   run               1 =  3 - 2 + 0   (BranchingPipes12)
 #   runnable flatten 15 = 21 - 7 + 1
 #   runnable run      1 =  3 - 2 + 0
-FLATTEN_FLOOR=17
+#
+# On 2026-12-29 BranchingDynamicPipes_StandardWater joined pass b on
+# Roman's word (question 147), the day a short model came to keep what
+# it redeclares and this one was read for the first time. It flattens
+# and is refused at its start, and it is a runnable example, alone in
+# /tmp/m902/p_BranchingDynamicPipes_StandardWater.txt:
+#
+#   flatten          18 = 17 + 1
+#   run               1 =  1 + 0
+#   runnable flatten 16 = 15 + 1
+#   runnable run      1 =  1 + 0
+FLATTEN_FLOOR=18
 RUN_FLOOR=1
-RUNNABLE_FLATTEN_FLOOR=15
+RUNNABLE_FLATTEN_FLOOR=16
 RUNNABLE_RUN_FLOOR=1
 
 # A path given before the `cd` below, made absolute so it still names

@@ -187,3 +187,11 @@ ModelicaTest.Fluid.TestPipesAndValves.SeriesPipes12
 # 1.7s / 49.8s, 2026-11-17, run / flatten, 5befe72, pass b
 ModelicaTest.Fluid.TestPipesAndValves.BranchingPipes18
 
+# Carved out on 2026-12-29 on Roman's word (question 147), the day it was
+# first read: until then a short model dropped what it redeclares and
+# this one was a second name for `BranchingDynamicPipes`. It is refused
+# at its start by the steam tables, after a Jacobian of the initial
+# system taken by differences, and alone it costs more than the run half
+# of the whole main check, 1840s.
+# 1929.1s / 29.9s, 2026-12-29, run / flatten, refused (/tmp/m902, m904), pass b
+ModelicaTest.Fluid.TestExamplesVariants.BranchingDynamicPipes_StandardWater
