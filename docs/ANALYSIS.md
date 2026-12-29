@@ -103816,17 +103816,22 @@ name, with the running work equal to the digit: 341059 points, 2431737 Newton it
 damped. Names looked up go from 346957867 to 291337304. The seconds are not read, since the run shared the desk with
 another.
 
-### Two bands that a gain would have turned red
+### A factor from the desk that the runner refused
 
 The judge holds running over flattening to 0.83..1.22, and a second guard holds the same quotient to 0.75..1.25 of
-the last green print. A flatten half of 0.667 moves both by 1.499, so the runner's prints of 0.932 to 1.061 are to
-be expected at 1.40 to 1.59, and both would have gone red with nothing broken. On Roman's word the edges move in the
-same commit by the same factor, as they did on 14 November: 1.24..1.82. They stand on the desk's factor, and the
-runner's first print is their first real point.
+the last green print. The desk's 0.667 would have carried both past their edges, so on Roman's word the edges were moved
+in the commit of the change, 80b320b8, by the desk's factor of 1.499, to 1.24..1.82, and the second guard was taught to
+let one step through.
 
-The guard against the last print is another matter, since its step comes once and its edges are right again after
-it. It keeps 0.75..1.25 and knows the step by a count that has no weather: a base whose main pass looks up 1251436939
-names, within two parts in a thousand, is the compiler before the change, and against such a base the edges are taken
-times 1.499. The first green print of the new compiler becomes the base, carries another count, and the exception
-never applies again. `delta_guard_judges` in `scripts/preflight.sh` sees all four cases. The desk's own band,
-0.28..0.67, is not moved: the quiet desk stands at 0.518.
+The runner's first print after it was 1.047 (run 52521058322), under the new floor, and the commit went red on that
+line alone: 998 flat and 878 run, 1459351428 names, both as measured here. The change is worth far less there. Over the
+870 models that ran in both of the runner's prints, 65413959 and this one, flattening went from 2278 s to 2169 s and
+running, on equal work, from 1745 s to 1880 s, so the quotient moved by 1.131 and not by 1.499. Taking the running half
+for the weather, flattening fell by about an eighth on the runner where the desk lost a third. Why the two machines
+differ so much on the same count of names is not known.
+
+So the band is 0.83..1.22 again, the last that the runner's own prints made, and the guard is what it was, since 1.131
+fits inside its 0.75..1.25 with nothing taught to it. The level to expect is 1.010 times 1.131, about 1.14, which is
+inside and nearer the top, and the centre waits for more of the runner's prints. The lesson is the one AGENTS.md
+already holds for floors: a factor of the desk is not a factor of the runner, and a band moved ahead of the runner's
+print is a guess.

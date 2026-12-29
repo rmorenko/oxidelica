@@ -2942,19 +2942,18 @@ UNREAD_CEILING=0
 # his word of 15 November, 21% either way: 1.010 / 1.21 = 0.835, written
 # 0.83, and 1.010 x 1.21 = 1.222, written 1.22. Floors untouched.
 #
-# On 2026-12-29 both edges were moved by a factor, Roman's word, as on
-# 14 November: asking first whether the class declares a name makes the
-# flatten half 0.667 of what it was, 5244 s to 3498 s, and leaves the
-# run half alone, 1816 s to 1812 s. The two were taken one after the
-# other on a quiet desk, the head before against the head with the
-# change (/tmp/m903/lazy.txt, on.txt). 5244 / 3498 = 1.499, so 0.83
-# becomes 1.244, written 1.24, and 1.22 becomes 1.829, written 1.82.
-# Said outright: this band stands on arithmetic and on the desk's
-# factor. The first judge print after this commit is its first real
-# point, and the last ones before it, 0.932 to 1.061, put it at 1.40
-# to 1.59.
-RATIO_LOW="${RATIO_LOW:-1.24}"
-RATIO_HIGH="${RATIO_HIGH:-1.82}"
+# On 2026-12-29 both edges went to 1.24..1.82 with 80b320b8 and came
+# back the same day. The desk had put the flatten half of that change at
+# 0.667 of what it was, and the edges were moved by 1 / 0.667 before the
+# runner had printed. The runner then printed 1.047 (run 52521058322),
+# and over the 870 models that ran in both prints a quotient of 1.131
+# where the desk had promised 1.499: flatten 2278 s to 2169 s, run 1745 s
+# to 1880 s on equal work. A band the runner refutes with its first print
+# is not a band, so the last one the runner itself made stands. If the
+# quotient holds, the level is 1.010 x 1.131 = 1.14, inside and nearer
+# the top, and the centre is to be taken again from the runner's prints.
+RATIO_LOW="${RATIO_LOW:-0.83}"
+RATIO_HIGH="${RATIO_HIGH:-1.22}"
 
 # The band itself, as a function, so that it can be seen red without a
 # library pass: `library_floor.sh --ratio-check <flatten ms> <run ms>`
