@@ -1256,7 +1256,8 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     `b_ext_typ`), and a package written short, `package P2 = P0(k = 6)`,
     still drops the 6 (`b_const_s`, `b_short_comp`, `b_short_ext`). A component
     `d` with a member `k` is still read as the constant `d.k` of a
-    package of that name outside (`head_eq`, `head_param`, `head_var`).
+    package of that name outside (`head_eq`, `head_param`, `head_var`,
+    with a patch parked, `park/m902_component_over_package.patch`).
     And a class that is `inner outer` reads its own instance, 5, where
     5.4 gives it the outer one, 3 (`io_both_up`): the parser keeps the
     `inner` half of such a declaration and drops the other
@@ -1301,7 +1302,8 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     nothing joins, which reads 0 (`pl_input`), a `Real` index
     (`ex_int_idx`), a `Real` that is whole given to an `Integer`
     (`ex_real_int_w`), and an enumeration that takes a number or gives one
-    (`ex_enum_int`, `ex_enum_real`). Chapter 6 stays at Minimal.
+    (`ex_enum_int`, `ex_enum_real`). The index and the enumeration have a
+    patch parked, `park/m902_kinds.patch`. Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by
     probe on 29 December (`m901` `ch6_s.py`, `ch6_t.py`). One written
     among the modifiers of another, `redeclare D a(redeclare package S =
@@ -1316,10 +1318,12 @@ Water)` is read as a second name for `Pipes`. The library writes five
     of the default outlives a replacement where `constrainedby` is
     written (`default_kept`, 6 for 1). And in a file that is one package,
     a class kept inside the last model is run in place of that model
-    (`full`). The first form, the short models, the order and the choice
-    of model have a parked patch
-    (`park/m901_redeclares_and_short_models.patch`), the other two do
-    not. Chapter 7 stays at Mostly.
+    (`full`). Each has a parked
+    patch and none is in the tree. The first form, the short models, the
+    order and the choice of model wait on one refused library model that
+    runs for half an hour (`park/m902_ch7_short_models.md`), and
+    `park/m902_class_redeclares.patch`, for the other two, lies on top of
+    them. Chapter 7 stays at Mostly.
 
 The rest came back as the map says:
 

@@ -103719,3 +103719,61 @@ second had it mostly to itself and ran 1871 s. The nearest quiet half of the sam
 **The heavy fifteen** on the same binary: 15 flat and 2 run, name for name as in `/tmp/m901/s5h15.txt`, with the work equal to the
 digit (2431737 Newton iterations, 10043 Jacobians). The running half took 1449 s beside another corpus pass, 1299 s
 before (`/tmp/m902/ah15.txt`).
+
+### Five models timed one at a time
+
+`park/m901_redeclares_and_short_models.patch` takes the set from 1028 to 1033, and the pass that read the five
+new ones never finished. Each was run alone (`/tmp/m902/p_<name>.txt`, binary of m901):
+
+- `IncompressibleFluidNetwork_StandardWaterOnePhase` flattens in 61 s and is refused at the start of its run.
+- `HeatingSystem_FixedInitial` flattens in 55 s and is refused after 1.7 s by a singular Jacobian, as
+  `HeatingSystem` itself is.
+- `HeatingSystem_SteadyState` flattens in 43 s and is refused within a second.
+- `BranchingDynamicPipes_MomentumSteadyState` flattens and is refused, `der(pipe1.mediums[1].T)` being asked of a
+  name that is not a state.
+- `BranchingDynamicPipes_StandardWater` is the one that held the pass. It flattens in 30 s and is refused at the start
+  of its run after 1929 s, on a busy desk, by the region computation of the steam tables. It is not endless: the
+  time goes to the difference Jacobian of the initialization, where every probe solves the implicit block again
+  and the block walks the bodies of the water medium.
+
+The refusal of the first was suspected to be the patch's own making, 66 initial equations with nothing free. It is
+not: the same model written with an `extends`, on a binary without the patch, gives the same 66 against 53
+unknowns, 31 states and 22 parameters, so thirteen conditions are surplus either way (`/tmp/m902/x_head.txt`).
+
+**The pair for the patch** (one binary, md5 7012dd200ad9dbc37a9cd7558f458431, `/tmp/m902/bon.txt` and `boff.txt`):
+1033 models against 1028, 1003 flatten against 998 and 878 run in both. Of the runnable 884 flatten against 879, and
+828 run in both. The five arrive among the flattened, nothing is lost, and with the switches thrown the lists, the
+refusals and the work are those of `aon.txt` to the digit. The heavy fifteen are 15 flat and 2 run with the work equal to the digit
+(`/tmp/m902/bh15.txt`).
+
+So the patch does not land. The running half is 3982 s against 2326 s, 71% dearer where a change is let in without a
+word at 6%, and it is `BranchingDynamicPipes_StandardWater` that makes it so. Looked up
+names grow by a third, which is past the 5% a centre may move by, too. And the runner's halves are 4089 s of flattening and 3985 s of running (judge of
+`1bf8f414`), 1.004 in a band that ends at 1.22. With the desk's 1929 s added to them the ratio is 1.44, and the judge
+goes red whichever pass reads the model. What is left is to decide whether a refused model of this price belongs in
+the scheduled run, with the giants already there (`park/m902_ch7_short_models.md`).
+
+### Three more patches for chapters 5, 6 and 7, parked
+
+None is in the tree. They lie on the short models patch in this order, each with a switch, a test red under it and
+a note:
+
+- `park/m902_class_redeclares.patch` (`m902_ch7.md`) keeps a redeclaration written inside the replacement of a
+  class, and drops the default's modifiers when a `constrainedby` is written, as 7.3.2 asks. 25 of 25 small models
+  are right where 8 were. It rewrites a test that expected the default's modifier to survive.
+- `park/m902_kinds.patch` (`m902_ch6.md`) refuses a declaration that gives a number to an enumeration or an
+  enumeration to a number, and a `Real` parameter as an index. That makes 60 of the 62 of chapter 6.
+- `park/m902_component_over_package.patch` (`m902_ch5.md`) reads `d.k` of a component `d` from the component where
+  a package `d` stands outside. It was read from the package without a word, in a binding, an equation and a value
+  handed down.
+
+**Measured together** with the switches of the three on and off (one binary, md5 5705aa69d40df51f87ae95c8066afd1e,
+`/tmp/m902/con.txt` and `coff.txt`), and with `BranchingDynamicPipes_StandardWater` left out so that a half fits in
+half an hour: 1032 models, 1002 flatten and 878 run in both, the lists and the refusals equal line for line, the
+points, the Newton iterations and the Jacobians equal to the digit. No model of the library leans on any of the three.
+The switches did not show one cost. Both halves looked up 97 million names more than the patch below them, since the
+third asked the registry about the head of every dotted name before asking whether the class declares it at all. The
+order is turned round in the parked patch, and one more half on it
+(`/tmp/m902/con9.txt`, md5 fe968fe3425e551e796af3af1bd91944) keeps the lists and the work and looks up 2467338540
+names where 2542536840 were, 0.9% above the patch below. The heavy fifteen, on the binary before that turn, are 15 flat
+and 2 run with the running work equal to the digit (`/tmp/m902/ch15.txt`).
