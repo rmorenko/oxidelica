@@ -103507,3 +103507,85 @@ test, the tests of the tree are green, and neither the corpus nor the heavy bask
 Behind the wall was a wrong number: on a tick that falls on an event, `sample(d, c)` reads `d` after the
 event, where 16.5.1 asks for the left limit, and a sum over the ticks comes to 20 where 10 is owed. It is
 item 24 of the map and is not mended.
+
+## Shift m900: a short class keeps its values, and a matrix is raised to a power
+
+### What went in
+
+Two patches that m898 left parked, each behind a switch of its own. `model B = A(p = 2)` written in a
+package beside its user was a second name for `A`, so every reader of `B` had the default `p`; it is now
+the class `B extends A(p = 2)` for a model, a block and a record whose modifiers are all literal values,
+as it already was for a function (`OXIDELICA_SHORT_MODELS_AS_ALIASES` gives the old reading back). And
+`A^n` of a matrix multiplies, while the last iterator of an array constructor is the outer one
+(`OXIDELICA_OLD_ARRAY_READING`). A power writes every factor of every entry out, so one with more than
+65536 of them is refused by name rather than left to eat the machine.
+
+**The pair**, one binary (md5 09e1106069eb5bbda7149ec506ca77ea), the halves one after the other
+(`/tmp/m900/off.txt`, `on.txt`), both switches thrown in the first:
+
+|                        | off        | on         |
+| ---------------------- | ---------- | ---------- |
+| examples in the set    | 1026       | 1028       |
+| flatten, run           | 996, 876   | 998, 878   |
+| runnable: flatten, run | 877, 826   | 879, 828   |
+| running                | 1977 s     | 1816 s     |
+| flattening             | 6517 s     | 5237 s     |
+| names looked up        | 1817166811 | 1839762251 |
+| expansions             | 95319262   | 97227950   |
+| bodies                 | 1404952    | 1429546    |
+| points                 | 24382442   | 24382532   |
+| Newton iterations      | 36053527   | 36053775   |
+
+No victims, and both arrivals are new to the set rather than mended in it:
+`InverseParameterization_laminar` and `InverseParameterization_turbulent` of
+`ModelicaTest.Fluid.TestExamplesVariants`, short classes that were a second name for one example and are
+now examples themselves. The first half shared the desk with a build and its tests, so the minutes say only
+that the second is not dearer. The first half's counters equal the second half of m899 to the digit, which
+says both switches do give the old readings back. Names rise by 1.24%, expansions by 2.0% and bodies by
+1.8%, and the three centres follow in the same commit, as do the floors: 998, 878 less the three swings,
+879, and 828 less the three.
+
+**The heavy basket** on the same binary: the fifteen are 15 flat and 2 run (`Fourbar2`,
+`BranchingPipes12`), name for name the list of m899, and the work of their run is equal to the digit:
+341059 points, 2431737 Newton iterations, 10043 Jacobians (`/tmp/m900/h15.txt` against
+`/tmp/m899/h15.txt`).
+
+### A lint that one clippy raises and another does not
+
+Run 52437142050 on 0989dbbc went red on Ubuntu and on Windows at the linters. A `needless_range_loop`
+in `outside.rs` was marked `#[expect]`; the desk's clippy 1.99.0 raises it and the runner's 1.101.0 does
+not, and an expectation that is not met is an error. It is `#[allow]` now, checked with both. The macOS
+job was cancelled without a runner. While two machines hold two clippies, `#[expect]` of a lint is a
+claim about both.
+
+### Chapter 5 probed
+
+Of 143 small models, many of them written to narrow a miss, 86 are right (`/tmp/m900/ch5/p.py`, `q.py`,
+`r.py`). The one that matters is a wrong number: with `package P1 extends P0(k = 6)`, a model that says
+`extends P1.A` computes with the `k` of `P0`, where a component `P1.A a` has 6. A patch with a test and a
+switch, `park/m900_extends_package.patch`, mends 13 wrong answers and worsens none of the 143. The tests of
+the tree are green with it, and neither the corpus nor the heavy basket is measured. It is item 25 of the
+map.
+
+### Chapter 6 probed
+
+Of 62 small models 40 are right (`/tmp/m900/ch6/p.py`), and of 14 more written about records 3 (`q.py`).
+A record given to a record of another class is laid over it by place: with `a, b` in one and `b, a` in the
+other the two are exchanged. A function's input and a `connect` go by name, so the fault is in the value
+of a declaration, an equation, a modifier and an algorithm. A patch with a test and a switch,
+`park/m900_records_by_name.patch`, matches them by name: 12 of the 14 and 41 of the 62 are right with it, and
+the tests of the parser and the simulator are green. The two still wrong are records whose fields have
+other names, which are accepted. A redeclaration without a `constrainedby` is compared with nothing. It is
+item 26 of the map.
+
+### Chapter 18 probed
+
+Of 26 small models 23 are right (`/tmp/m900/ch18/p.py`), and none gives a wrong value. The three others
+answer where the probe asked for a refusal: a stop before the start, two instances of a class marked
+`singleInstance`, and a `uses` of another version than the one loaded. `connectorSizing` and `conversion`,
+which the map had as not probed, are read past.
+
+### Chapter 7 asked again
+
+The map lowered this chapter on three probes of 12 November. All three are right now, and the map no
+longer quotes them as faults (`/tmp/m900/ch7/w.py`, `k.py`).

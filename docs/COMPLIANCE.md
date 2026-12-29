@@ -237,29 +237,19 @@ a class is accepted where its base is wanted, a `redeclare` is checked
 against the `constrainedby` it was declared under, and nothing else is
 compared. Structural subtyping - a class standing for another because
 its members happen to match - is not implemented, and neither is the
-distinction between a type and the class that names it. For the
-standard library this has cost nothing measurable, which is why it
-stays where it is; it would be felt first by code that redeclares
-across unrelated hierarchies.
+distinction between a type and the class that names it. What that costs
+the standard library is not measured. What it costs a model of one's own
+is item 26 of the list below, and one part of it is a wrong number: a
+record is laid over a record of another class by place.
 
 **Inheritance and redeclaration** (ch. 7) stand at Mostly since 12
-November, lowered on two probes that give a wrong number rather than a
-refusal, each beside a twin that runs right. A replaceable class
-declared in long form (`replaceable model C ... end C;`) ignores a
-`redeclare model C = C2` from the modifier: with `der(x) = -x` in the
-original and `der(x) = -2*x` in `C2`, `x(1)` comes out 0.3679 instead
-of 0.1353, while the same redeclaration of a short-form `replaceable
-model C = C0` gives 0.1353. And a component redeclared to a short class
-definition with a modification (`model G3 = G(k = 3)`, then
-`redeclare G3 g`) loses the modification: 0.3679 instead of 0.0498,
-while `redeclare G3x g` with `G3x` written as `extends G(k = 3)` gives
-0.0498. Both probes are twelve to twenty lines (`/tmp/m652/full/W7a.mo`
-and `W7b.mo`, shift 646), and both are quoted whole in the analysis.
-A third probe of the same breed, found the same shift: a class
-extension, `redeclare model extends C(k = 3) end C;` in a class that
-extends the base, keeps the original `k = 1` (0.3679 instead of
-0.0498), and an equation added in the extension's body is not seen
-(`/tmp/m652/full/K1.mo`, `K1b.mo`).
+November. The three probes it was lowered on are mended, asked again on
+29 December (probes m900 `w7a`, `w7b`, `k1`, `k1b`): a replaceable class
+in long form takes a `redeclare model C = C2`, 0.1353; a component
+redeclared to `model G3 = G(k = 3)` keeps the 3, 0.0498; and a class
+extension, `redeclare model extends C(k = 3) end C;`, keeps both its
+modifier and the equations it adds. What holds the chapter at Mostly is
+item 18 of the list below.
 
 **Statements and algorithms** (ch. 11) hold every form the chapter
 names, with the faults of item 22 of the list below. `if`, `for`, `while`, `when`, `break`,
@@ -1113,14 +1103,17 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     them one. `1e999` is infinity, and `1/a` of it a quiet zero.
     Chapter 2 moved from Full to Mostly on this.
 18. Ch. 7: two shapes of modifier are dropped without a word. A short
-    class definition that stands beside its user in a package loses what
-    it wrote: with `model B = A(p = 2);`, a component of `B`, an array of
-    them, a class that extends `B` and a chain `model C = B(p = 6)` all
-    read the default `p = 1`, and so do a `block`, a `record` and a
-    `start` (probes m898 `al_one`, `al_array`, `al_extends`,
-    `alias_chain`, `al_block`, `al_record`, `al_start`). Written inside
-    the model that uses it, or in the long form `extends A(p = 2)`, it is
-    right (`al_inside`, `al_long`). And a list handed through a component
+    class definition that stands beside its user in a package lost what
+    it wrote: with `model B = A(p = 2);` every reader of `B` had the
+    default `p = 1`. Mended for a model, a block and a record whose
+    modifiers are all literal values, which are now the class
+    `B extends A(p = 2)` that 4.6.1 says they are (test
+    `a_short_class_keeps_the_values_it_was_written_with`). Still lost:
+    a value that names something, `A(p = 2*k)` with `k` a constant of
+    the package (probe m898 `alias_k_scope`), a redeclaration,
+    `A(redeclare T2 t)` (m900 `k_redecl`), and anything written on a
+    package, `package P2 = P0(k = 6)` (m900 `b_const_s`,
+    `b_short_comp`). And a list handed through a component
     to an array inside it is not heard: `B b(a(p = {5, 6}))` over an
     `A a[2](p = {3, 4})` leaves 3 and 4 (`ne_outer1`), and one level
     more, `B b[2](a(p = {{1, 2}, {5, 6}}))`, is lost as well
@@ -1137,19 +1130,18 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     base class that is itself inherited or replaceable
     (`base_name_from_base`, `extends_replaceable`) and two classes that
     extend each other (`cyclic`). Chapter 7 stays at Mostly.
-19. Ch. 10: three wrong answers without a word. `A^n` of a matrix is
-    taken element by element where 10.6.8 multiplies: with
-    `A = {{1, 2}, {3, 4}}` the corner `[1, 2]` of `A^3` is 8 where 54 is
-    owed, and of `A^0` 1 where the identity has 0, in a binding, an
-    equation, an algorithm and a function alike (probes m898 `matpow`,
-    `matpow0`, `pw_eq`, `pw_alg`, `pw_fn`). A vector, a matrix that is
-    not square and an exponent of -1 or 1.5 are taken the same way
-    where a refusal is owed (`x_powvec`, `x_matpow_ns`, `x_powneg`,
-    `x_matpow_real`). `{e for i in 1:2, j in 1:3}` comes out as two rows
-    of three where 10.4.1.2 makes it three rows of two, the last
-    iterator being the outer one (`ct_shape2`, `ct_sq`), and a test,
-    `a_comprehension_may_name_several_iterators`, holds the wrong order.
-    The value a declaration binds is measured by its count of elements
+19. Ch. 10: of three wrong answers without a word two are mended. `A^n`
+    of a matrix was taken element by element where 10.6.8 multiplies, 8
+    where 54 is owed; it is multiplied now, `A^0` is the identity, and a
+    vector, a matrix that is not square and an exponent that is
+    negative, broken or unknown before the run are refused, as is a
+    power that would write more than 65536 factors into an entry (tests
+    `a_matrix_is_raised_to_a_power_by_multiplying_it`,
+    `a_matrix_power_that_cannot_be_written_out_says_why`).
+    `{e for i in 1:2, j in 1:3}` came out as two rows of three where
+    10.4.1.2 makes it three rows of two, and is the latter now (test
+    `the_last_iterator_of_a_constructor_is_the_outer_one`). Still wrong:
+    the value a declaration binds is measured by its count of elements
     and not by its shape: `Real b[2, 3] = a` of an `a[3, 2]` is poured
     in row by row, and so is `{1, 2, 3, 4}` into a two by two
     (`sh_var`, `sh_lit`, `sh_41`); the same written as an equation is
@@ -1256,6 +1248,59 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     in an algorithm under such a `when` (`alg_clocked`), an interval
     counter that is itself clocked (`var_interval`), and `noClock` over
     a sample of another clock (`noclock`).
+25. Ch. 5: a base class named through a package reads another package,
+    without a word. With `k = 1` in `P0`, a model `A` that reads it, and
+    `package P1 extends P0(k = 6)`, a model that says `extends P1.A`
+    computes with 1 where a component `P1.A a` has 6 (probes m900
+    `b_ext`, `b_comp`). A length, an algorithm, a call of a function
+    `P1` redeclares and a type it redeclares go the same way
+    (`b_ext_size`, `b_ext_alg`, `b_ext_fnred`, `b_ext_typ`). The layer:
+    `instantiate_bases` in
+    `crates/oxidelica-parser/src/flatten/instantiate.rs` does not hold
+    the package that was named, which `instantiate_one` does. A component
+    `d` with a member `k` is still read as the constant `d.k` of a
+    package of that name outside (`head_eq`, `head_param`, `head_var`).
+    And a class that is `inner outer` reads its own instance, 5, where
+    5.4 gives it the outer one, 3 (`io_both_up`): the parser keeps the
+    `inner` half of such a declaration and drops the other
+    (`declarations.rs`). Refused though allowed:
+    a constant of a model read from a class written inside that model
+    (`cm_direct`, `cm_block`, `cm_type`), a class two packages down in
+    one that is inherited, `P1.S.A` (`b_nest_plain`, `b_nest_comp`), and
+    `inner` or `outer` on a class or a function (`io_class`, `io_func`).
+    Accepted where a refusal is owed: an import of what does not exist
+    (`imiss`, `imiss_star`), of what is protected (`iprot`), from a class
+    that is not a package (`imodel`) or by a name that is not the full
+    one (`imp_relative`), two imports of one name (`idup`) and two
+    wildcards that both hold it (`iambig`), a name imported by a base
+    (`iinh`), a member of a model named by its class, `A.k`
+    (`comp_member_model`, `comp_model_param`), a class named through a
+    component (`comp_class_in_comp`), a component called as its class,
+    `A A` (`comp_vs_class`), a binding on an `outer` (`io_outer_mod`),
+    and a constant read from inside an encapsulated model (`encap_out`).
+    Chapter 5 stays at Partial.
+26. Ch. 6: a record given to a record of another class is laid over it by
+    place and not by name. With `a, b` in one and `b, a` in the other,
+    `S s = r` exchanges the two, in a binding, an equation, an
+    algorithm, a modifier, from a constructor and from a function (probes
+    m900 `ro_bind`, `ro_eq`, `ro_alg`, `ro_mod`, `ro_ctor`, `ro_fnret`);
+    with other names altogether it is accepted (`ro_names`). Handed to a
+    function or joined by a `connect` it goes by name (`ro_fn`,
+    `ro_conn`). A redeclaration is compared with nothing where no
+    `constrainedby` is written: a replacement that lacks a member, or
+    has it of another type, size, variability or visibility, is taken
+    (`st_missing`, `st_type`, `st_type_bool`, `st_size`, `st_var`,
+    `st_protected`), and so are another kind of class (`st_kind`,
+    `cl_kind`), an input the replacement adds and nothing joins, which
+    reads 0 (`pl_input`), and a function whose inputs are named or
+    ordered otherwise, `f(u, k)` replaced by `g(k, u)` answering -6 where
+    6 was meant (`fn_name`, `fn_order`). Where it is written, a
+    replacement with the members asked for is refused unless it extends
+    the class (`st_con_struct`, `cl_struct_con`, `pk_struct_con`). Of
+    expressions, a `Real` index and a `Real` parameter given to an
+    `Integer` are accepted (`ex_int_idx`, `ex_real_int`), and an
+    enumeration takes a number and gives one (`ex_enum_int`,
+    `ex_enum_real`). Chapter 6 stays at Minimal.
 
 The rest came back as the map says:
 
@@ -1281,16 +1326,22 @@ The rest came back as the map says:
    right where the result is bound to a name, and is misread where it is
    an operand in its turn: item 14 above has the number.
 7. Ch. 18: `Protection` and `uses` are read without complaint. Whether
-   they are carried is not visible from a run; `connectorSizing` and
-   `conversion` were not probed. `Dialog` and `Evaluate` are tested
+   they are carried is not visible from a run. `connectorSizing` and
+   `conversion` were probed on 29 December and are read past: a
+   connector array sized by its parameter runs, one left at size 0 and
+   connected to is refused by its subscript, and `uses` naming another
+   version than the one loaded says nothing (probes m900 `cs_written`,
+   `cs_unwritten`, `conv`). Of 26 small models of the chapter none gives
+   a wrong value. `Dialog` and `Evaluate` are tested
    (`crates/oxidelica-parser/tests/flattening/names.rs`).
 8. Ch. 4: the count of 10 627 instances down to 3 428 is a measurement
    with no file beside it and no script that prints it, so it cannot be
    taken again as it stands.
-9. Ch. 6: structural subtyping is said to have "cost nothing
+9. Ch. 6: structural subtyping was said to have "cost nothing
    measurable" on the standard library. Nothing measures it: no
    refusal in the census is tagged as a type relation, so the claim
-   is unfalsifiable as written.
+   was unfalsifiable as written and is taken out above. Item 26 has what
+   small models found instead.
 
 Two sentences were found false against tests and are corrected above
 rather than listed: functions handed as arguments (said to be absent,
