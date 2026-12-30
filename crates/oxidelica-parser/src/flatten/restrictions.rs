@@ -145,6 +145,187 @@ fn brought_behind(
     })
 }
 
+/// Whether a name is one of the types the language brings itself.
+fn is_predefined(name: &str) -> bool {
+    matches!(name, "Real" | "Integer" | "Boolean" | "String" | "Clock")
+}
+
+/// Whether a base is taken whatever its name goes through, and `each`
+/// wherever it is written: `OXIDELICA_BASES_UNHELD=1`, the old reading.
+fn bases_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_BASES_UNHELD").is_some())
+}
+
+/// The part of a base's name that is `replaceable` where it is declared
+/// (7.1.4). `extends P.T` of a replaceable `T` is a class whose own
+/// elements change with a redeclaration made somewhere else.
+///
+/// The first name is looked for in the classes around, and only as they
+/// themselves declare it: one they inherit may have been closed on the
+/// way, and nothing is said of it.
+fn replaceable_on_the_way(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    base: &str,
+) -> Option<String> {
+    let declared = |holder: &str, name: &str| {
+        let alias = registry
+            .get(holder)
+            .and_then(|holder| holder.class_aliases.iter().find(|a| a.name == name));
+        match alias {
+            Some(alias) => Some(alias.replaceable),
+            None => registry
+                .get(format!("{holder}.{name}").as_str())
+                .map(|found| found.replaceable),
+        }
+    };
+    let mut around = class.name.as_str();
+    let first = head(base);
+    loop {
+        match declared(around, first) {
+            Some(true) => return Some(first.to_string()),
+            Some(false) => break,
+            None => {}
+        }
+        match around.rsplit_once('.') {
+            Some((further, _)) => around = further,
+            None => break,
+        }
+    }
+    base.match_indices('.').find_map(|(at, _)| {
+        let holder = lookup(registry, &base[..at], &class.name, &class.imports)?;
+        let name = head(&base[at + 1..]);
+        (declared(&holder.name, name) == Some(true))
+            .then(|| base[..at + 1 + name.len()].to_string())
+    })
+}
+
+/// Whether a base is found only by what another `extends` of the same
+/// class brings (7.1): the clauses are read together, so none of them
+/// may lean on what one of the others inherits.
+fn found_in_a_base(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    extend: &Extend,
+    found: &ClassDef,
+) -> bool {
+    let first = head(&extend.base);
+    let mut brought = false;
+    for other in class.extends.iter().filter(|e| e.base != extend.base) {
+        let Some(base) = base_of(registry, class, other) else {
+            continue;
+        };
+        with_bases(registry, base, 0, &mut |step| {
+            let inside = format!("{}.{first}", step.name);
+            brought |= found.name == inside || found.name.starts_with(&format!("{inside}."));
+        });
+    }
+    // One that stands around the class as well is found without them.
+    let holder = found.name.rsplit_once('.').map_or("", |(holder, _)| holder);
+    brought && class.name != holder && !class.name.starts_with(&format!("{holder}."))
+}
+
+/// Refuse `each` where nothing on the way is an array (7.2.5): there is
+/// no element for it to reach each of. A name on the way whose class
+/// cannot be told says nothing.
+pub(super) fn every_each_has_an_array(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if bases_unheld() {
+        return Ok(());
+    }
+    for component in &class.components {
+        if !component.dimensions.is_empty() {
+            continue;
+        }
+        for path in &component.each_modifiers {
+            let target = settled(registry, class, class, &component.type_name, imports);
+            if target.is_some_and(|on| no_array_on_the_way(registry, on, path)) {
+                return Err(format!(
+                    "`{}` writes `each {path}` on `{}`, and nothing there is an array",
+                    class.name, component.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a path from a class is known to go through no array.
+fn no_array_on_the_way<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    class: &'c ClassDef,
+    path: &str,
+) -> bool {
+    let mut at = class;
+    let mut rest = Some(path);
+    while let Some(asked) = rest {
+        // A type is a value, and what is left of the path an attribute.
+        let mut depth = 0;
+        while let Some((target, _)) = &at.alias_of {
+            if !at.alias_dimensions.is_empty() || depth > MAX_DEPTH {
+                return false;
+            }
+            if is_predefined(target) {
+                return true;
+            }
+            let Some(next) = lookup(registry, target, &at.name, &at.imports) else {
+                return false;
+            };
+            at = next;
+            depth += 1;
+        }
+        let name = head(asked);
+        let mut next = None;
+        let mut whole = false;
+        with_bases(registry, at, 0, &mut |step| {
+            if let Some(held) = step.components.iter().find(|c| c.name == name) {
+                whole = held.dimensions.is_empty() && !held.replaceable && !held.redeclaration;
+                next = match is_predefined(&held.type_name) {
+                    true => None,
+                    false => {
+                        let of = settled(registry, at, step, &held.type_name, &step.imports);
+                        whole &= of.is_some();
+                        of
+                    }
+                };
+            }
+        });
+        if !whole {
+            return false;
+        }
+        rest = asked.split_once('.').map(|(_, below)| below);
+        let Some(of) = next else {
+            return true;
+        };
+        // The last name may itself be of a type that is an array.
+        if rest.is_none() {
+            let mut last = of;
+            for _ in 0..MAX_DEPTH {
+                if !last.alias_dimensions.is_empty() {
+                    return false;
+                }
+                let Some((target, _)) = &last.alias_of else {
+                    return true;
+                };
+                if is_predefined(target) {
+                    return true;
+                }
+                let Some(next) = lookup(registry, target, &last.name, &last.imports) else {
+                    return false;
+                };
+                last = next;
+            }
+            return false;
+        }
+        at = of;
+    }
+    false
+}
+
 /// Refuse a class that comes to extend itself (7.1), and one that
 /// extends a package without being one (7.1.3).
 ///
@@ -159,10 +340,37 @@ pub(super) fn every_base_may_be_one(
     let mut seen: Vec<&str> = Vec::new();
     let mut ahead = vec![class];
     while let Some(step) = ahead.pop() {
+        // A predefined type is a base for a type and a connector.
+        if let Some((target, _)) = step.alias_of.as_ref().filter(|(target, _)| {
+            !bases_unheld()
+                && is_predefined(target)
+                && !matches!(step.kind, ClassKind::Type | ClassKind::Connector)
+        }) {
+            return Err(format!(
+                "`{}` is a {} and extends the predefined type `{target}`",
+                step.name,
+                super::stands_in::kind_word(step.kind),
+            ));
+        }
         for extend in &step.extends {
+            if !extend.from_base && !bases_unheld() {
+                if let Some(open) = replaceable_on_the_way(registry, step, &extend.base) {
+                    return Err(format!(
+                        "`{}` extends `{}`, and `{open}` is replaceable",
+                        step.name, extend.base
+                    ));
+                }
+            }
             let Some(base) = base_of(registry, step, extend) else {
                 continue;
             };
+            if !extend.from_base && !bases_unheld() && found_in_a_base(registry, step, extend, base)
+            {
+                return Err(format!(
+                    "`{}` extends `{}`, which it has only by another class it extends",
+                    step.name, extend.base
+                ));
+            }
             // One that redeclares what it inherited goes by its name.
             if base.name == class.name && !extend.from_base {
                 return Err(format!("`{}` extends itself", class.name));

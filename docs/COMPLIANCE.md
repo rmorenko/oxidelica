@@ -1104,19 +1104,28 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     may, and `'a\?b'` is a different name from `'a?b'`, where 2.3.1 makes
     them one. `1e999` is infinity, and `1/a` of it a quiet zero.
     Chapter 2 moved from Full to Mostly on this.
-18. Ch. 7: a list handed through a component to an array inside it is
-    not heard: `B b(a(p = {5, 6}))` over an `A a[2](p = {3, 4})` leaves
-    3 and 4 (`ne_outer1`), and one level more,
-    `B b[2](a(p = {{1, 2}, {5, 6}}))`, is lost as well (`ne_outer`). It
-    is not the list that is lost but any value that reaches such an array
-    from outside, one for all of them and one with `each` too (m904
-    `ch7_e.py`, 2 of 9 right). So is anything written on a package in
-    short form, `package P2 = P0(k = 6)` (m900 `b_const_s`,
-    `b_short_comp`), and two of them made in one model from one package
-    with a list each both read the last list, as does the package itself
-    (m904 `ch7_p.py`, 8 of 21). A class a package redeclares is not what
-    the other classes of that package build with: `P2.U u` holds the `T`
-    of the base (m904 `ch7_q.py`, 12 of 29). A short
+18. Ch. 7: a value that reaches an array of components from outside the
+    class holding it is heard since 30 December, a list, one for all and
+    one with `each` alike: `B b(a(p = {5, 6}))` over an `A a[2](p = {3, 4})`
+    left 3 and 4 until then (test
+    `a_modifier_from_outside_reaches_an_array_inside`, m904 `ch7_e.py`, 9
+    of 9 where it was 2). So is what is written on a package in short
+    form, `package P2 = P0(k = 6)`, and two made in one model from one
+    package no longer both read the last list
+    (`a_short_package_keeps_what_it_was_written_with`, `ch7_p.py`, 17 of
+    21 where it was 8). A class a package redeclares whole is what its
+    other classes build with, and so is a constant of a package it
+    redeclares (`a_package_builds_with_the_class_it_redeclares`,
+    `ch7_q.py`, 29 of 29 where it was 12). Still wrong without a word:
+    `C c(redeclare package Q = P0(k = 3))` gives the `k` of `P0`
+    itself (`handed_direct`), and `package P2 = P0(q = 6)` where there is
+    no `q` is taken (`unknown`). Still refused though allowed: a package
+    in short form in a model whose value names something of the model
+    (`in_model_named`). A class brought in from such a package by an
+    `import`, a short class or a redeclaration, `import N.P2.A`, forgets
+    the package and reads the constants of `P0` (m905, `imp1`, `al1`,
+    `al4`).
+    A short
     model or block keeps all it writes since 29 December: its literals,
     a value that names something of the package around it, 8 for
     `A(p = 2*k)`, and what it redeclares (tests
@@ -1138,12 +1147,13 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     told, behind a replaceable package or type, nothing is said.
     `redeclare Real a = 6` and `redeclare parameter Real a` are read
     (`a_variable_is_redeclared_with_its_prefixes_and_its_value`).
-    Still accepted where a refusal is owed: a base that is replaceable
-    (`extends_replaceable`, `ext_repl_long`) or found only through
-    another base (`base_from_base`), `extends Real` in a model
-    (`ext_builtin_eq`), a scalar over an array without `each`
-    (`each_missing`) and `each` where there is no array (`each_scalar`),
-    a parameter redeclared without its prefix and given a value that
+    A base that is replaceable or found only through another base,
+    `extends Real` in a model and `each` where there is no array are
+    refused since 30 December
+    (`a_base_is_named_through_nothing_that_may_change`), but not `each`
+    on an attribute of a scalar, which the parser drops.
+    Still accepted where a refusal is owed: a scalar over an array
+    without `each` (`each_missing`), a parameter redeclared without its prefix and given a value that
     moves (`var_weaker`), and one element broken twice or broken and
     modified in one clause (`brk_twice`, `brk_and_mod`). Still refused
     though allowed: `redeclare type` (`type_red`). The probes are m903
@@ -1321,10 +1331,13 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     December, as are a fraction given to an `Integer` input and a list
     of another length given to an input
     (`a_value_of_another_kind_is_refused_before_it_is_a_number`). Still
-    accepted where a refusal is owed: an input the replacement adds and
-    nothing joins, which reads 0 (`pl_input`), a `Real` that is whole
-    given to an `Integer` (`ex_real_int_w`), and an enumeration
-    redeclared as another (`st_enum`). An enumeration is judged where it
+    accepted where a refusal is owed: a `Real` that is whole given to an
+    `Integer` (`ex_real_int_w`). An input the replacement adds and
+    nothing joins read 0 until 30 December and is refused now, as is an
+    enumeration redeclared as another
+    (`a_replacement_brings_no_input_of_its_own`); an input under a
+    condition, one of unknown length and one a `redeclare model` brings
+    are not judged. An enumeration is judged where it
     is declared and not in an equation or a modifier, and an index that
     moves is read as it stands. Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by

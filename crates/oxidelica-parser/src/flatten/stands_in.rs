@@ -295,12 +295,171 @@ pub(super) fn variable_misfit(
         replaced: false,
     };
     let (held, wanted) = (member(&new), member(component));
-    let plain =
-        |member| matches!(settled(registry, member), Some(on) if matches!(on.of, Of::Plain(_)));
+    // An enumeration holds no members to be judged by either.
+    let plain = |member| match settled(registry, member).map(|on| on.of) {
+        Some(Of::Plain(_)) => true,
+        Some(Of::Class(of)) => !of.enumeration.is_empty() && !inputs_unheld(),
+        None => false,
+    };
     match plain(&held) || plain(&wanted) {
         true => member_misfit(registry, &held, &wanted, 0),
         false => None,
     }
+}
+
+/// Whether an input a replacement brings along is let go unconnected,
+/// and one enumeration stands for another:
+/// `OXIDELICA_INPUTS_UNHELD=1`, the old reading.
+fn inputs_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_INPUTS_UNHELD").is_some())
+}
+
+/// Refuse a component redeclared inside another by a class that brings
+/// an input the declared one has not (6.5). Nothing can be connected to
+/// it there, and it would stand at its start for the whole run. A
+/// component that is inherited may be connected by who extends, so a
+/// redeclaration written in an `extends` clause is asked only of what
+/// lies deeper than the base itself.
+pub(super) fn every_replacement_is_connected(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if inputs_unheld() {
+        return Ok(());
+    }
+    let inside = class.components.iter().flat_map(|component| {
+        let of = lookup(registry, &component.type_name, &class.name, imports);
+        component
+            .redeclares
+            .iter()
+            .filter_map(move |r| Some((of?, r)))
+    });
+    let deeper = class
+        .extends
+        .iter()
+        .filter(|e| !e.from_base)
+        .flat_map(|extend| {
+            let of = lookup(registry, &extend.base, &class.name, imports);
+            extend
+                .redeclares
+                .iter()
+                .filter(|r| r.name.contains('.'))
+                .filter_map(move |r| Some((of?, r)))
+        });
+    for (of, redeclare) in inside.chain(deeper).filter(|(_, r)| !r.class_level) {
+        let Some(new) = lookup(registry, &redeclare.type_name, &class.name, imports) else {
+            continue;
+        };
+        let Some(old) = declared_at(registry, of, &redeclare.name) else {
+            continue;
+        };
+        if let Some(input) = input_beyond(registry, new, old, &redeclare.modifiers) {
+            return Err(format!(
+                "`{}` cannot replace `{}`: its input `{input}` is not in `{}` and has no value, \
+                 and nothing can be connected to it there",
+                redeclare.type_name, redeclare.name, old.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The class a replacement of the component at the end of a path is held
+/// to, or `None` where it cannot be told from here.
+fn declared_at<'a>(
+    registry: &HashMap<&'a str, &'a ClassDef>,
+    class: &'a ClassDef,
+    path: &str,
+) -> Option<&'a ClassDef> {
+    let mut at = class;
+    let mut rest = Some(path);
+    while let Some(asked) = rest {
+        let (name, below) = match asked.split_once('.') {
+            Some((name, below)) => (name, Some(below)),
+            None => (asked, None),
+        };
+        let held = members(registry, at, 0)?
+            .into_iter()
+            .find(|m| m.component.name == name && !m.replaced)?;
+        let declared = match (&held.component.constrained_by, below) {
+            (Some(constraint), None) => constraint,
+            _ => &held.component.type_name,
+        };
+        let within = held.written_in;
+        if may_be_replaced(registry, declared, &within.name) {
+            return None;
+        }
+        at = lookup(registry, declared, &within.name, &within.imports)?;
+        rest = below;
+    }
+    Some(at)
+}
+
+/// The first public input a model has beyond another's members and that
+/// nothing gives a value to. One that may be absent is not judged.
+fn input_beyond(
+    registry: &HashMap<&str, &ClassDef>,
+    new: &ClassDef,
+    old: &ClassDef,
+    given: &[(String, Expr)],
+) -> Option<String> {
+    if !new.kind.is_model() || !old.kind.is_model() {
+        return None;
+    }
+    let (have, want) = (members(registry, new, 0)?, members(registry, old, 0)?);
+    have.iter()
+        .filter(|held| {
+            let c = held.component;
+            !c.protected
+                && c.scope != Scope::Outer
+                && c.condition.is_none()
+                && !want.iter().any(|m| m.component.name == c.name)
+                && !given.iter().any(|(name, _)| *name == c.name)
+        })
+        .find(|held| takes_a_value(registry, held, 0))
+        .map(|held| held.component.name.clone())
+}
+
+/// Whether a member is an input without a value, by its own prefix, by
+/// the connector it is an alias of, or by what that connector holds.
+fn takes_a_value(registry: &HashMap<&str, &ClassDef>, member: &Member<'_>, depth: usize) -> bool {
+    let component = member.component;
+    let lengths_known = component
+        .dimensions
+        .iter()
+        .all(|d| matches!(d, Expr::Number(n) if *n > 0.0));
+    if component.binding.is_some() || member.replaced || !lengths_known || depth > MAX_MEMBER_DEPTH
+    {
+        return false;
+    }
+    if component.causality == Causality::Input {
+        return true;
+    }
+    let mut name = component.type_name.clone();
+    let mut within = member.written_in;
+    for _ in 0..MAX_DEPTH {
+        if is_primitive(&name) || may_be_replaced(registry, &name, &within.name) {
+            return false;
+        }
+        let Some(class) = lookup(registry, &name, &within.name, &within.imports) else {
+            return false;
+        };
+        if class.kind != ClassKind::Connector {
+            return false;
+        }
+        if class.alias_causality == Causality::Input {
+            return true;
+        }
+        let Some((base, _)) = &class.alias_of else {
+            return members(registry, class, 0)
+                .is_some_and(|all| all.iter().any(|m| takes_a_value(registry, m, depth + 1)));
+        };
+        name = base.clone();
+        within = class;
+    }
+    false
 }
 
 /// What a type comes to once its aliases are followed.

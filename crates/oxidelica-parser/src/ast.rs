@@ -450,6 +450,10 @@ pub struct ClassDef {
     /// holding it: it may be named inside that class and inside the
     /// classes extending it, and nowhere else.
     pub protected: bool,
+    /// Whether the class was written `replaceable` in long form. What
+    /// it names may be another class by the time it is read, so it is
+    /// no base for anything (7.1.4).
+    pub replaceable: bool,
     /// `expandable connector` — a bus whose members are whatever the
     /// connections to it name, rather than what it declares.
     pub expandable: bool,
@@ -574,6 +578,7 @@ impl ClassDef {
         ClassDef {
             kind: ClassKind::Model,
             protected: false,
+            replaceable: false,
             alias_causality: Causality::None,
             name: String::new(),
             partial: false,

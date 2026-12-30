@@ -701,6 +701,60 @@ pub(super) fn instantiate_components(
             }
         };
         let extra_each: Vec<String> = redeclared_each;
+        // What was written further out for a member of these elements,
+        // `H h(ws(p = {5, 6}))` over a `W ws[2]`, comes down as `ws.p`,
+        // and an element is called `ws[1]`: matched by that name it was
+        // never found, and every element kept its default in silence.
+        let from_above: Vec<(&str, &Expr)> = match sizes.is_empty()
+            || is_primitive(&component.type_name)
+            || inner_arrays_unheard()
+        {
+            true => Vec::new(),
+            false => overrides
+                .iter()
+                .filter_map(|(name, value)| {
+                    let below = name.strip_prefix(component.name.as_str())?;
+                    Some((below.strip_prefix('.')?, value))
+                })
+                .collect(),
+        };
+        // The names in it are the writer's, so its lengths are in view.
+        let mut reach = HashMap::new();
+        if !from_above.is_empty() {
+            reach.clone_from(env.outer_sizes);
+            reach.extend(sizes_here.iter().map(|(n, s)| (n.clone(), s.clone())));
+        }
+        let element_class = lookup(registry, &component.type_name, scope, imports);
+        let handed = |path: &str, value: &Expr, position: usize| -> Expr {
+            // A value of as many axes as the member has itself is the
+            // member's whole, one for every element alike (`each`).
+            let own = element_class.and_then(|of| axes_below(registry, of, path, 0));
+            let written = axes_of(value, &reach, &local_consts, registry, scope, imports);
+            if own
+                .zip(written)
+                .is_some_and(|(own, written)| written <= own)
+            {
+                return value.clone();
+            }
+            let mut cut = value.clone();
+            for (axis, index) in index_tuples(&sizes)[position].iter().enumerate() {
+                let after = array_element(
+                    &cut,
+                    (*index - 1) as usize,
+                    sizes[axis] as usize,
+                    &reach,
+                    &local_consts,
+                    registry,
+                    scope,
+                    imports,
+                );
+                if after == cut {
+                    return value.clone();
+                }
+                cut = after;
+            }
+            cut
+        };
         for (position, local_name) in element_names.iter().enumerate() {
             let flat_name = format!("{prefix}{local_name}");
             // This element's own modifiers: each value substituted and
@@ -757,6 +811,11 @@ pub(super) fn instantiate_components(
                         })
                         .collect(),
                 };
+            let element_extra: Vec<(String, Expr)> = from_above
+                .iter()
+                .map(|(path, value)| (path.to_string(), handed(path, value, position)))
+                .chain(element_extra)
+                .collect();
             let site = Site {
                 component: &component,
                 local_name,
@@ -782,6 +841,87 @@ pub(super) fn instantiate_components(
         local_consts,
         broke_something,
     })
+}
+
+/// Whether what is written further out for a member of an array of
+/// components is dropped: `OXIDELICA_INNER_ARRAYS_UNHEARD=1`, as before.
+fn inner_arrays_unheard() -> bool {
+    static UNHEARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHEARD.get_or_init(|| std::env::var_os("OXIDELICA_INNER_ARRAYS_UNHEARD").is_some())
+}
+
+/// How many axes a member of a class has, those of the arrays it stands
+/// in among them. Nothing where the member or its type is not found.
+fn axes_below(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    path: &str,
+    depth: usize,
+) -> Option<usize> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let (name, below) = match path.split_once('.') {
+        Some((name, below)) => (name, Some(below)),
+        None => (path, None),
+    };
+    let Some(held) = class.components.iter().find(|c| c.name == name) else {
+        return class.extends.iter().find_map(|extend| {
+            let base = lookup(registry, &extend.base, &class.name, &class.imports)
+                .filter(|base| base.name != class.name)?;
+            axes_below(registry, base, path, depth + 1)
+        });
+    };
+    let mut axes = held.dimensions.len();
+    let mut of = held.type_name.as_str();
+    let mut writer = class;
+    let mut steps = 0;
+    while !is_primitive(of) {
+        let next = lookup(registry, of, &writer.name, &writer.imports)?;
+        let Some((target, _)) = &next.alias_of else {
+            return match below {
+                Some(below) => Some(axes + axes_below(registry, next, below, depth + 1)?),
+                None => Some(axes),
+            };
+        };
+        axes += next.alias_dimensions.len();
+        of = target;
+        writer = next;
+        steps += 1;
+        if steps > MAX_DEPTH {
+            return None;
+        }
+    }
+    // What is left of the path is an attribute, one for every entry.
+    Some(axes)
+}
+
+/// How many axes a value has, where it can be worked out here.
+fn axes_of(
+    value: &Expr,
+    sizes: &HashMap<String, Vec<i64>>,
+    consts: &HashMap<String, f64>,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<usize> {
+    let shapes = Shapes {
+        sizes,
+        loop_vars: &HashMap::new(),
+        consts,
+        records: no_records(),
+    };
+    // A measurement, so the checks its bodies make are not kept.
+    let mark = checks_mark();
+    let measured = expand(value, &shapes, registry, scope, imports, 0);
+    checks_rewind(mark);
+    let mut axes = 0;
+    let mut at = &measured.ok()?;
+    while let Value::Array(items) = at {
+        axes += 1;
+        at = items.first()?;
+    }
+    Some(axes)
 }
 
 /// How long one declaration is along each axis.

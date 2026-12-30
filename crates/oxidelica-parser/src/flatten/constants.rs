@@ -1187,6 +1187,34 @@ pub(super) fn a_component_hides_the_package(
             .is_some_and(|found| found.kind == ClassKind::Package)
 }
 
+/// `I.k` written in a class of a package that declares `replaceable
+/// package I`, where the class was asked for through a package that
+/// redeclares it: the path of the constant in the one that counts there.
+fn in_the_package_redeclared(
+    registry: &HashMap<&str, &ClassDef>,
+    name: &str,
+    scope: &str,
+) -> Option<String> {
+    if super::inlining::asked_as_mark().is_empty() || super::inlining::redeclared_whole_unheard() {
+        return None;
+    }
+    let (head, rest) = name.split_once('.')?;
+    let mut wrote = scope;
+    let declared = loop {
+        if let Some(found) = registry.get(format!("{wrote}.{head}").as_str()) {
+            break found;
+        }
+        wrote = wrote.rsplit_once('.')?.0;
+    };
+    if declared.kind != ClassKind::Package || !declared.replaceable {
+        return None;
+    }
+    let under = super::inlining::asked_as_package(registry, wrote)?;
+    let found = lookup(registry, head, &under, &[])?;
+    (found.kind == ClassKind::Package && found.name != declared.name)
+        .then(|| format!("{}.{rest}", found.name))
+}
+
 /// See [`substitute_class_constants`]. `settle_calls` says whether a
 /// call to a library function is to be worked out here as well, which
 /// is what a constant's own binding needs - `2*Modelica.Math.asin(1)`
@@ -1212,6 +1240,8 @@ fn substitute_at(
             expr.clone()
         }
         Expr::Ref(name) if name.contains('.') => {
+            let redeclared = in_the_package_redeclared(registry, name, scope);
+            let name = redeclared.as_ref().unwrap_or(name);
             match class_constant_at(registry, name, scope, imports, depth) {
                 Some(value) if class_constant_is_boolean(registry, name, scope, imports, depth) => {
                     Expr::Bool(value != 0.0)

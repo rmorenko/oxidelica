@@ -4080,3 +4080,225 @@ fn a_modifier_names_an_element_there_is() {
         assert_eq!(y_of(classes, body), wanted, "{body}");
     }
 }
+
+/// Sections 7.1 and 7.2.5: a base is not named through what is
+/// replaceable nor found through another base, a predefined type is a
+/// base for types alone, and `each` wants an array to reach into.
+#[test]
+fn a_base_is_named_through_nothing_that_may_change() {
+    let classes = "model A Real h = 6 + 0*time; end A; \
+         package P replaceable model T = A; end P; \
+         package L replaceable model T Real h = 6 + 0*time; end T; end L; \
+         package C extends L; redeclare model T = A; end C; \
+         package D model T Real h = 6 + 0*time; end T; end D; \
+         model B model T Real h = 6 + 0*time; end T; end B; \
+         type V = Real[2]; \
+         model W parameter Real p = 1; parameter Real q[2] = {1, 1}; parameter V v = {1, 1}; \
+         Real z = p + q[2] + v[2] + 0*time; end W; model H W w; W ws[2]; end H;";
+    for (body, why) in [
+        ("extends P.T; Real y = h;", "`P.T` is replaceable"),
+        ("extends L.T; Real y = h;", "`L.T` is replaceable"),
+        (
+            "extends B; extends T; Real y = h;",
+            "only by another class it extends",
+        ),
+        (
+            "extends Real; Real y = 6;",
+            "extends the predefined type `Real`",
+        ),
+        (
+            "W w(each p = 4); Real y = w.z;",
+            "nothing there is an array",
+        ),
+        (
+            "H h(w(each p = 4)); Real y = h.w.z;",
+            "nothing there is an array",
+        ),
+    ] {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for body in [
+        "extends D.T; Real y = h;",
+        "extends C.T; Real y = h;",
+        "extends B; T t; Real y = t.h;",
+        "W w[2](each p = 4); Real y = w[2].z;",
+        "W w(each q = 4); Real y = w.z;",
+        "H h(ws(each p = 4)); Real y = h.ws[2].z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.2.5: a modifier written further out reaches the elements of
+/// an array inside, a list one entry apiece and a single value whole,
+/// through a component and through an `extends` alike.
+#[test]
+fn a_modifier_from_outside_reaches_an_array_inside() {
+    let classes = "model W parameter Real p = 1; parameter Real q[2] = {1, 1}; \
+         Real z = p + 0*time; end W; model H W ws[2]; end H; \
+         model G W ws[2](p = {3, 4}); end G; model T W ws[2, 2]; end T; \
+         model D H h; end D;";
+    for (body, wanted) in [
+        ("H h(ws(each p = 6)); Real y = h.ws[2].z;", 6.0),
+        ("H h(ws(p = 6)); Real y = h.ws[2].z;", 6.0),
+        (
+            "H h(ws(p = {5, 6})); Real y = 10*h.ws[1].z + h.ws[2].z;",
+            56.0,
+        ),
+        (
+            "G g(ws(p = {5, 6})); Real y = 10*g.ws[1].z + g.ws[2].z;",
+            56.0,
+        ),
+        (
+            "extends H(ws(p = {5, 6})); Real y = 10*ws[1].z + ws[2].z;",
+            56.0,
+        ),
+        (
+            "D d(h(ws(p = {5, 6}))); Real y = 10*d.h.ws[1].z + d.h.ws[2].z;",
+            56.0,
+        ),
+        (
+            "parameter Real v[2] = {5, 6}; H h(ws(p = v)); Real y = 10*h.ws[1].z + h.ws[2].z;",
+            56.0,
+        ),
+        (
+            "H h[2](ws(p = {{1, 2}, {5, 6}})); Real y = 10*h[2].ws[1].z + h[1].ws[2].z;",
+            52.0,
+        ),
+        (
+            "T t(ws(p = {{1, 2}, {5, 6}})); Real y = 10*t.ws[2, 1].z + t.ws[1, 2].z;",
+            52.0,
+        ),
+        (
+            "H h(ws(each q = {5, 6})); Real y = 10*h.ws[2].q[1] + h.ws[1].q[2] + 0*time;",
+            56.0,
+        ),
+        (
+            "H h(ws(q = {{1, 2}, {5, 6}})); Real y = 10*h.ws[2].q[1] + h.ws[1].q[2] + 0*time;",
+            52.0,
+        ),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+}
+
+/// Section 6.5: an input a replacement brings along is connected by
+/// nobody where the replaced component lies inside another, and an
+/// enumeration stands only where the same literals are wanted.
+#[test]
+fn a_replacement_brings_no_input_of_its_own() {
+    let classes = "connector RI = input Real; connector CI input Real s; end CI; \
+         type E = enumeration(a, b); type F = enumeration(b, a); type G = enumeration(a, b); \
+         model A Real z = 1 + 0*time; end A; \
+         model D RI u; Real z = u; end D; \
+         model X extends A(z = 6 + 0*time); RI u; end X; \
+         model V input Real u; Real z = u; end V; \
+         model N CI c; Real z = c.s; end N; \
+         model S RI u = 6 + 0*time; Real z = u; end S; \
+         model O parameter Boolean has = false; RI u if has; Real z = 6 + 0*time; end O; \
+         model B replaceable A a; end B; model H B b; end H; \
+         model T replaceable parameter E e = E.a; Real z = 5 + Integer(e) + 0*time; end T;";
+    for (body, why) in [
+        ("B b(redeclare D a); Real y = b.a.z;", "its input `u`"),
+        ("B b(redeclare X a); Real y = b.a.z;", "its input `u`"),
+        ("B b(redeclare V a); Real y = b.a.z;", "its input `u`"),
+        ("B b(redeclare N a); Real y = b.a.z;", "its input `c`"),
+        ("H h(b(redeclare D a)); Real y = h.b.a.z;", "its input `u`"),
+        (
+            "extends H(b(redeclare D a)); Real y = b.a.z;",
+            "its input `u`",
+        ),
+        (
+            "T t(redeclare parameter F e = F.a); Real y = t.z;",
+            "cannot replace `e`",
+        ),
+    ] {
+        let said = parse_model(&format!(
+            "package N0 {classes} model M {body} end M; end N0;"
+        ))
+        .expect_err(body)
+        .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+    for body in [
+        "B b(redeclare S a); Real y = b.a.z;",
+        "B b(redeclare O a); Real y = b.a.z;",
+        "B b(redeclare D a(u = 6 + 0*time)); Real y = b.a.z;",
+        "extends B(redeclare D a); Real y = a.z; equation a.u = 6 + 0*time;",
+        "T t(redeclare parameter G e = G.a); Real y = t.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 4.6: a package in short form is a class of its own, and what
+/// it writes on the one it is made from is read by everything taken
+/// through it, and by nothing taken from that one.
+#[test]
+fn a_short_package_keeps_what_it_was_written_with() {
+    let classes = "package P0 constant Real k = 1; constant Real v[2] = {1, 1}; \
+         constant Integer n = 1; \
+         model A Real z = k + 0*time; end A; model V Real z = v[2] + 0*time; end V; \
+         function f input Real x; output Real w; algorithm w := k*x; end f; end P0; \
+         constant Real c = 3; package P2 = P0(k = 6, v = {5, 6}); package P3 = P2(n = 2); \
+         package P4 = P0(k = 2*c); \
+         model C replaceable package Q = P0; Q.A a; end C;";
+    for body in [
+        "P2.A a; Real y = a.z;",
+        "Real y = P2.k + 0*time;",
+        "P2.V a; Real y = a.z;",
+        "Real y = P2.f(1 + 0*time);",
+        "P3.A a; Real y = a.z;",
+        "P4.A a; Real y = a.z;",
+        "extends P2.A; Real y = z;",
+        "C c(redeclare package Q = P2); Real y = c.a.z;",
+        "P2.A a; P0.A b; Real y = a.z*b.z;",
+        "package L2 = P0(k = 2); package L3 = P0(k = 3); L2.A a; L3.A b; Real y = a.z*b.z;",
+        "package L2 = P0(v = {1, 2}); package L3 = P0(v = {1, 3}); \
+         L2.V a; L3.V b; P0.V c; Real y = a.z*b.z*c.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: a class a package redeclares is what everything else of
+/// that package builds with, whether it is written out, given by
+/// another name or handed over in the `extends`.
+#[test]
+fn a_package_builds_with_the_class_it_redeclares() {
+    let classes = "package P0 replaceable model T Real z = 1 + 0*time; end T; \
+         model U T t; end U; replaceable function f input Real x; output Real w; \
+         algorithm w := x; end f; model F Real z = f(1 + 0*time); end F; \
+         replaceable record S Real a = 1; end S; model W S s; Real z = s.a + 0*time; end W; \
+         replaceable package I constant Real k = 1; end I; \
+         model K Real z = I.k + 0*time; end K; end P0; \
+         package I6 constant Real k = 6; end I6; \
+         model T6 Real z = 6 + 0*time; end T6; \
+         function f6 input Real x; output Real w; algorithm w := 6*x; end f6; \
+         package L extends P0; redeclare model T Real z = 6 + 0*time; end T; \
+         redeclare record S Real a = 6; end S; end L; \
+         package A extends P0; redeclare model T = T6; redeclare package I = I6; redeclare function f = f6; end A; \
+         package X extends P0(redeclare model T = T6); end X; \
+         package S = P0(redeclare model T = T6); \
+         model C replaceable package Q = P0; Q.U u; end C;";
+    for body in [
+        "L.U u; Real y = u.t.z;",
+        "A.U u; Real y = u.t.z;",
+        "X.U u; Real y = u.t.z;",
+        "S.U u; Real y = u.t.z;",
+        "extends L.U; Real y = t.z;",
+        "A.T t; Real y = t.z;",
+        "Real y = A.f(1 + 0*time);",
+        "A.F u; Real y = u.z;",
+        "L.W w; Real y = w.z;",
+        "A.K w; P0.K v; Real y = w.z*v.z;",
+        "Real y = A.I.k + 0*time;",
+        "C c(redeclare package Q = L); Real y = c.u.t.z;",
+        "X.U u; P0.U v; Real y = u.t.z*v.t.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}

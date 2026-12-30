@@ -1449,7 +1449,11 @@ pub(super) fn record_asked_under<'a>(
         // that its record is this one and more. A function inherited
         // unredeclared and reached as `D.h` built the base's record
         // and read its default, a wrong number where `D` changed it.
-        .filter(|found| kept_for_another || (inherited_member_scope_open() && adds_to(found)));
+        // One written whole over a `replaceable` record says as much.
+        .filter(|found| {
+            let said = adds_to(found) || (record.replaceable && !redeclared_whole_unheard());
+            kept_for_another || (inherited_member_scope_open() && said)
+        });
     theirs.unwrap_or(record)
 }
 
@@ -1474,8 +1478,27 @@ fn class_asked_under<'a>(
     }
     lookup(registry, tail, under, &class.imports)
         .filter(|found| found.name != class.name)
-        .filter(|found| found.kind == class.kind && adds_to(found))
+        .filter(|found| match adds_to(found) {
+            true => found.kind == class.kind,
+            // One that says all of it anew, `redeclare model T Real z =
+            // 6; end T;` or `extends P0(redeclare model T = T6)`, stands
+            // for the base's just as much, and `D.U` read the base's.
+            false => {
+                class.replaceable
+                    && !found.partial
+                    && found.kind.is_model()
+                    && !redeclared_whole_unheard()
+            }
+        })
         .unwrap_or(class)
+}
+
+/// Whether only what a package extends in place is taken for a class its
+/// base declares, and one redeclared whole is not:
+/// `OXIDELICA_REDECLARED_WHOLE_UNHEARD=1`, the old reading.
+pub(super) fn redeclared_whole_unheard() -> bool {
+    static UNHEARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHEARD.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_WHOLE_UNHEARD").is_some())
 }
 
 /// Whether a record is written as `redeclare record extends`, adding to

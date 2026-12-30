@@ -103891,3 +103891,21 @@ together and lost nothing (`/tmp/m904/p8.txt`). Three of the faults they mend ga
 value that reaches an array of components from outside the class holding it, a value written on a package in short form,
 and a class or a package that a package redeclares, which the rest of that package did not build with. They are named
 with their probes in `docs/COMPLIANCE.md`, item 18.
+
+### The six parked patches land
+
+Shift m905 landed them on 30 December. Each has a test that is red under its switch, and the pair is of one binary with the switches
+thrown and not (md5 98ab96ce3d76dc02995351cb3f9c5922, `/tmp/m904/off6.txt`, `on6.txt`): 878 run in both, the lists equal
+line for line, 1850 s against 1859 s of running, 0.5% more. The first half was started with the old list of heavy models
+and read `BranchingDynamicPipes_StandardWater` besides, so its print says 1003 flattened and 3408 s, and the 1850 s is
+that less the 1558 s of the one model. The fifteen heavy models come to the same points, Newton iterations and
+Jacobians (`/tmp/m904/h15ox10.txt`).
+
+| on the 1032 models | before (`on.txt`) | after (`on6.txt`) |
+| ------------------ | ----------------- | ----------------- |
+| names looked up    | 2028129390        | 2037948316        |
+| expansions         | 108019207         | 108031373         |
+| bodies             | 1619327           | 1619668           |
+
+The note parked with the patches said the centres need not move. They do: the names go up by 0.48% and their band is
+0.2%. No floor moves, since no model is won. What is won is that five kinds of wrong number are now the right one.

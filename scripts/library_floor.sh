@@ -3212,8 +3212,11 @@ WORK_CLASSES=279797
 # (/tmp/m904/off.txt, on.txt), 11.1% and 13.3% up. The four alone are
 # 10800669 and 189871 (/tmp/m904/four.txt), and without them both counts
 # are those of the other half to the digit. The bands are not moved.
-WORK_EXPANSIONS=108019207
-WORK_BODIES=1619327
+#
+# Followed to 108031373 and 1619668 on 2026-12-30 with the names, 0.01%
+# and 0.02% up (/tmp/m904/on.txt, on6.txt), as said at WORK_NAMES.
+WORK_EXPANSIONS=108031373
+WORK_BODIES=1619668
 #
 # Refreshed from /tmp/m328/new.txt, the warm start restored on a
 # rejected step; its off side, /tmp/m328/old.txt
@@ -4146,7 +4149,17 @@ fi
 # 39% up. The four alone look up 549067405 (/tmp/m904/four.txt), so the
 # 998 that were read before look up 1479061985, 1.35% up. The band is
 # not moved.
-WORK_NAMES=2028129390
+#
+# Moved to 2037948316 on 2026-12-30 for the six patches that carry a
+# value through a short package, a redeclared class and an array inside
+# a component: 0.48% up, past the band of 0.2% and under the standing
+# rule of 5%. One binary, its switches thrown and not
+# (/tmp/m904/off6.txt, on6.txt), printed 2047145877 and 2037948316, but
+# the first half read BranchingDynamicPipes_StandardWater as well, so
+# the 0.48% is against the half on the same 1032 models that the centre
+# before stands on (/tmp/m904/on.txt). The run lists are equal line for
+# line. The band is not moved.
+WORK_NAMES=2037948316
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

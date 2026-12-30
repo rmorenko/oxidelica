@@ -204,14 +204,29 @@ impl Parser {
                     _ => false,
                 }
             }
+            // A list of them names nothing either, and two packages made
+            // from one in a model, `L2 = P0(v = {1, 2})` beside `L3 = P0(v
+            // = {1, 3})`, read the last of the two lists each.
+            fn spelt_out(value: &Expr) -> bool {
+                match value {
+                    Expr::Array(items) => items.iter().all(spelt_out),
+                    _ => literal(value),
+                }
+            }
             // The same holds of a model, a block and a record: `model B =
             // A(p = 2)` beside its user in a package was a second name for
             // `A`, and every component of `B` read the default `p`.
             // `OXIDELICA_SHORT_MODELS_AS_ALIASES=1` keeps the old reading.
-            let of_a_class = matches!(
-                kind,
-                ClassKind::Model | ClassKind::Block | ClassKind::Record
-            ) && std::env::var_os("OXIDELICA_SHORT_MODELS_AS_ALIASES").is_none();
+            // And of a package: `package P2 = P0(k = 6)` was a second name
+            // for `P0`, and `P2.k` the default.
+            // `OXIDELICA_SHORT_PACKAGES_FORGET=1` keeps the old reading.
+            let of_a_package = kind == ClassKind::Package
+                && std::env::var_os("OXIDELICA_SHORT_PACKAGES_FORGET").is_none();
+            let of_a_class = of_a_package
+                || matches!(
+                    kind,
+                    ClassKind::Model | ClassKind::Block | ClassKind::Record
+                ) && std::env::var_os("OXIDELICA_SHORT_MODELS_AS_ALIASES").is_none();
             // And what a short model redeclares or leaves out has no road
             // but this one: `model StandardWater = Pipes(redeclare
             // package Medium = Water)` ran with the medium `Pipes`
@@ -219,14 +234,54 @@ impl Parser {
             // something as well, since a package holds constants and no
             // parameters, and there is no prefix for it to want.
             // `OXIDELICA_SHORT_MODELS_FORGET=1` keeps the old reading.
-            let whole = matches!(kind, ClassKind::Model | ClassKind::Block)
-                && of_a_class
-                && std::env::var_os("OXIDELICA_SHORT_MODELS_FORGET").is_none();
+            let whole = of_a_package
+                || matches!(kind, ClassKind::Model | ClassKind::Block)
+                    && of_a_class
+                    && std::env::var_os("OXIDELICA_SHORT_MODELS_FORGET").is_none();
             let writes_more = whole && !(redeclares.is_empty() && broken.is_empty());
             let names_settle = whole && self.holder == ClassKind::Package;
+            // `redeclare model T = T6;` in the body of a package is the same
+            // class said short, and a package hands its own to nobody by
+            // the road a model's body has: `P2.T` was the base's `T`.
+            let of_its_package = redeclaration
+                && self.holder == ClassKind::Package
+                && target != name
+                && constrained_by.is_none()
+                && broken.is_empty()
+                && matches!(
+                    kind,
+                    ClassKind::Model
+                        | ClassKind::Block
+                        | ClassKind::Function
+                        | ClassKind::Record
+                        | ClassKind::Package
+                )
+                && std::env::var_os("OXIDELICA_REDECLARED_WHOLE_UNHEARD").is_none();
+            if of_its_package {
+                return Ok(ClassItem::Class(Box::new(ClassDef {
+                    kind,
+                    name,
+                    partial,
+                    encapsulated,
+                    extends: vec![Extend {
+                        base: target,
+                        modifiers,
+                        final_modifiers,
+                        redeclares,
+                        broken,
+                        from_base: false,
+                        protected: false,
+                    }],
+                    ..ClassDef::empty()
+                })));
+            }
             if (kind == ClassKind::Function || of_a_class)
                 && (!modifiers.is_empty() || writes_more)
-                && (names_settle || modifiers.iter().all(|(_, value)| literal(value)))
+                && (names_settle
+                    || modifiers.iter().all(|(_, value)| match of_a_package {
+                        true => spelt_out(value),
+                        false => literal(value),
+                    }))
                 && !replaceable
                 && !redeclaration
                 && constrained_by.is_none()
@@ -516,9 +571,16 @@ impl Parser {
                 // `redeclare replaceable model extends B` - so what
                 // decides is the first word past the prefixes.
                 Token::Replaceable | Token::Redeclare if self.class_ahead() => {
+                    let replaceable = (0..)
+                        .map(|ahead| self.peek_ahead(ahead))
+                        .take_while(|token| {
+                            matches!(token, Token::Replaceable | Token::Redeclare | Token::Final)
+                        })
+                        .any(|token| token == &Token::Replaceable);
                     match self.class_def()? {
                         ClassItem::Class(mut class) => {
                             class.protected = in_protected;
+                            class.replaceable = replaceable;
                             nested.push(*class);
                         }
                         ClassItem::Alias(alias) => class_aliases.push(alias),
@@ -612,6 +674,7 @@ impl Parser {
             partial,
             encapsulated,
             protected: false,
+            replaceable: false,
             expandable,
             alias_of,
             alias_causality: Causality::None,
