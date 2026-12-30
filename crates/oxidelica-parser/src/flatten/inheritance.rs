@@ -167,6 +167,18 @@ pub(super) fn qualify_redeclare(
             ))
         }
     };
+    let through = registry
+        .get(target.as_str())
+        .and_then(|found| {
+            super::inlining::reached_through(
+                &redeclare.type_name,
+                found,
+                registry,
+                scope,
+                &class_imports,
+            )
+        })
+        .or_else(|| redeclare.through.clone());
     let mut modifiers: Vec<(String, Expr)> = redeclare
         .modifiers
         .iter()
@@ -222,14 +234,47 @@ pub(super) fn qualify_redeclare(
         &redeclare.type_name,
         prefix,
     ));
+    let constraint = match &redeclare.constraint {
+        Some(held) => Some(Box::new(Constrained {
+            class: match super::is_primitive(&held.class) {
+                true => held.class.clone(),
+                false => lookup(registry, &held.class, scope, &class_imports)
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown constraining class `{}` of `{}`",
+                            held.class, redeclare.name
+                        )
+                    })?
+                    .name
+                    .clone(),
+            },
+            modifiers: held
+                .modifiers
+                .iter()
+                .map(|(n, e)| {
+                    let e = substitute_class_constants(e, registry, scope, &class_imports, &[]);
+                    (n.clone(), prefix_expr(&e, prefix, outers))
+                })
+                .collect(),
+            each_modifiers: held.each_modifiers.clone(),
+            inside: held
+                .inside
+                .iter()
+                .map(|r| qualify_redeclare(r, registry, class, prefix, outers, handed))
+                .collect::<Result<_, _>>()?,
+        })),
+        None => None,
+    };
     Ok(Redeclare {
         inside,
+        constraint,
         dimensions: redeclare.dimensions.clone(),
         replaceable: redeclare.replaceable,
         variability: redeclare.variability,
         causality: redeclare.causality,
         name: redeclare.name.clone(),
         type_name: target,
+        through,
         class_level: redeclare.class_level,
         each_modifiers: redeclare.each_modifiers.clone(),
         modifiers,
@@ -242,22 +287,58 @@ pub(super) fn qualify_redeclare(
 /// `redeclare replaceable`. One redeclaration may come by two roads,
 /// so two of the same class are one.
 /// `OXIDELICA_REDECLARES_UNHELD=1` asks nothing of those behind.
-pub(super) fn redeclared_last(
-    redeclares: &[Redeclare],
+pub(super) fn redeclared_last<'a>(
+    registry: &HashMap<&str, &ClassDef>,
+    redeclares: &'a [Redeclare],
     wanted: impl Fn(&Redeclare) -> bool,
-) -> Result<Option<&Redeclare>, String> {
+) -> Result<Option<std::borrow::Cow<'a, Redeclare>>, String> {
     let mut found = redeclares.iter().filter(|r| wanted(r));
     let Some(first) = found.next() else {
         return Ok(None);
     };
     match found.find(|r| !r.replaceable && r.type_name != first.type_name) {
-        Some(held) if !super::restrictions::redeclares_unheld() => Err(format!(
-            "`{}` is redeclared as `{}`, and was redeclared as `{}` before that \
+        Some(held) if !super::restrictions::redeclares_unheld() => {
+            return Err(format!(
+                "`{}` is redeclared as `{}`, and was redeclared as `{}` before that \
              without `replaceable`, which leaves nothing to replace",
-            first.name, first.type_name, held.type_name
-        )),
-        _ => Ok(Some(first)),
+                first.name, first.type_name, held.type_name
+            ))
+        }
+        _ => {}
     }
+    // Every `constrainedby` on the way is one the last has to meet, and
+    // what those clauses give it is given where it says nothing itself.
+    // What a redeclared package is given is judged elsewhere.
+    let mut stands = std::borrow::Cow::Borrowed(first);
+    let of_a_package = registry
+        .get(first.type_name.as_str())
+        .is_some_and(|class| class.kind == ClassKind::Package);
+    for held in redeclares.iter().filter(|r| wanted(r)) {
+        let Some(constraint) = &held.constraint else {
+            continue;
+        };
+        if !super::is_primitive(&constraint.class) && !super::is_primitive(&first.type_name) {
+            meets_constraint(
+                registry,
+                &first.type_name,
+                &constraint.class,
+                &first.name,
+                &first.modifiers,
+            )?;
+        }
+        if held.type_name != first.type_name && !of_a_package {
+            let stands = stands.to_mut();
+            crate::parser::fill_in(
+                constraint,
+                &mut stands.modifiers,
+                &mut stands.each_modifiers,
+            );
+            if first.class_level {
+                crate::parser::fill_redeclares(&constraint.inside, &mut stands.inside);
+            }
+        }
+    }
+    Ok(Some(stands))
 }
 
 /// Give a component the prefixes its redeclaration wrote. Those it left

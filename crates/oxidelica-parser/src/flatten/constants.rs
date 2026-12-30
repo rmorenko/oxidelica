@@ -1527,6 +1527,10 @@ fn substitute_at(
                     // And a call with no name of its own for the package
                     // it was written in, to a function that package only
                     // inherits: see `AskedAs::inherited_into`.
+                    // A name brought in by an `import` or a short class
+                    // may lead through a package of its own.
+                    let _named =
+                        inlining::AskedAs::by_another_name(name, class, registry, scope, imports);
                     let _inherited = inlining::AskedAs::inherited_into(class, scope, registry);
                     let class = inlining::function_asked_under(class, registry);
                     inlining::inline_function(

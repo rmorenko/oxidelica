@@ -393,6 +393,7 @@ fn settle_naming<'a>(
             &Redeclare {
                 name: component.name.clone(),
                 type_name: component.type_name.clone(),
+                through: None,
                 modifiers: component.modifiers.clone(),
                 each_modifiers: component.each_modifiers.clone(),
                 class_level: false,
@@ -401,6 +402,10 @@ fn settle_naming<'a>(
                 replaceable: component.replaceable,
                 variability: None,
                 causality: None,
+                constraint: written_constraint(
+                    component.constrained_by.as_ref(),
+                    component.constraint_gives.as_ref(),
+                ),
             },
             registry,
             class,
@@ -423,23 +428,62 @@ fn settle_naming<'a>(
     }
 
     // Body-level class redeclarations replace aliases of the bases.
+    let qualified_values = |written: &[(String, Expr)]| -> Vec<(String, Expr)> {
+        let qualified = written.iter().map(|(name, value)| {
+            let value = substitute_class_constants(value, registry, scope, &class.imports, &[]);
+            (name.clone(), prefix_expr(&value, prefix, outers))
+        });
+        qualified.collect()
+    };
     for alias in class.class_aliases.iter().filter(|a| a.redeclaration) {
-        let target = lookup(registry, &alias.target, scope, &class.imports)
-            .ok_or_else(|| {
-                format!(
-                    "unknown class `{}` in the redeclaration of `{}`",
-                    alias.target, alias.name
-                )
-            })?
-            .name
-            .clone();
+        let found = lookup(registry, &alias.target, scope, &class.imports).ok_or_else(|| {
+            format!(
+                "unknown class `{}` in the redeclaration of `{}`",
+                alias.target, alias.name
+            )
+        })?;
+        let through =
+            inlining::reached_through(&alias.target, found, registry, scope, &class.imports);
+        let constraint = match written_constraint(
+            alias.constrained_by.as_ref(),
+            Some(&(
+                alias.constraint_modifiers.clone(),
+                alias.constraint_redeclares.clone(),
+            )),
+        ) {
+            Some(mut held) => {
+                held.modifiers = qualified_values(&held.modifiers);
+                held.class = lookup(registry, &held.class, scope, &class.imports)
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown constraining class `{}` of `{}`",
+                            held.class, alias.name
+                        )
+                    })?
+                    .name
+                    .clone();
+                held.inside = held
+                    .inside
+                    .iter()
+                    .map(|r| qualify_redeclare(r, registry, class, prefix, outers, &[]))
+                    .collect::<Result<_, _>>()?;
+                Some(held)
+            }
+            None => None,
+        };
         redeclares.push(Redeclare {
+            constraint,
             name: alias.name.clone(),
-            type_name: target,
+            type_name: found.name.clone(),
+            through,
             // What the redeclaration wrote on its target travels with
             // it: `redeclare function f = g(a = 1)` fills in one of
             // `g`'s inputs and leaves the rest to the call.
-            modifiers: alias.modifiers.clone(),
+            // And a value there names something of this class.
+            modifiers: match super::body_values_bare() {
+                true => alias.modifiers.clone(),
+                false => qualified_values(&alias.modifiers),
+            },
             each_modifiers: Vec::new(),
             class_level: true,
             inside: alias
@@ -467,6 +511,7 @@ fn settle_naming<'a>(
         restrictions::every_modifier_has_its_element(registry, class, &imports)?;
         restrictions::every_each_has_an_array(registry, class, &imports)?;
         super::stands_in::every_replacement_is_connected(registry, class, &imports)?;
+        super::stands_in::every_default_meets_its_constraint(registry, class, &imports)?;
         restrictions::no_class_kept_back_is_named_from_outside(registry, class, &imports)?;
         restrictions::every_value_is_of_its_kind(registry, class, &imports)?;
     }
@@ -742,6 +787,7 @@ fn instantiate_bases(
     redeclares: &[Redeclare],
 ) -> Result<(), String> {
     let scope = class.name.as_str();
+    let constrained = super::stands_in::given_by_the_package(registry, class)?;
     // Bases first, with their modifiers (already parent-scoped).
     for extend in &class.extends {
         let base = match extend.from_base {
@@ -794,6 +840,7 @@ fn instantiate_bases(
                 base_redeclares.push(Redeclare {
                     name: short.to_string(),
                     type_name: format!("{}.{short}", class.name),
+                    through: None,
                     modifiers: Vec::new(),
                     each_modifiers: Vec::new(),
                     class_level: true,
@@ -802,6 +849,7 @@ fn instantiate_bases(
                     // Whether the body said `replaceable` is not
                     // recorded, so nothing is judged by it.
                     replaceable: true,
+                    constraint: None,
                     variability: None,
                     causality: None,
                 });
@@ -930,6 +978,7 @@ fn instantiate_bases(
                 let e = prefix_expr(&e, prefix, outers);
                 (n.clone(), measured_sizes(&e, &handed_shapes, &here))
             }))
+            .chain(constrained.iter().cloned())
             .collect();
         // What this class was itself handed travels on to its bases,
         // on the sizing channel alone. A model hands a table down
@@ -1837,4 +1886,19 @@ fn extends_redeclare_first() -> bool {
 /// lets one binary give both numbers.
 fn class_extension_off() -> bool {
     std::env::var_os("OXIDELICA_NO_CLASS_EXTENSION").is_some()
+}
+
+/// The `constrainedby` of a redeclaration written in a class body.
+fn written_constraint(
+    class: Option<&String>,
+    gives: Option<&crate::ast::Constraint>,
+) -> Option<Box<crate::ast::Constrained>> {
+    let class = class.filter(|_| !super::redeclared_constraints_unheard())?;
+    let (modifiers, inside) = gives.cloned().unwrap_or_default();
+    Some(Box::new(crate::ast::Constrained {
+        class: class.clone(),
+        modifiers,
+        each_modifiers: Vec::new(),
+        inside,
+    }))
 }

@@ -839,7 +839,151 @@ pub(super) fn every_modifier_has_its_element(
             &extend.modifiers,
         )?;
     }
+    if packages_unheld() {
+        return Ok(());
+    }
+    // And what a short class or a class redeclared writes on its target.
+    for alias in class
+        .class_aliases
+        .iter()
+        .filter(|a| !a.modifiers.is_empty())
+    {
+        judge(
+            lookup(registry, &alias.target, &class.name, &class.imports),
+            &alias.modifiers,
+        )?;
+    }
+    let redeclares = class.components.iter().flat_map(|c| &c.redeclares);
+    let redeclares = redeclares.chain(class.extends.iter().flat_map(|e| &e.redeclares));
+    for one in redeclares.filter(|r| r.class_level && !r.modifiers.is_empty()) {
+        judge(
+            settled(registry, class, class, &one.type_name, imports),
+            &one.modifiers,
+        )?;
+    }
+    no_package_is_misbuilt(registry, class, imports)
+}
+
+/// Whether a package is let be built with a modifier of what it has not,
+/// or over a value it has given for good:
+/// `OXIDELICA_PACKAGES_UNHELD=1`, the old reading.
+fn packages_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_PACKAGES_UNHELD").is_some())
+}
+
+thread_local! {
+    /// The packages whose `extends` modifies or redeclares what the base
+    /// has not, and why, while the registry stands.
+    pub(super) static MISBUILT: std::cell::RefCell<Option<Vec<(String, String)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Refuse a class that names a package built with a modifier of nothing.
+///
+/// A package is never instantiated, so its own `extends` was judged by
+/// nobody: `package P2 = P0(q = 6)` where `P0` has no `q` gave the
+/// constants of `P0`. The packages are judged once for all, and the names
+/// of a class are followed only where one of them was found wanting.
+fn no_package_is_misbuilt(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    let misbuilt = MISBUILT.with(|held| {
+        held.borrow_mut()
+            .get_or_insert_with(|| misbuilt_packages(registry))
+            .clone()
+    });
+    if misbuilt.is_empty() {
+        return Ok(());
+    }
+    let mut named: Vec<String> = Vec::new();
+    for component in &class.components {
+        named.push(component.type_name.clone());
+        named.extend(component.redeclares.iter().map(|r| r.type_name.clone()));
+    }
+    for extend in &class.extends {
+        named.push(extend.base.clone());
+        named.extend(extend.redeclares.iter().map(|r| r.type_name.clone()));
+    }
+    named.extend(imports.iter().map(|(_, target)| target.clone()));
+    fn collect(expr: &Expr, named: &mut Vec<String>) {
+        if let Expr::Ref(name) | Expr::Call(name, _) = expr {
+            named.push(name.clone());
+        }
+        let _ = expr.map_children(&mut |child| {
+            collect(child, named);
+            child.clone()
+        });
+    }
+    every_value(class, &mut |expr| collect(expr, &mut named));
+    for name in &named {
+        let mut path = Some(name.as_str());
+        while let Some(at) = path {
+            let found = lookup(registry, at, &class.name, imports)
+                .filter(|found| found.kind == ClassKind::Package);
+            if let Some(found) = found {
+                let mut why = None;
+                with_bases(registry, found, 0, &mut |step| {
+                    let held = misbuilt.iter().find(|(package, _)| *package == step.name);
+                    why = why.take().or(held.map(|(_, why)| why.clone()));
+                });
+                if let Some(why) = why {
+                    return Err(why);
+                }
+            }
+            path = at.rsplit_once('.').map(|(up, _)| up);
+        }
+    }
     Ok(())
+}
+
+/// Every package whose `extends` reaches for what its base has not, or
+/// has given for good.
+fn misbuilt_packages(registry: &HashMap<&str, &ClassDef>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for package in registry.values().filter(|c| c.kind == ClassKind::Package) {
+        for extend in package.extends.iter().filter(|e| !e.from_base) {
+            if extend.modifiers.is_empty() && extend.redeclares.is_empty() {
+                continue;
+            }
+            let Some(base) = lookup(registry, &extend.base, &package.name, &package.imports) else {
+                continue;
+            };
+            let modified = extend.modifiers.iter().map(|(path, _)| ("modifies", path));
+            let replaced = extend.redeclares.iter().map(|r| ("redeclares", &r.name));
+            for (does, path) in modified.chain(replaced) {
+                let (found, of, name) = element_at(registry, base, path);
+                // A declaration that is itself `final` is met where a
+                // class is built, which a package never is.
+                let mut closed = matches!(found, Element::Settled);
+                with_bases(registry, base, 0, &mut |step| {
+                    closed |= step
+                        .components
+                        .iter()
+                        .any(|c| c.is_final && c.name == *path);
+                });
+                let why = match found {
+                    Element::Missing => format!("`{of}` declares no `{name}`"),
+                    _ if closed && does == "modifies" => {
+                        format!("`{of}` gave `{name}` a `final` value")
+                    }
+                    _ => continue,
+                };
+                out.push((
+                    package.name.clone(),
+                    format!(
+                        "`{}` {does} `{path}` of `{}`, and {why}",
+                        package.name, base.name
+                    ),
+                ));
+            }
+        }
+    }
+    // The registry gives them in no order of its own.
+    out.sort();
+    out
 }
 
 /// Refuse a redeclaration that has nothing to replace, that reaches

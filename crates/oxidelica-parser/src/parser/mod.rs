@@ -63,6 +63,8 @@ fn parse_file_within(source: &str) -> Result<(Vec<ClassDef>, Option<String>), Pa
         pos: 0,
         in_subscript: false,
         holder: ClassKind::Package,
+        minted: Vec::new(),
+        handing_package: false,
     };
     let mut classes = Vec::new();
     let mut within: Option<String> = None;
@@ -105,6 +107,13 @@ fn parse_file_within(source: &str) -> Result<(Vec<ClassDef>, Option<String>), Pa
         let mut class = class;
         if let Some(namespace) = &within {
             class.name = format!("{namespace}.{}", class.name);
+        }
+        // Types a short class redeclares in place stand beside it.
+        for mut held in parser.minted.drain(..) {
+            if let Some(namespace) = &within {
+                held.name = format!("{namespace}.{}", held.name);
+            }
+            classes.push(held);
         }
         flatten_packages(class, &mut classes);
     }
@@ -240,6 +249,13 @@ struct Parser {
     /// The kind of the class whose body is being read; a file's own
     /// level counts as a package, since only packages hold a file.
     holder: ClassKind,
+    /// The types a modifier list redeclared in place, `redeclare type T =
+    /// Real(start = 6)`: each stands in the class being read under a name
+    /// of its own, and the redeclaration names it.
+    minted: Vec<ClassDef>,
+    /// Whether the modifier list being read builds a package: a class it
+    /// redeclares with modifiers of its own is given a name there.
+    handing_package: bool,
 }
 
 /// What a modifier list contributes: value modifiers by (possibly
@@ -334,7 +350,9 @@ pub(crate) fn old_array_reading() -> bool {
 
 mod classes;
 mod declarations;
-pub(crate) use declarations::{class_redeclares_lost, inner_redeclares_lost};
+pub(crate) use declarations::{
+    class_redeclares_lost, fill_in, fill_redeclares, inner_redeclares_lost,
+};
 mod equations;
 mod expressions;
 pub mod statements;

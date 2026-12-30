@@ -490,7 +490,16 @@ fn lookup_at<'a>(
     if let Some(class) = imports
         .iter()
         .filter(|(local, _)| local == WILDCARD_IMPORT)
-        .find_map(|(_, target)| registry.get(format!("{target}.{name}").as_str()).copied())
+        .find_map(|(_, target)| {
+            let member = format!("{target}.{name}");
+            let own = registry.get(member.as_str()).copied();
+            // What the package inherits or renames is a member as well.
+            match own.is_some() || super::inlining::other_names_forget() {
+                true => own,
+                false => through_alias(registry, &member, 0)
+                    .or_else(|| member_of_base(registry, &member, 0)),
+            }
+        })
     {
         return Some(class);
     }
@@ -656,6 +665,8 @@ impl StandingNames {
         super::inheritance::STARTS_WRITTEN.with(|held| *held.borrow_mut() = None);
         super::inheritance::PACKAGE_STARTS.with(|held| held.borrow_mut().clear());
         super::carried::forget_pairs();
+        super::restrictions::MISBUILT.with(|held| *held.borrow_mut() = None);
+        super::stands_in::CONSTRAINED.with(|held| *held.borrow_mut() = None);
         REGISTRY_STANDS.with(|stands| stands.set(true));
         StandingNames
     }

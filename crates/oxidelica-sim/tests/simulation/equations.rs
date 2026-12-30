@@ -4302,3 +4302,387 @@ fn a_package_builds_with_the_class_it_redeclares() {
         assert_eq!(y_of(classes, body), 6.0, "{body}");
     }
 }
+
+/// Refuse each body for the reason beside it.
+fn refused_for(classes: &str, bodies: &[(&str, &str)]) {
+    for (body, why) in bodies {
+        let said = parse_model(&format!("package N {classes} model M {body} end M; end N;"))
+            .expect_err(body)
+            .message;
+        assert!(said.contains(why), "{body}: {said}");
+    }
+}
+
+/// Section 7.3.2: what the constraining clause of a short class modifies
+/// is given to the default and to whatever takes its place.
+#[test]
+fn a_constraint_of_a_short_class_gives_its_values() {
+    let classes = "model D parameter Real p = 1; Real z = p + 0*time; end D; \
+         model E extends D; end E; \
+         function f input Real u; input Real k = 1; output Real r; algorithm r := k*u; end f; \
+         function g input Real u; input Real k = 2; output Real r; algorithm r := k*u + 1; end g; \
+         model C parameter Real a = 6; replaceable model Q = D constrainedby D(p = a); Q d; end C; \
+         model F replaceable function h = f constrainedby f(k = 5); \
+         Real z = h(1 + 0*time); end F;";
+    for body in [
+        "C c; Real y = c.d.z;",
+        "C c(redeclare model Q = E); Real y = c.d.z;",
+        "C c(a = 5, redeclare model Q = E(p = 6)); Real y = c.d.z;",
+        "C c(a = 3, redeclare model Q = E); Real y = 2*c.d.z;",
+        "extends C(redeclare model Q = E); Real y = d.z;",
+        "F c(redeclare function h = g); Real y = c.z;",
+        "F c; Real y = c.z + 1;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: a class written whole after `redeclare` in the body of a
+/// model stands for the base's everywhere the base uses it.
+#[test]
+fn a_class_redeclared_whole_in_a_body_replaces_the_inherited() {
+    let classes = "model B replaceable model T Real z = 1 + 0*time; end T; T t; \
+         replaceable record S Real a = 1; end S; S s; \
+         replaceable function f input Real u; output Real r; algorithm r := u; end f; \
+         Real w = f(3 + 0*time); \
+         replaceable package K constant Real k = 1; end K; Real v = K.k + 0*time; end B; \
+         model C extends B; redeclare model T Real z = 6 + 0*time; end T; end C;";
+    for body in [
+        "extends B; redeclare model T Real z = 6 + 0*time; end T; Real y = t.z;",
+        "C c; Real y = c.t.z;",
+        "extends B; redeclare record S Real a = 6; end S; Real y = s.a + 0*time;",
+        "extends B; redeclare function f input Real u; output Real r; algorithm r := 2*u; end f; Real y = w;",
+        "extends B; redeclare package K constant Real k = 6; end K; Real y = v;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Sections 7.1 and 13.2: a class keeps the package it was named through
+/// when an `import`, a short class or a redeclaration gives it another
+/// name.
+#[test]
+fn a_class_of_another_name_keeps_its_package() {
+    let classes =
+        "package P0 constant Real k = 1; replaceable model T Real z = 1 + 0*time; end T; \
+         model A Real z = k + 0*time; end A; model U T t; end U; \
+         function f input Real u; output Real r; algorithm r := k*u; end f; end P0; \
+         model T6 Real z = 6 + 0*time; end T6; \
+         package P2 extends P0(k = 6, redeclare model T = T6); end P2; \
+         package H model Q = P2.A; end H; model A2 = P2.A; \
+         package G import N.P2.A; model B A a; end B; end G; \
+         model C replaceable model Q = P0.A; Q a; replaceable P0.A b; end C;";
+    for body in [
+        "import N.P2.A; A a; Real y = a.z;",
+        "import N.P2.U; U u; Real y = u.t.z;",
+        "import N.P2.{A}; A a; Real y = a.z;",
+        "import N.P2.*; A a; Real y = a.z;",
+        "import N.P2.A; extends A; Real y = z;",
+        "import N.P2.f; Real y = f(1 + 0*time);",
+        "import N.P2.*; Real y = f(1 + 0*time);",
+        "function g = P2.f; Real y = g(1 + 0*time);",
+        "model Q = P2.A; Q a; Real y = a.z;",
+        "H.Q a; Real y = a.z;",
+        "A2 a; Real y = a.z;",
+        "G.B b; Real y = b.a.z;",
+        "C c(redeclare model Q = P2.A); Real y = c.a.z;",
+        "C c(redeclare P2.A b); Real y = c.b.z;",
+        "import N.P2.A; A a; P0.A b; Real y = a.z*b.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: a type is redeclared like any other class, with a
+/// definition where a name would go.
+#[test]
+fn a_type_is_redeclared() {
+    let classes = "model B replaceable type T = Real(start = 1, fixed = true); T x; \
+         equation der(x) = 0; end B; \
+         model L type T = Real(start = 1, fixed = true); T x; equation der(x) = 0; end L; \
+         type S = Real(start = 6, fixed = true); \
+         package P replaceable type T = Real(start = 1, fixed = true); \
+         model B T x; equation der(x) = 0; end B; end P; \
+         package Q extends P; redeclare type T = Real(start = 6, fixed = true); end Q; \
+         package R = P(redeclare type T = Real(start = 6, fixed = true));";
+    for body in [
+        "B b(redeclare type T = Real(start = 6, fixed = true)); Real y = b.x;",
+        "B b(redeclare type T = S); Real y = b.x;",
+        "extends B(redeclare type T = Real(start = 6, fixed = true)); Real y = x;",
+        "extends B; redeclare type T = Real(start = 6, fixed = true); Real y = x;",
+        "Q.B b; Real y = b.x;",
+        "R.B b; Real y = b.x;",
+        "R.B b; P.B c; Real y = b.x*c.x;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    refused_for(
+        classes,
+        &[
+            (
+                "L b(redeclare type T = S); Real y = b.x;",
+                "not declared replaceable",
+            ),
+            (
+                "B b(redeclare type T = Integer); Real y = b.x;",
+                "is of `Integer`",
+            ),
+        ],
+    );
+}
+
+/// Section 7.2: a package is built with what its base has and has not
+/// given for good, however it is reached.
+#[test]
+fn a_package_is_built_with_what_its_base_has() {
+    let classes = "package P0 constant Real k = 6; final constant Real c = 1; \
+         model A Real z = k + 0*time; end A; \
+         function f input Real u; output Real r; algorithm r := k*u; end f; end P0; \
+         package P2 = P0(q = 6); package P3 extends P0(c = 2); end P3; \
+         package P4 extends P0(redeclare model G = A); end P4; package P5 extends P2; end P5; \
+         model C replaceable package Q = P0; Q.A a; end C;";
+    refused_for(
+        classes,
+        &[
+            ("P2.A a; Real y = a.z;", "declares no `q`"),
+            ("P5.A a; Real y = a.z;", "declares no `q`"),
+            ("Real y = P2.k + 0*time;", "declares no `q`"),
+            ("Real y = P2.f(1 + 0*time);", "declares no `q`"),
+            ("import N.P2.A; A a; Real y = a.z;", "declares no `q`"),
+            (
+                "C c(redeclare package Q = P2); Real y = c.a.z;",
+                "declares no `q`",
+            ),
+            (
+                "C c(redeclare package Q = P0(q = 6)); Real y = c.a.z;",
+                "declares no `q`",
+            ),
+            ("P3.A a; Real y = a.z;", "gave `c` a `final` value"),
+            ("P4.A a; Real y = a.z;", "declares no `G`"),
+        ],
+    );
+    // One nobody names is nobody's trouble.
+    assert_eq!(y_of(classes, "P0.A a; Real y = a.z;"), 6.0);
+}
+
+/// Section 7.3.2: a default meets its own constraint, and only what may
+/// be replaced has one.
+#[test]
+fn a_default_meets_its_own_constraint() {
+    let classes = "partial model I Real z; end I; \
+         model D extends I; equation z = 6 + 0*time; end D; model F Real w = 1; end F;";
+    refused_for(
+        classes,
+        &[
+            (
+                "replaceable D d constrainedby F; Real y = d.z;",
+                "has no `w`",
+            ),
+            (
+                "replaceable model Q = D constrainedby F; Q d; Real y = d.z;",
+                "has no `w`",
+            ),
+            (
+                "replaceable D d constrainedby Nope; Real y = d.z;",
+                "unknown constraining class",
+            ),
+            ("D d constrainedby I; Real y = d.z;", "is not `replaceable`"),
+            (
+                "model Q = D constrainedby I; Q d; Real y = d.z;",
+                "is not `replaceable`",
+            ),
+        ],
+    );
+    assert_eq!(
+        y_of(classes, "replaceable D d constrainedby I; Real y = d.z;"),
+        6.0
+    );
+}
+
+/// Sections 7.4 and 7.2.5: an element is left out once and not modified
+/// beside it, and `each` in a declaration of a scalar has no array.
+#[test]
+fn a_break_stands_alone_and_each_wants_an_array() {
+    let classes = "model D Real z = 1 + 0*time; end D; model B D d; Real w = 6 + 0*time; end B;";
+    refused_for(
+        classes,
+        &[
+            (
+                "extends B(break d, break d); Real y = w;",
+                "left out by a `break`",
+            ),
+            (
+                "extends B(break d, d(z = 4)); Real y = w;",
+                "left out by a `break`",
+            ),
+            (
+                "extends B(d(z = 4), break d); Real y = w;",
+                "left out by a `break`",
+            ),
+            ("Real y(each start = 6) = 6;", "`y` is no array"),
+        ],
+    );
+    assert_eq!(y_of(classes, "extends B(break d); Real y = w;"), 6.0);
+}
+
+/// What the constraints below are written against: `E` and `G` both have
+/// the `p` of `D`, and neither has all the other declares.
+const CONSTRAINED: &str = "partial model I Real z; end I; \
+     model D extends I; parameter Real p = 1; equation z = p + 0*time; end D; \
+     model E extends I; parameter Real q = 6; parameter Real p = 2; equation z = p + 0*time; end E; \
+     model G extends I; parameter Real r = 9; parameter Real p = 3; equation z = p + 0*time; end G; \
+     function g input Real u; input Real k = 1; output Real r; algorithm r := k*u; end g;";
+
+/// Section 7.3.2: the `constrainedby` of a redeclaration gives what it
+/// says to whatever stands there, and holds the next replacement to it.
+#[test]
+fn a_redeclaration_brings_its_own_constraint() {
+    let classes = format!(
+        "{CONSTRAINED} model C replaceable D d constrainedby I; end C; \
+         model C2 C c(redeclare replaceable E d constrainedby D(p = 6)); end C2; \
+         model C3 extends C(redeclare replaceable E d constrainedby E); end C3; \
+         model C4 extends C; redeclare replaceable E d constrainedby D(p = 6); end C4; \
+         model K replaceable model Q = D constrainedby I; Q d; end K; \
+         model K2 K k(redeclare replaceable model Q = E constrainedby D(p = 6)); end K2; \
+         model K3 extends K(redeclare replaceable model Q = E constrainedby E); end K3;"
+    );
+    for body in [
+        "C2 c; Real y = c.c.d.z;",
+        "C2 c(c(redeclare G d)); Real y = c.c.d.z;",
+        "C4 c(redeclare G d); Real y = c.d.z;",
+        "K2 k; Real y = k.k.d.z;",
+        "K2 k(k(redeclare model Q = G)); Real y = k.k.d.z;",
+    ] {
+        assert_eq!(y_of(&classes, body), 6.0, "{body}");
+    }
+    assert_eq!(
+        y_of(&classes, "C2 c(c(redeclare G d(p = 7))); Real y = c.c.d.z;"),
+        7.0
+    );
+    refused_for(
+        &classes,
+        &[
+            ("C3 c(redeclare G d); Real y = c.d.z;", "it has no `q`"),
+            (
+                "K3 k(redeclare model Q = G); Real y = k.d.z;",
+                "it has no `q`",
+            ),
+            (
+                "C c(redeclare replaceable E d constrainedby Nope); Real y = c.d.z;",
+                "unknown constraining class",
+            ),
+        ],
+    );
+}
+
+/// Section 7.3: a value written on a class redeclared in a body names
+/// something of that body, in every instance its own.
+#[test]
+fn a_class_redeclared_in_a_body_reads_that_body() {
+    let classes = format!(
+        "{CONSTRAINED} model K replaceable model Q = D; Q d; end K; \
+         model K2 extends K; parameter Real a = 1; redeclare model Q = E(p = a); end K2; \
+         model F replaceable function f = g; Real z = f(1 + 0*time); end F; \
+         model F2 extends F; parameter Real a = 1; redeclare function f = g(k = a); end F2;"
+    );
+    for body in [
+        "K2 k(a = 6); Real y = k.d.z;",
+        "K2 k(a = 4); K2 j(a = 2); Real y = k.d.z + j.d.z;",
+        "F2 f(a = 6); Real y = f.z;",
+    ] {
+        assert_eq!(y_of(&classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: a short `replaceable` class of a package is replaced for
+/// everything else that package holds.
+#[test]
+fn a_short_class_of_a_package_is_replaced() {
+    let classes = format!(
+        "{CONSTRAINED} package P0 replaceable model Q = D constrainedby I; model U Q d; end U; \
+         replaceable function f = g; model V Real z = f(1 + 0*time); end V; end P0; \
+         package A extends P0; redeclare model Q = E(p = 6); redeclare function f = g(k = 6); end A; \
+         package B extends P0; redeclare replaceable model Q = E constrainedby D(p = 6); end B;"
+    );
+    for body in [
+        "A.U u; Real y = u.d.z;",
+        "A.V v; Real y = v.z;",
+        "B.U u; Real y = u.d.z;",
+        "A.U u; P0.U v; Real y = u.d.z*v.d.z;",
+    ] {
+        assert_eq!(y_of(&classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: what is written on a class handed to a package reaches
+/// it, and the constraint a package wrote holds for the next.
+#[test]
+fn a_class_handed_to_a_package_keeps_its_modifiers() {
+    let classes = format!(
+        "{CONSTRAINED} package P0 replaceable model Q = D constrainedby I; model U Q d; end U; \
+         replaceable function f = g; model V Real z = f(1 + 0*time); end V; end P0; \
+         package A = P0(redeclare model Q = E(p = 6), redeclare function f = g(k = 6)); \
+         package A5 = P0(redeclare model Q = E(p = 5)); \
+         package X extends P0(redeclare model Q = E(p = c)); constant Real c = 6; end X; \
+         package B extends P0; redeclare replaceable model Q = E constrainedby D(p = 6); end B; \
+         package B2 extends B; redeclare model Q = G; end B2; \
+         package H extends P0; redeclare replaceable model Q = E constrainedby E; end H; \
+         package H2 extends H; redeclare model Q = G; end H2;"
+    );
+    for body in [
+        "A.U u; Real y = u.d.z;",
+        "A.V v; Real y = v.z;",
+        "A.U u; A5.U v; Real y = u.d.z + v.d.z - 5;",
+        "X.U u; Real y = u.d.z;",
+        "B2.U u; Real y = u.d.z;",
+    ] {
+        assert_eq!(y_of(&classes, body), 6.0, "{body}");
+    }
+    refused_for(&classes, &[("H2.U u; Real y = u.d.z;", "it has no `q`")]);
+}
+
+/// Section 7.3: a package and a record a package names in short form are
+/// replaced for everything else it holds, as a model is.
+#[test]
+fn a_short_package_of_a_package_is_replaced() {
+    let classes = "package L replaceable package Q = J constrainedby J; \
+         package J constant Real k = 1; end J; model A Real z = Q.k + 0*time; end A; \
+         record S0 Real a = 1; end S0; replaceable record S = S0; \
+         model W S s; Real z = s.a + 0*time; end W; end L; \
+         package J6 constant Real k = 6; end J6; \
+         record S6 Real a = 6; end S6; \
+         package B extends L; redeclare package Q = J6; redeclare record S = S6; end B; \
+         package E extends L(redeclare package Q = J6); end E; package D = L(redeclare package Q = J6); \
+         package B2 extends B; end B2; \
+         model C replaceable package P = L; P.A a; end C;";
+    for body in [
+        "B.A a; Real y = a.z;",
+        "E.A a; Real y = a.z;",
+        "D.A a; Real y = a.z;",
+        "B2.A a; Real y = a.z;",
+        "B.A a; L.A b; Real y = a.z*b.z;",
+        "B.W w; Real y = w.z;",
+        "C c(redeclare package P = B); Real y = c.a.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.2.5: a type that is no array has nothing for `each`.
+#[test]
+fn each_on_a_scalar_type_is_refused() {
+    refused_for(
+        "type T = Real(each start = 6);",
+        &[(
+            "T x(fixed = true); Real y = x; equation der(x) = 0;",
+            "is no array",
+        )],
+    );
+    assert_eq!(
+        y_of(
+            "type T = Real[2](each start = 6);",
+            "T x(each fixed = true); Real y = x[2]; equation der(x) = {0, 0};"
+        ),
+        6.0
+    );
+}

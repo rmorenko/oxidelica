@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// Give a redeclaration what its constraining clause writes, where it
+/// does not say otherwise itself.
+pub(crate) fn fill_in(
+    held: &Constrained,
+    modifiers: &mut Vec<(String, Expr)>,
+    each_modifiers: &mut Vec<String>,
+) {
+    for (key, value) in &held.modifiers {
+        if !modifiers.iter().any(|(known, _)| known == key) {
+            modifiers.push((key.clone(), value.clone()));
+            if held.each_modifiers.contains(key) {
+                each_modifiers.push(key.clone());
+            }
+        }
+    }
+}
+
+/// The same for what the clause redeclares.
+pub(crate) fn fill_redeclares(held: &[Redeclare], inside: &mut Vec<Redeclare>) {
+    for redeclare in held {
+        if !inside.iter().any(|known| known.name == redeclare.name) {
+            inside.push(redeclare.clone());
+        }
+    }
+}
+
 impl Parser {
     /// One declaration clause: prefixes, a type, and the components
     /// declared with it.
@@ -78,6 +104,15 @@ impl Parser {
                     loop {
                         let mut has_final = false;
                         while matches!(self.peek(), Token::Final | Token::Each) {
+                            if self.peek() == &Token::Each
+                                && dimensions.is_empty()
+                                && !crate::flatten::breaks_unheld()
+                            {
+                                return Err(self.err(format!(
+                                    "`{name}` is no array, and `each` in its modifiers has \
+                                     nothing to be spread over"
+                                )));
+                            }
                             has_final |= self.bump() == Token::Final;
                         }
                         let attr = self.ident("attribute name")?;
@@ -237,6 +272,12 @@ impl Parser {
                 }
             }
 
+            // 7.3.2: what cannot be replaced has nothing to constrain.
+            if constrained_by.is_some() && !replaceable && !crate::flatten::constraints_unmet() {
+                return Err(self.err(format!(
+                    "`{name}` has a `constrainedby` and is not `replaceable`"
+                )));
+            }
             let description = self.opt_string();
             let mut annotated = Annotated::default();
             if self.peek() == &Token::Annotation {
@@ -428,6 +469,30 @@ impl Parser {
                 }
             }
         }
+        // 7.4: what is left out is left out once, and is not there to be
+        // modified or redeclared.
+        if !crate::flatten::breaks_unheld() {
+            for (nth, one) in broken.iter().enumerate() {
+                let Deselect::Component(gone) = one else {
+                    continue;
+                };
+                let of = |name: &str| {
+                    name.strip_prefix(gone.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                };
+                let twice = broken[..nth]
+                    .iter()
+                    .any(|other| matches!(other, Deselect::Component(name) if name == gone));
+                if twice
+                    || modifiers.iter().any(|(name, _)| of(name))
+                    || redeclares.iter().any(|r| of(&r.name))
+                {
+                    return Err(self.err(format!(
+                        "`{gone}` is left out by a `break` and named again in the same list"
+                    )));
+                }
+            }
+        }
         // 7.2: one modifier per element in one list. Written twice,
         // `a(k = 3, k = 4)` kept the first and said nothing.
         if !crate::flatten::modifiers_unheld() {
@@ -460,6 +525,34 @@ impl Parser {
         Ok(Some(self.expr()?))
     }
 
+    /// The `constrainedby` of a redeclaration, where it wrote one. The
+    /// grammar has it only after `replaceable`, and one without is read
+    /// all the same, as it always was.
+    fn redeclared_constraint(&mut self) -> Result<Option<Box<Constrained>>, ParseError> {
+        if self.peek() != &Token::ConstrainedBy {
+            return Ok(None);
+        }
+        self.bump();
+        let class = self.dotted_name("constraining class")?;
+        let (modifiers, inside, each_modifiers) = match self.peek() == &Token::LParen {
+            true => {
+                let (modifiers, inside, each_modifiers, broken, _) = self.modifier_list()?;
+                self.leaves_nothing_out(&broken)?;
+                (modifiers, inside, each_modifiers)
+            }
+            false => Default::default(),
+        };
+        if crate::flatten::redeclared_constraints_unheard() {
+            return Ok(None);
+        }
+        Ok(Some(Box::new(Constrained {
+            class,
+            modifiers,
+            each_modifiers,
+            inside,
+        })))
+    }
+
     /// `redeclare [replaceable] Type name(modifiers) [constrainedby C]`
     /// inside a modifier list.
     ///
@@ -487,7 +580,16 @@ impl Parser {
                 | Token::Record
                 | Token::Connector
         ) {
-            self.bump();
+            let of_a_package = self.peek() == &Token::Package;
+            let handing = std::mem::take(&mut self.handing_package);
+            let at = self.pos;
+            let kind = match self.bump() {
+                Token::Model => Some(ClassKind::Model),
+                Token::Block => Some(ClassKind::Block),
+                Token::Record => Some(ClassKind::Record),
+                Token::Function => Some(ClassKind::Function),
+                _ => None,
+            };
             let name = self.ident("redeclared class name")?;
             self.expect(&Token::Assign, "`=` in a class redeclaration")?;
             let target = self.dotted_name("replacement class")?;
@@ -508,17 +610,44 @@ impl Parser {
             if class_redeclares_lost() {
                 inside.clear();
             }
-            if self.peek() == &Token::ConstrainedBy {
-                self.bump();
-                self.dotted_name("constraining class")?;
-                if self.peek() == &Token::LParen {
-                    self.modifier_list()?;
-                }
+            let constraint = self.redeclared_constraint()?;
+            // What a redeclared package is given is judged elsewhere.
+            if let (Some(held), false) = (&constraint, of_a_package) {
+                fill_in(held, &mut modifiers, &mut each_modifiers);
+                fill_redeclares(&held.inside, &mut inside);
+            }
+            self.handing_package = handing;
+            // `package P2 = P0(redeclare model Q = E(p = 6))` names `E`,
+            // and a name has nowhere to carry `p`: every `Q` of `P2` read
+            // the default. So the replacement is a class of its own there.
+            let mut target = target;
+            if let (true, Some(kind)) = (
+                handing && target != name && !(modifiers.is_empty() && inside.is_empty()),
+                kind,
+            ) {
+                let held = ClassDef {
+                    kind,
+                    name: format!("{name}$redeclared{at}"),
+                    replaceable,
+                    extends: vec![Extend {
+                        base: target,
+                        modifiers: std::mem::take(&mut modifiers),
+                        final_modifiers: Vec::new(),
+                        redeclares: std::mem::take(&mut inside),
+                        broken: Vec::new(),
+                        from_base: false,
+                        protected: false,
+                    }],
+                    ..ClassDef::empty()
+                };
+                target = held.name.clone();
+                self.minted.push(held);
             }
             self.opt_string();
             let redeclare = Redeclare {
                 name,
                 type_name: target,
+                through: None,
                 modifiers,
                 each_modifiers,
                 class_level: true,
@@ -527,7 +656,53 @@ impl Parser {
                 replaceable,
                 variability: None,
                 causality: None,
+                constraint,
             };
+            return Ok((redeclare, Vec::new(), None));
+        }
+        // `redeclare type T = Real(start = 6)` is a definition and not a
+        // name, so it is given one in the class being read.
+        // `OXIDELICA_REDECLARED_TYPES_UNHEARD=1` refuses it, as before.
+        if self.peek() == &Token::Type && !crate::flatten::redeclared_types_unheard() {
+            let at = self.pos;
+            self.bump();
+            let name = self.ident("redeclared type name")?;
+            self.expect(&Token::Assign, "`=` in a type redeclaration")?;
+            let mut held = ClassDef {
+                kind: ClassKind::Type,
+                name: format!("{name}$redeclared{at}"),
+                ..ClassDef::empty()
+            };
+            if self.peek() == &Token::Enumeration {
+                held.enumeration = self.enumeration_literals()?;
+            } else {
+                let base = self.dotted_name("replacement type")?;
+                held.alias_dimensions = self.type_dimensions()?;
+                let mut written = Vec::new();
+                if self.peek() == &Token::LParen {
+                    let scalar =
+                        held.alias_dimensions.is_empty() && super::classes::is_predefined(&base);
+                    (written, held.alias_unit, held.alias_finals) = self.type_attributes(scalar)?;
+                }
+                held.alias_of = Some((base, written));
+            }
+            let constraint = self.redeclared_constraint()?;
+            self.opt_string();
+            let redeclare = Redeclare {
+                name,
+                type_name: held.name.clone(),
+                through: None,
+                modifiers: Vec::new(),
+                each_modifiers: Vec::new(),
+                class_level: true,
+                inside: Vec::new(),
+                dimensions: Vec::new(),
+                replaceable,
+                variability: None,
+                causality: None,
+                constraint,
+            };
+            self.minted.push(held);
             return Ok((redeclare, Vec::new(), None));
         }
         // A variable may repeat its prefixes, or tighten them.
@@ -551,7 +726,7 @@ impl Parser {
             true => self.type_dimensions()?,
             false => Vec::new(),
         };
-        let (modifiers, each_modifiers, inside) = if self.peek() == &Token::LParen {
+        let (mut modifiers, mut each_modifiers, inside) = if self.peek() == &Token::LParen {
             let (modifiers, inside, each_modifiers, broken, _) = self.modifier_list()?;
             self.leaves_nothing_out(&broken)?;
             (modifiers, each_modifiers, inside)
@@ -565,7 +740,7 @@ impl Parser {
             }
             false => None,
         };
-        let inside = match inner_redeclares_lost() {
+        let mut inside = match inner_redeclares_lost() {
             true => Vec::new(),
             false => inside
                 .into_iter()
@@ -575,17 +750,20 @@ impl Parser {
                 })
                 .collect(),
         };
-        if self.peek() == &Token::ConstrainedBy {
-            self.bump();
-            self.dotted_name("constraining type")?;
-            if self.peek() == &Token::LParen {
-                self.modifier_list()?;
-            }
+        let constraint = self.redeclared_constraint()?;
+        if let Some(held) = &constraint {
+            fill_in(held, &mut modifiers, &mut each_modifiers);
+            let below = held.inside.iter().map(|r| Redeclare {
+                name: format!("{name}.{}", r.name),
+                ..r.clone()
+            });
+            fill_redeclares(&below.collect::<Vec<_>>(), &mut inside);
         }
         self.opt_string();
         let redeclare = Redeclare {
             name,
             type_name,
+            through: None,
             modifiers,
             each_modifiers,
             class_level: false,
@@ -594,6 +772,7 @@ impl Parser {
             replaceable,
             variability,
             causality,
+            constraint,
         };
         Ok((redeclare, inside, value))
     }

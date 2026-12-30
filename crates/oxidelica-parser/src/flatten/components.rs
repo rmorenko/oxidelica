@@ -318,6 +318,9 @@ pub(super) fn instantiate_components(
             .or_else(|| component.binding.clone().map(|e| (e, false)));
 
         let mut component = component.clone();
+        if let Some(theirs) = type_asked_under(registry, &component.type_name, scope) {
+            component.type_name = theirs;
+        }
         if let Some(value) = settled.get(&component.name) {
             // A settled value travels as a number, which is what
             // arithmetic wants and what a condition cannot use: a
@@ -339,8 +342,9 @@ pub(super) fn instantiate_components(
         let mut inside = super::statements::alias_redeclares_at(&component.type_name, prefix);
         let mut own_redeclares = component.redeclares.clone();
         if let Some(redeclare) =
-            super::inheritance::redeclared_last(redeclares, |r| r.name == component.name)?
+            super::inheritance::redeclared_last(registry, redeclares, |r| r.name == component.name)?
         {
+            let redeclare = redeclare.as_ref();
             check_redeclare(registry, class, &component, redeclare)?;
             same_lengths(&component, redeclare)?;
             inside = redeclare.inside.clone();
@@ -354,7 +358,10 @@ pub(super) fn instantiate_components(
                 }
             }
             super::inheritance::take_prefixes(&mut component, redeclare);
-            component.type_name = redeclare.type_name.clone();
+            component.type_name = redeclare
+                .through
+                .clone()
+                .unwrap_or_else(|| redeclare.type_name.clone());
             extra_modifiers.extend(redeclare.modifiers.iter().cloned());
             redeclared_each.extend(redeclare.each_modifiers.iter().cloned());
         }
@@ -841,6 +848,37 @@ pub(super) fn instantiate_components(
         local_consts,
         broke_something,
     })
+}
+
+/// The type a package on the mark has put in the place of a `replaceable
+/// type` of the package this class is written in: `package Q extends P;
+/// redeclare type T = ...; end Q;` and a `T x` in the `B` of `P`, asked
+/// for as `Q.B`.
+fn type_asked_under(
+    registry: &HashMap<&str, &ClassDef>,
+    named: &str,
+    scope: &str,
+) -> Option<String> {
+    if named.contains('.')
+        || is_primitive(named)
+        || super::inlining::asked_as_mark().is_empty()
+        || super::redeclared_types_unheard()
+    {
+        return None;
+    }
+    let mut wrote = scope;
+    let declared = loop {
+        wrote = wrote.rsplit_once('.')?.0;
+        if let Some(found) = registry.get(format!("{wrote}.{named}").as_str()) {
+            break found;
+        }
+    };
+    if declared.kind != ClassKind::Type || !declared.replaceable {
+        return None;
+    }
+    let under = super::inlining::asked_as_package(registry, wrote)?;
+    let found = lookup(registry, named, &under, &[])?;
+    (found.kind == ClassKind::Type && found.name != declared.name).then(|| found.name.clone())
 }
 
 /// Whether what is written further out for a member of an array of
@@ -2328,7 +2366,9 @@ fn resolve_call_names(
         Expr::Call(name, args) if !name.contains('.') => {
             match lookup(registry, name, scope, imports) {
                 Some(found) if found.name != *name && found.name.ends_with(&format!(".{name}")) => {
-                    Expr::Call(found.name.clone(), args.clone())
+                    let whole = inlining::reached_through(name, found, registry, scope, imports)
+                        .unwrap_or_else(|| found.name.clone());
+                    Expr::Call(whole, args.clone())
                 }
                 _ => mapped,
             }

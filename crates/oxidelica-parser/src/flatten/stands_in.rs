@@ -79,6 +79,18 @@ fn class_misfit(
             kind_word(old.kind)
         ));
     }
+    // A type is judged by what it comes down to, having no members.
+    if new.kind == ClassKind::Type && !constraints_unmet() {
+        let (Some(had), Some(asked)) = (comes_to(registry, new), comes_to(registry, old)) else {
+            return None;
+        };
+        return (had != asked).then(|| {
+            format!(
+                "`{}` is of `{had}` and `{}` of `{asked}`",
+                new.name, old.name
+            )
+        });
+    }
     // A bus holds what is connected to it rather than what it declares.
     if new.expandable || old.expandable {
         return None;
@@ -305,6 +317,73 @@ pub(super) fn variable_misfit(
         true => member_misfit(registry, &held, &wanted, 0),
         false => None,
     }
+}
+
+/// The predefined type a type comes down to, or the literals of an
+/// enumeration, which are all there is to tell one from another by.
+fn comes_to(registry: &HashMap<&str, &ClassDef>, of: &ClassDef) -> Option<String> {
+    let mut at = of;
+    for _ in 0..MAX_DEPTH {
+        if !at.enumeration.is_empty() {
+            return Some(format!("enumeration({})", at.enumeration.join(", ")));
+        }
+        let (target, _) = at.alias_of.as_ref()?;
+        if matches!(target.as_str(), "Real" | "Integer" | "Boolean" | "String") {
+            return Some(target.clone());
+        }
+        at = lookup(registry, target, &at.name, &at.imports).filter(|next| next.name != at.name)?;
+    }
+    None
+}
+
+/// Whether a default is let miss the class written after its
+/// `constrainedby`, that class let be one nobody declares, and a class
+/// that is not `replaceable` let be replaced:
+/// `OXIDELICA_CONSTRAINTS_UNMET=1`, the old reading.
+pub(crate) fn constraints_unmet() -> bool {
+    static UNMET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNMET.get_or_init(|| std::env::var_os("OXIDELICA_CONSTRAINTS_UNMET").is_some())
+}
+
+/// Refuse a declaration that does not meet its own `constrainedby`
+/// (7.3.2). Only a replacement was asked, so a default of another
+/// interface ran, and a misspelt constraint was never looked for.
+pub(super) fn every_default_meets_its_constraint(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if constraints_unmet() {
+        return Ok(());
+    }
+    let components = class.components.iter().filter(|c| !c.redeclaration);
+    let components = components
+        .filter_map(|c| Some((&c.name, &c.type_name, c.constrained_by.as_ref()?, &[][..])));
+    let aliases = class.class_aliases.iter().filter(|a| !a.redeclaration);
+    let aliases = aliases.filter_map(|a| {
+        Some((
+            &a.name,
+            &a.target,
+            a.constrained_by.as_ref()?,
+            &a.modifiers[..],
+        ))
+    });
+    for (name, default, constraint, given) in components.chain(aliases) {
+        if is_primitive(constraint) || is_primitive(default) {
+            continue;
+        }
+        let Some(asked) = lookup(registry, constraint, &class.name, imports) else {
+            return Err(format!(
+                "unknown constraining class `{constraint}` of `{name}`"
+            ));
+        };
+        // The declaration as it was written, whatever stands there now.
+        let Some(stands) = lookup(registry, default, &class.name, &class.imports) else {
+            continue;
+        };
+        super::inheritance::meets_constraint(registry, &stands.name, &asked.name, name, given)?;
+    }
+    Ok(())
 }
 
 /// Whether an input a replacement brings along is let go unconnected,
@@ -622,4 +701,89 @@ pub(super) fn kind_word(kind: ClassKind) -> &'static str {
         ClassKind::Package => "package",
         ClassKind::Type => "type",
     }
+}
+
+/// What a class is given by a `constrainedby`, or why it misses it.
+type Given = Result<Vec<(String, Expr)>, String>;
+
+thread_local! {
+    /// The classes a package puts over a base's class that has a
+    /// `constrainedby`, while the registry stands.
+    pub(super) static CONSTRAINED: std::cell::RefCell<Option<HashMap<String, Given>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// What the `constrainedby` of the class it stands over gives a class
+/// redeclared in the body of a package, and whether it meets that class
+/// at all (7.3.2). Worked out once for every package together, since few
+/// packages have one.
+pub(super) fn given_by_the_package(registry: &HashMap<&str, &ClassDef>, class: &ClassDef) -> Given {
+    let known = |held: &HashMap<String, Given>| match held.is_empty() {
+        true => Ok(Vec::new()),
+        false => held.get(&class.name).cloned().unwrap_or(Ok(Vec::new())),
+    };
+    if let Some(given) = CONSTRAINED.with(|held| held.borrow().as_ref().map(known)) {
+        return given;
+    }
+    let mut out: HashMap<String, Given> = HashMap::new();
+    let mut held: Vec<(&Constrained, &str, &str)> = registry
+        .values()
+        .filter_map(|old| {
+            let (owner, short) = old.name.rsplit_once('.')?;
+            Some((&**old.constraint.as_ref()?, owner, short))
+        })
+        .collect();
+    // The nearest package first, since what it writes outranks what a
+    // package it extends does. The registry has no order of its own.
+    held.sort_by_key(|(_, owner, short)| (*short, *owner));
+    let above = |owner: &str| {
+        held.iter()
+            .filter(|(_, other, _)| super::inlining::descends_from(registry, owner, other))
+            .count()
+    };
+    let mut ranked: Vec<_> = held.iter().map(|one| (above(one.1), *one)).collect();
+    ranked.sort_by_key(|(above, _)| std::cmp::Reverse(*above));
+    for (_, (constraint, owner, short)) in ranked {
+        let asked = lookup(registry, &constraint.class, owner, &[]);
+        for package in registry.values().filter(|p| p.kind == ClassKind::Package) {
+            let Some(new) = registry.get(format!("{}.{short}", package.name).as_str()) else {
+                continue;
+            };
+            if package.name == owner
+                || !super::inlining::descends_from(registry, &package.name, owner)
+            {
+                continue;
+            }
+            let judged = match asked {
+                Some(asked) => super::inheritance::meets_constraint(
+                    registry,
+                    &new.name,
+                    &asked.name,
+                    short,
+                    &[],
+                ),
+                None => Err(format!(
+                    "unknown constraining class `{}` of `{short}`",
+                    constraint.class
+                )),
+            };
+            let given = out
+                .entry(new.name.clone())
+                .or_insert_with(|| Ok(Vec::new()));
+            if let (true, Err(why)) = (given.is_ok(), judged) {
+                *given = Err(why);
+            }
+            if let Ok(so_far) = given {
+                for (name, value) in &constraint.modifiers {
+                    if !so_far.iter().any(|(known, _)| known == name) {
+                        let value = substitute_class_constants(value, registry, owner, &[], &[]);
+                        so_far.push((name.clone(), value));
+                    }
+                }
+            }
+        }
+    }
+    let given = known(&out);
+    CONSTRAINED.with(|held| *held.borrow_mut() = Some(out));
+    given
 }

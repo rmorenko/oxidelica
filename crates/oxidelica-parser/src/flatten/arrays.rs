@@ -1807,6 +1807,10 @@ pub(super) fn expand_call(
                     // And a call with no name of its own for the package
                     // it was written in, to a function that package only
                     // inherits: see `AskedAs::inherited_into`.
+                    // A name brought in by an `import` or a short class
+                    // may lead through a package of its own.
+                    let _named =
+                        inlining::AskedAs::by_another_name(name, class, registry, scope, imports);
                     let _inherited = inlining::AskedAs::inherited_into(class, scope, registry);
                     let class = inlining::function_asked_under(class, registry);
                     let result = inlining::inline_function(
@@ -2903,8 +2907,12 @@ fn imported_function(
     }
     let (_, target) = imports.iter().find(|(local, _)| local == name)?;
     let class = lookup(registry, target, scope, imports)?;
-    (class.kind == ClassKind::Function && class.external_call.is_none() && class.name != name)
-        .then(|| class.name.clone())
+    (class.kind == ClassKind::Function && class.external_call.is_none() && class.name != name).then(
+        || {
+            inlining::reached_through(name, class, registry, scope, imports)
+                .unwrap_or_else(|| class.name.clone())
+        },
+    )
 }
 
 /// Whether a bare call keeps the built-in of its name even where an

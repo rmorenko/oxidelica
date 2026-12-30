@@ -54,6 +54,46 @@ mod partitions;
 mod record_fields;
 mod restrictions;
 pub(crate) use restrictions::{attribute_of, modifiers_unheld};
+pub(crate) use stands_in::constraints_unmet;
+
+/// Whether a `break` may name one element twice or one that is modified
+/// beside it, and `each` stand before an attribute of a scalar:
+/// `OXIDELICA_BREAKS_UNHELD=1`, the old reading.
+pub(crate) fn breaks_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_BREAKS_UNHELD").is_some())
+}
+
+/// Whether `redeclare type` is refused in a modifier and unheard in the
+/// body of a package: `OXIDELICA_REDECLARED_TYPES_UNHEARD=1`, as before.
+pub(crate) fn redeclared_types_unheard() -> bool {
+    static UNHEARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHEARD.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_TYPES_UNHEARD").is_some())
+}
+
+/// Whether the `constrainedby` of a redeclaration is read and dropped:
+/// `OXIDELICA_REDECLARED_CONSTRAINTS_UNHEARD=1`, as before.
+pub(crate) fn redeclared_constraints_unheard() -> bool {
+    static UNHEARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHEARD.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_CONSTRAINTS_UNHEARD").is_some())
+}
+
+/// Whether a class redeclared in a body keeps the bare names of the
+/// values written on it, and a `replaceable` short class of a package is
+/// a second name nobody replaces: `OXIDELICA_BODY_VALUES_BARE=1` and
+/// `OXIDELICA_REPLACEABLE_SHORT_UNHEARD=1`, as before.
+pub(crate) fn body_values_bare() -> bool {
+    static BARE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BARE.get_or_init(|| std::env::var_os("OXIDELICA_BODY_VALUES_BARE").is_some())
+}
+
+/// Whether a class redeclared in the `extends` of a package loses the
+/// modifiers it was given there, and a short class of a package its
+/// `constrainedby`: `OXIDELICA_HANDED_CLASSES_BARE=1`, as before.
+pub(crate) fn handed_classes_bare() -> bool {
+    static BARE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BARE.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_CLASSES_BARE").is_some())
+}
 mod scoping;
 mod shapes;
 mod stands_in;

@@ -76,9 +76,10 @@ pub(super) fn effective_imports(
         if alias.redeclaration {
             continue;
         }
-        let replacement = super::inheritance::redeclared_last(redeclares, |r| {
+        let replacement = super::inheritance::redeclared_last(registry, redeclares, |r| {
             r.class_level && r.name == alias.name
         })?;
+        let replacement = replacement.as_deref();
         let target = match replacement {
             Some(redeclare) => {
                 if !alias.replaceable {
@@ -149,14 +150,33 @@ pub(super) fn effective_imports(
         // written by this class: `function accel = Scaled(c = k)` in
         // a component means *that component's* `k`, and only those
         // take the prefix here.
+        // The constraining clause was written by this class too. What a
+        // package is given by a redeclaration is not read from here, so
+        // nothing is said of one.
+        let constrained: Vec<_> = match replacement {
+            Some(held)
+                if registry
+                    .get(target.as_str())
+                    .is_some_and(|of| of.kind != ClassKind::Package) =>
+            {
+                alias
+                    .constraint_modifiers
+                    .iter()
+                    .filter(|(name, _)| !held.modifiers.iter().any(|(known, _)| known == name))
+                    .map(|(name, value)| (name.clone(), prefix_expr(value, prefix, outers)))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         let filled = match replacement {
-            Some(held) if !held.modifiers.is_empty() => Some(
+            Some(held) if !(held.modifiers.is_empty() && constrained.is_empty()) => Some(
                 held.modifiers
                     .iter()
                     .map(|(name, value)| match prefix_twice() {
                         true => (name.clone(), prefix_expr(value, prefix, outers)),
                         false => (name.clone(), value.clone()),
                     })
+                    .chain(constrained)
                     .collect(),
             ),
             _ if !alias.modifiers.is_empty() => Some(
@@ -186,7 +206,16 @@ pub(super) fn effective_imports(
         // And what is redeclared inside the target, by whoever's word
         // the alias now stands on.
         let inside = match replacement {
-            Some(held) => held.inside.clone(),
+            Some(held) => {
+                let mut inside = held.inside.clone();
+                let given = alias
+                    .constraint_redeclares
+                    .iter()
+                    .map(|r| qualify_redeclare(r, registry, class, prefix, outers, &imports))
+                    .collect::<Result<Vec<_>, _>>()?;
+                crate::parser::fill_redeclares(&given, &mut inside);
+                inside
+            }
             None => alias
                 .redeclares
                 .iter()
@@ -226,7 +255,21 @@ pub(super) fn effective_imports(
                 .is_some_and(|c| c.kind == ClassKind::Connector)
         {
             true => minted,
-            false => target,
+            // The path it was reached by says more than its name where a
+            // package that inherits it stands on the way.
+            false => match replacement {
+                Some(redeclare) => redeclare.through.clone(),
+                None => registry.get(target.as_str()).and_then(|found| {
+                    inlining::reached_through(
+                        &alias.target,
+                        found,
+                        registry,
+                        class.name.as_str(),
+                        &imports,
+                    )
+                }),
+            }
+            .unwrap_or(target),
         };
         imports.push((alias.name.clone(), target));
     }
@@ -246,6 +289,13 @@ pub(super) fn effective_imports(
             {
                 continue;
             }
+            let open = registry.get(nested.as_str()).is_some_and(|c| c.replaceable);
+            if !open && !super::stands_in::constraints_unmet() {
+                return Err(format!(
+                    "class `{}` of `{}` is redeclared but not declared replaceable",
+                    redeclare.name, class.name
+                ));
+            }
             meets_replaced(registry, redeclare, &nested, &[])?;
             if !redeclare.modifiers.is_empty() && !crate::parser::class_redeclares_lost() {
                 super::statements::remember_filled_inputs(
@@ -260,7 +310,8 @@ pub(super) fn effective_imports(
                 prefix,
                 redeclare.inside.clone(),
             );
-            imports.push((redeclare.name.clone(), redeclare.type_name.clone()));
+            let target = redeclare.through.as_ref().unwrap_or(&redeclare.type_name);
+            imports.push((redeclare.name.clone(), target.clone()));
         }
     }
     Ok(imports)

@@ -132,7 +132,8 @@ impl Parser {
             if is_predefined(&target) {
                 let alias_dimensions = self.type_dimensions()?;
                 let (attributes, unit, alias_finals) = if self.peek() == &Token::LParen {
-                    self.type_attributes()?
+                    // `each` on a signal connector changes nothing and is let be.
+                    self.type_attributes(false)?
                 } else {
                     (Vec::new(), None, Vec::new())
                 };
@@ -166,14 +167,36 @@ impl Parser {
             let mut broken = Vec::new();
             let mut final_modifiers = Vec::new();
             if self.peek() == &Token::LParen {
-                (modifiers, redeclares, _, broken, final_modifiers) = self.modifier_list()?;
+                self.handing_package =
+                    kind == ClassKind::Package && !crate::flatten::handed_classes_bare();
+                let list = self.modifier_list();
+                self.handing_package = false;
+                (modifiers, redeclares, _, broken, final_modifiers) = list?;
             }
             let mut constrained_by = None;
+            let mut constraint_modifiers = Vec::new();
+            let mut constraint_redeclares = Vec::new();
             if self.peek() == &Token::ConstrainedBy {
                 self.bump();
                 constrained_by = Some(self.dotted_name("constraining class")?);
                 if self.peek() == &Token::LParen {
-                    self.modifier_list()?;
+                    let (given, given_inside, ..) = self.modifier_list()?;
+                    // `replaceable model Q = D constrainedby D(p = 5)`
+                    // gives `p` to the default and to whatever takes its
+                    // place, and was read and dropped.
+                    // `OXIDELICA_CLASS_CONSTRAINT_FORGETS=1` drops it.
+                    if std::env::var_os("OXIDELICA_CLASS_CONSTRAINT_FORGETS").is_none() {
+                        for (key, value) in &given {
+                            if !modifiers.iter().any(|(known, _)| known == key) {
+                                modifiers.push((key.clone(), value.clone()));
+                            }
+                        }
+                        constraint_modifiers = given;
+                        if kind != ClassKind::Package {
+                            super::fill_redeclares(&given_inside, &mut redeclares);
+                            constraint_redeclares = given_inside;
+                        }
+                    }
                 }
             }
             self.opt_string();
@@ -181,6 +204,12 @@ impl Parser {
                 self.annotation_body(&mut Annotated::default())?;
             }
             self.expect(&Token::Semi, "semicolon after the class alias")?;
+            // 7.3.2: what cannot be replaced has nothing to constrain.
+            if constrained_by.is_some() && !replaceable && !crate::flatten::constraints_unmet() {
+                return Err(self.err(format!(
+                    "`{name}` has a `constrainedby` and is not `replaceable`"
+                )));
+            }
             // A short function definition that fills some inputs in
             // and replaces nothing is a class of its own: `function g2
             // = BaseIF97.Basic.g2(final checkLimits = false)` means
@@ -243,10 +272,25 @@ impl Parser {
             // `redeclare model T = T6;` in the body of a package is the same
             // class said short, and a package hands its own to nobody by
             // the road a model's body has: `P2.T` was the base's `T`.
-            let of_its_package = redeclaration
+            // And one the package calls `replaceable` is what a further
+            // package redeclares, `replaceable model Q = D`, which left a
+            // second name for `D` nobody could replace.
+            // `OXIDELICA_REPLACEABLE_SHORT_UNHEARD=1` leaves it one.
+            // `OXIDELICA_SHORT_PACKAGES_UNREPLACED=1` leaves a package and a
+            // record one.
+            let short_heard = match kind {
+                ClassKind::Model | ClassKind::Block | ClassKind::Function => {
+                    std::env::var_os("OXIDELICA_REPLACEABLE_SHORT_UNHEARD").is_none()
+                }
+                ClassKind::Package | ClassKind::Record => {
+                    std::env::var_os("OXIDELICA_SHORT_PACKAGES_UNREPLACED").is_none()
+                }
+                _ => false,
+            };
+            let of_its_package = (redeclaration || replaceable && short_heard)
                 && self.holder == ClassKind::Package
                 && target != name
-                && constrained_by.is_none()
+                && (constrained_by.is_none() || short_heard)
                 && broken.is_empty()
                 && matches!(
                     kind,
@@ -263,6 +307,17 @@ impl Parser {
                     name,
                     partial,
                     encapsulated,
+                    replaceable: replaceable && short_heard,
+                    constraint: constrained_by
+                        .filter(|_| !crate::flatten::handed_classes_bare())
+                        .map(|class| {
+                            Box::new(Constrained {
+                                class,
+                                modifiers: constraint_modifiers,
+                                each_modifiers: Vec::new(),
+                                inside: constraint_redeclares,
+                            })
+                        }),
                     extends: vec![Extend {
                         base: target,
                         modifiers,
@@ -317,6 +372,8 @@ impl Parser {
                 redeclaration,
                 constrained_by,
                 modifiers,
+                constraint_modifiers,
+                constraint_redeclares,
                 redeclares: match super::class_redeclares_lost() {
                     true => Vec::new(),
                     false => redeclares,
@@ -347,7 +404,8 @@ impl Parser {
                 let base = self.dotted_name("aliased type")?;
                 alias_dimensions = self.type_dimensions()?;
                 let modifiers = if self.peek() == &Token::LParen {
-                    let (modifiers, unit, finals) = self.type_attributes()?;
+                    let scalar = alias_dimensions.is_empty() && is_predefined(&base);
+                    let (modifiers, unit, finals) = self.type_attributes(scalar)?;
                     alias_unit = unit;
                     alias_finals = finals;
                     modifiers
@@ -396,8 +454,12 @@ impl Parser {
         // Whose body this is is known to what is written inside it, and
         // forgotten again on the way out.
         let outside = std::mem::replace(&mut self.holder, kind);
+        // What was redeclared in place before this body is the outer
+        // class's to hold.
+        let minted = std::mem::take(&mut self.minted);
         let read = self.class_body_inside(kind, name, partial, encapsulated, expandable, inherited);
         self.holder = outside;
+        self.minted = minted;
         read
     }
 
@@ -418,6 +480,7 @@ impl Parser {
         let description = self.opt_string();
 
         let mut nested = Vec::new();
+        let mut redeclared_here = Vec::new();
         let mut class_aliases = Vec::new();
         let mut imports = Vec::new();
         let mut components = Vec::new();
@@ -459,6 +522,8 @@ impl Parser {
                         );
                     }
                     self.expect(&Token::Semi, "semicolon after end")?;
+                    // Before the rest: the last class is the one to run.
+                    nested.splice(0..0, self.minted.drain(..));
                     break;
                 }
                 Token::Equation => {
@@ -577,8 +642,24 @@ impl Parser {
                             matches!(token, Token::Replaceable | Token::Redeclare | Token::Final)
                         })
                         .any(|token| token == &Token::Replaceable);
+                    let redeclared = (0..)
+                        .map(|ahead| self.peek_ahead(ahead))
+                        .take_while(|token| {
+                            matches!(token, Token::Replaceable | Token::Redeclare | Token::Final)
+                        })
+                        .any(|token| token == &Token::Redeclare);
                     match self.class_def()? {
                         ClassItem::Class(mut class) => {
+                            // One written whole replaces the base's for
+                            // what the base declares, as one that extends
+                            // it does: `redeclare model T ... end T;`
+                            // left the base's `T t` as it was.
+                            // `OXIDELICA_BODY_CLASSES_UNHEARD=1` leaves it.
+                            if redeclared
+                                && std::env::var_os("OXIDELICA_BODY_CLASSES_UNHEARD").is_none()
+                            {
+                                redeclared_here.push(class.name.clone());
+                            }
                             class.protected = in_protected;
                             class.replaceable = replaceable;
                             nested.push(*class);
@@ -664,10 +745,11 @@ impl Parser {
 
         let class_extensions = nested
             .iter()
-            .filter(|c| c.extends.iter().any(|e| e.from_base))
+            .filter(|c| c.extends.iter().any(|e| e.from_base) || redeclared_here.contains(&c.name))
             .map(|c| c.name.clone())
             .collect();
         Ok(ClassItem::Class(Box::new(ClassDef {
+            constraint: None,
             kind,
             name,
             class_extensions,
@@ -826,12 +908,14 @@ impl Parser {
     pub(super) fn extends_clause(&mut self) -> Result<Extend, ParseError> {
         self.expect(&Token::Extends, "extends")?;
         let base = self.dotted_name("base class name")?;
-        let (modifiers, redeclares, _each, broken, final_modifiers) =
-            if self.peek() == &Token::LParen {
-                self.modifier_list()?
-            } else {
-                (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
-            };
+        self.handing_package =
+            self.holder == ClassKind::Package && !crate::flatten::handed_classes_bare();
+        let list = match self.peek() == &Token::LParen {
+            true => self.modifier_list(),
+            false => Ok(Default::default()),
+        };
+        self.handing_package = false;
+        let (modifiers, redeclares, _each, broken, final_modifiers) = list?;
         self.opt_string();
         if self.peek() == &Token::Annotation {
             self.annotation_body(&mut Annotated::default())?;
@@ -871,7 +955,7 @@ impl Parser {
 
     /// Attribute defaults of a `type` alias: `(start = 0, fixed = true)`,
     /// plus the `unit` string if one is named.
-    pub(super) fn type_attributes(&mut self) -> Result<AliasAttributes, ParseError> {
+    pub(super) fn type_attributes(&mut self, scalar: bool) -> Result<AliasAttributes, ParseError> {
         self.expect(&Token::LParen, "type attributes")?;
         let mut out = Vec::new();
         let mut unit = None;
@@ -883,10 +967,17 @@ impl Parser {
             // `each` spreads one value over an array. Neither changes
             // the value: the first is kept by name, the second dropped.
             let mut has_final = false;
+            let mut has_each = false;
             while matches!(self.peek(), Token::Final | Token::Each) {
+                has_each |= self.peek() == &Token::Each;
                 has_final |= self.bump() == Token::Final;
             }
             let name = self.ident("attribute name")?;
+            if has_each && scalar && !crate::flatten::breaks_unheld() {
+                return Err(self.err(format!(
+                    "the type is no array, and `each` on its `{name}` has nothing to spread over"
+                )));
+            }
             if written.contains(&name) && !crate::flatten::modifiers_unheld() {
                 return Err(self.err(format!("`{name}` is modified twice in one list")));
             }
@@ -1312,6 +1403,6 @@ impl Parser {
 /// The types the language itself defines. A short class definition
 /// naming one of them - `connector RealInput = input Real` - is a type
 /// of its own rather than another name for a class.
-fn is_predefined(name: &str) -> bool {
+pub(super) fn is_predefined(name: &str) -> bool {
     matches!(name, "Real" | "Integer" | "Boolean" | "String" | "Clock")
 }

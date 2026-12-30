@@ -52,6 +52,10 @@ pub struct Redeclare {
     pub name: String,
     /// New type; qualified in the scope where the redeclaration is written.
     pub type_name: String,
+    /// The path the new type was reached by, where that goes through a
+    /// package that only inherits it: `P2.A` for the `A` of `P0`, whose
+    /// constants `P2` may have given other values.
+    pub through: Option<String>,
     /// Modifiers applied to the new type.
     pub modifiers: Vec<(String, Expr)>,
     /// Which of those modifiers were written `each`: on a redeclared
@@ -76,6 +80,22 @@ pub struct Redeclare {
     /// Whether it was written `redeclare replaceable`, and so may be
     /// redeclared again from further out (7.3.3).
     pub replaceable: bool,
+    /// The `constrainedby` it wrote, which is what the next replacement
+    /// has to meet and what it is given (7.3.2).
+    pub constraint: Option<Box<Constrained>>,
+}
+
+/// A `constrainedby` clause written on a redeclaration.
+#[derive(Debug, Clone)]
+pub struct Constrained {
+    /// The constraining class; qualified with the redeclaration.
+    pub class: String,
+    /// What it gives to whatever stands there.
+    pub modifiers: Vec<(String, Expr)>,
+    /// Which of those were written `each`.
+    pub each_modifiers: Vec<String>,
+    /// What it redeclares inside whatever stands there.
+    pub inside: Vec<Redeclare>,
 }
 
 /// A short class definition: `package Medium = Media.Water;` gives the
@@ -101,6 +121,12 @@ pub struct ClassAlias {
     /// the same partial application as `function g(a = 1)`, written
     /// where a declaration goes.
     pub modifiers: Vec<(String, Expr)>,
+    /// Modifiers written on the constraining class. Every replacement is
+    /// given them, where it does not say otherwise itself (7.3.2).
+    pub constraint_modifiers: Vec<(String, Expr)>,
+    /// What the constraining class was redeclared inside, on the same
+    /// terms.
+    pub constraint_redeclares: Vec<Redeclare>,
     /// Redeclarations written on the target of the alias.
     pub redeclares: Vec<Redeclare>,
     /// Whether the short definition said `connector`: `connector
@@ -454,6 +480,8 @@ pub struct ClassDef {
     /// it names may be another class by the time it is read, so it is
     /// no base for anything (7.1.4).
     pub replaceable: bool,
+    /// The `constrainedby` of a short class a package may see replaced.
+    pub constraint: Option<Box<Constrained>>,
     /// `expandable connector` — a bus whose members are whatever the
     /// connections to it name, rather than what it declares.
     pub expandable: bool,
@@ -579,6 +607,7 @@ impl ClassDef {
             kind: ClassKind::Model,
             protected: false,
             replaceable: false,
+            constraint: None,
             alias_causality: Causality::None,
             name: String::new(),
             partial: false,

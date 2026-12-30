@@ -1283,8 +1283,17 @@ impl AskedAs {
         scope: &str,
         imports: &[(String, String)],
     ) -> Option<AskedAs> {
-        let (head, _) = written.rsplit_once('.')?;
+        let Some((head, tail)) = written.rsplit_once('.') else {
+            return AskedAs::by_another_name(written, found, registry, scope, imports);
+        };
         let named = super::lookup::lookup(registry, head, scope, imports)?;
+        // The name may be one the package has for a class of another.
+        if named.class_aliases.iter().any(|a| a.name == tail) {
+            let on = AskedAs::by_another_name(tail, found, registry, &named.name, &[]);
+            if on.is_some() {
+                return on;
+            }
+        }
         // Tested against the *resolved* head, not the written one. A
         // component written `Machines.ControlledPump pump` has a head
         // that the found class's full name never starts with, so a
@@ -1303,6 +1312,23 @@ impl AskedAs {
         // interface's default. The head is the package those bases
         // are about to climb out of, so it is remembered here.
         AskedAs::under(&named.name)
+    }
+
+    /// The package a name with no path of its own leads through: one
+    /// brought in by an `import`, `import P2.A;`, or given by a short
+    /// class, `model Q = P2.A`.
+    pub(super) fn by_another_name(
+        written: &str,
+        found: &ClassDef,
+        registry: &HashMap<&str, &ClassDef>,
+        scope: &str,
+        imports: &[(String, String)],
+    ) -> Option<AskedAs> {
+        if written.contains('.') {
+            return None;
+        }
+        let path = reached_through(written, found, registry, scope, imports)?;
+        AskedAs::under(path.rsplit_once('.')?.0)
     }
 
     /// The package an `extends` named, where the class it found is one
@@ -1324,7 +1350,9 @@ impl AskedAs {
         imports: &[(String, String)],
     ) -> Option<AskedAs> {
         static FORGETS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let (head, _) = written.rsplit_once('.')?;
+        let Some((head, _)) = written.rsplit_once('.') else {
+            return AskedAs::by_another_name(written, found, registry, scope, imports);
+        };
         if *FORGETS.get_or_init(|| std::env::var_os("OXIDELICA_EXTENDS_FORGETS_PACKAGE").is_some())
         {
             return None;
@@ -1384,6 +1412,98 @@ impl AskedAs {
         }
         AskedAs::under(&package)
     }
+}
+
+/// Whether the package a class was reached through is forgotten where
+/// the class has another name: `OXIDELICA_OTHER_NAMES_FORGET=1`, the old
+/// reading.
+pub(super) fn other_names_forget() -> bool {
+    static FORGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORGET.get_or_init(|| std::env::var_os("OXIDELICA_OTHER_NAMES_FORGET").is_some())
+}
+
+/// The path to a class through the package that was named on the way and
+/// only inherits it, or nothing where the class stands under its own
+/// path. `found` is what the name came to.
+///
+/// With `package P2 extends P0(k = 6)` the names `model Q = P2.A`,
+/// `import P2.A` and `redeclare model Q = P2.A` all came to the `A` of
+/// `P0`, and read its `k`.
+pub(super) fn reached_through(
+    written: &str,
+    found: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    if other_names_forget() {
+        return None;
+    }
+    let (mut written, mut scope) = (written.to_string(), scope.to_string());
+    let mut imports = imports.to_vec();
+    for _ in 0..MAX_DEPTH {
+        if written == found.name {
+            return None;
+        }
+        let alias = |owner: &ClassDef, name: &str| {
+            owner
+                .class_aliases
+                .iter()
+                .find(|a| a.name == name && !a.redeclaration)
+                .map(|a| a.target.clone())
+        };
+        if let Some((head, tail)) = written.rsplit_once('.') {
+            let named = lookup(registry, head, &scope, &imports)?;
+            if let Some(target) = alias(named, tail) {
+                (written, scope, imports) = (target, named.name.clone(), named.imports.clone());
+                continue;
+            }
+            return (named.kind == ClassKind::Package
+                && !AskedAs::head_is_own_path(&found.name, &named.name))
+            .then(|| format!("{}.{tail}", named.name));
+        }
+        if let Some((_, target)) = imports.iter().find(|(local, _)| *local == written) {
+            if *target == written {
+                return None;
+            }
+            (written, scope, imports) = (target.clone(), String::new(), Vec::new());
+            continue;
+        }
+        // The walk out of the enclosing classes, for a short class.
+        let mut at = Some(scope.as_str());
+        let mut next = None;
+        while let Some(holder) = at {
+            if registry.contains_key(format!("{holder}.{written}").as_str()) {
+                return None;
+            }
+            if let Some(owner) = registry.get(holder) {
+                if let Some(target) = alias(owner, &written) {
+                    next = Some((target, owner.name.clone(), owner.imports.clone()));
+                    break;
+                }
+                if let Some((_, target)) = owner.imports.iter().find(|(l, _)| *l == written) {
+                    next = Some((target.clone(), String::new(), Vec::new()));
+                    break;
+                }
+            }
+            at = holder.rsplit_once('.').map(|(up, _)| up);
+        }
+        if let Some(next) = next {
+            (written, scope, imports) = next;
+            continue;
+        }
+        // And last the packages opened whole, `import P2.*;`.
+        let tail = found.name.rsplit('.').next()?;
+        let opened = imports
+            .iter()
+            .filter(|(local, _)| local == WILDCARD_IMPORT && tail == written)
+            .map(|(_, package)| format!("{package}.{written}"))
+            .find(|path| {
+                lookup(registry, path, "", &[]).is_some_and(|class| class.name == found.name)
+            })?;
+        (written, scope, imports) = (opened, String::new(), Vec::new());
+    }
+    None
 }
 
 /// Whether a call to a function inherited into the package it was

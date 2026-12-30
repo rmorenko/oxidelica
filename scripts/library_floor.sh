@@ -4159,7 +4159,16 @@ fi
 # the 0.48% is against the half on the same 1032 models that the centre
 # before stands on (/tmp/m904/on.txt). The run lists are equal line for
 # line. The band is not moved.
-WORK_NAMES=2037948316
+#
+# Moved to 2049212597 on 2026-12-30 for the twelve patches of chapters 6
+# and 7, which look a class up by the package it was reached through and
+# hold a replacement to its constraint: 0.55% up, past the band of 0.2%
+# and under the standing rule of 5%. One binary, its twelve switches
+# thrown and not (/tmp/m905/off14.txt, on14.txt), printed 2037948316 and
+# 2049212597. Expansions, bodies, points, newtons and jacobians are the
+# same to the digit, and the run lists line for line. The band is not
+# moved.
+WORK_NAMES=2049212597
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

@@ -1118,13 +1118,21 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     redeclares (`a_package_builds_with_the_class_it_redeclares`,
     `ch7_q.py`, 29 of 29 where it was 12). Still wrong without a word:
     `C c(redeclare package Q = P0(k = 3))` gives the `k` of `P0`
-    itself (`handed_direct`), and `package P2 = P0(q = 6)` where there is
-    no `q` is taken (`unknown`). Still refused though allowed: a package
-    in short form in a model whose value names something of the model
-    (`in_model_named`). A class brought in from such a package by an
-    `import`, a short class or a redeclaration, `import N.P2.A`, forgets
-    the package and reads the constants of `P0` (m905, `imp1`, `al1`,
-    `al4`).
+    itself (`handed_direct`), and so does a `replaceable package Q = P0
+constrainedby P0(k = 6)` when it is replaced (m905, `c8q`, `co18`).
+    Still refused though allowed: a package in short form in a model
+    whose value names something of the model (`in_model_named`).
+    Mended later on 30 December, most of it wrong without a word before:
+    what a class is given after `constrainedby` reaches the default and
+    every replacement, that of a redeclaration as well as that of a
+    declaration (`a_constraint_of_a_short_class_gives_its_values`,
+    `a_redeclaration_brings_its_own_constraint`); a class brought in
+    from a package by an `import`, a short class or a redeclaration keeps
+    the package it was reached through; `redeclare type` is read
+    (`a_type_is_redeclared`); and a class a package names in short form
+    is replaced for everything else the package holds
+    (`a_short_package_of_a_package_is_replaced`). Probes m905 `ch7_a.py`
+    to `ch7_e.py`, 164 of 167.
     A short
     model or block keeps all it writes since 29 December: its literals,
     a value that names something of the package around it, 8 for
@@ -1150,14 +1158,17 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     A base that is replaceable or found only through another base,
     `extends Real` in a model and `each` where there is no array are
     refused since 30 December
-    (`a_base_is_named_through_nothing_that_may_change`), but not `each`
-    on an attribute of a scalar, which the parser drops.
+    (`a_base_is_named_through_nothing_that_may_change`,
+    `each_on_a_scalar_type_is_refused`), as are one element broken twice
+    or broken and modified in one clause, a default that misses its own
+    `constrainedby`, and a package that changes what its base does not
+    have or holds `final`.
     Still accepted where a refusal is owed: a scalar over an array
-    without `each` (`each_missing`), a parameter redeclared without its prefix and given a value that
-    moves (`var_weaker`), and one element broken twice or broken and
-    modified in one clause (`brk_twice`, `brk_and_mod`). Still refused
-    though allowed: `redeclare type` (`type_red`). The probes are m903
-    `ch7_v.py` to `ch7_b.py`, 128 of 139 right. Chapter 7 stays at
+    without `each` (`each_missing`), a parameter redeclared without its
+    prefix and given a value that moves (`var_weaker`), and a modifier of
+    an element the default has and the class after `constrainedby` has
+    not, `C c(d(p = 6))`, which 7.3.2 applies to both (m905, `co5`). The
+    probes are m903 `ch7_v.py` to `ch7_b.py`, 136 of 139 right. Chapter 7 stays at
     Mostly.
 19. Ch. 10: of three wrong answers without a word two are mended. `A^n`
     of a matrix was taken element by element where 10.6.8 multiplies, 8
