@@ -768,6 +768,12 @@ impl Parser {
             alias_of = Some((base.base, base.modifiers));
         }
 
+        if let Some(twice) = named_twice(&components, &nested, &class_aliases) {
+            return Err(self.err(format!(
+                "`{twice}` is declared twice in `{name}`; a class gives a name to one element only"
+            )));
+        }
+
         let class_extensions = nested
             .iter()
             .filter(|c| c.extends.iter().any(|e| e.from_base) || redeclared_here.contains(&c.name))
@@ -1424,6 +1430,29 @@ impl Parser {
             }
         }
     }
+}
+
+/// A name that one class body gives to two of its elements, if any.
+///
+/// Two bases may bring the same element, and that is settled when they
+/// are merged. Two in one body are never the same element: the last
+/// one was taken without a word, or both where they said the same.
+/// `OXIDELICA_NAMES_TWICE=1` reads them as before.
+fn named_twice<'a>(
+    components: &'a [Component],
+    nested: &'a [ClassDef],
+    aliases: &'a [ClassAlias],
+) -> Option<&'a str> {
+    if std::env::var_os("OXIDELICA_NAMES_TWICE").is_some() {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::new();
+    components
+        .iter()
+        .map(|one| one.name.as_str())
+        .chain(nested.iter().map(|one| one.name.as_str()))
+        .chain(aliases.iter().map(|one| one.name.as_str()))
+        .find(|name| !seen.insert(*name))
 }
 
 /// The types the language itself defines. A short class definition

@@ -104003,3 +104003,91 @@ with the patch and without. Whether to take it is Roman's to say.
 A patch is applied whole or not at all, and that cost a reading here. `git apply` met a conflict in the tests, left the
 code out as well, and the suite was green on a tree that did not hold the change. What showed it was the patch's own
 test, red where the five old ones were not.
+
+## Shifts m909 and m910: eight parked patches as one tree, and six repairs over them
+
+### What is in it
+
+The six repairs of m908 and two of m907 stood each on its own judgement. They are one tree here, over `90f46102`, with a
+switch apiece. In the order they were laid:
+
+- the attributes of a `redeclare` among modifiers are kept (7.3);
+- a package or a function extends nothing replaceable (7.1.4);
+- a variable of an enclosing model hides the constant further out (5.3.1), and a field of a record given whole is not
+  given again (7.2.3);
+- a record with `parameter` fields, given whole, gives them their values, and so does one that mixes the kinds (4.4.4);
+- a parameter is not given `time` (4.4.4);
+- one name is not given to two elements of one class body (4.2);
+- an `Integer` is not declared equal to a `Real` that moves (3.8).
+
+The suite is green, and each of the eight tests is red under its own switch and under no other
+(`/tmp/m909/suite.log`). On 92 models, one binary with the switches thrown and not, the lists, the refusals and every
+count of the run agree; names go from 104774152 to 104776335 (`/tmp/m909/few_off.txt`, `few_on.txt`).
+
+### A grid that went down and was right to
+
+Of the 1203 probes 1121 come out as they ask, where `main` has 1125 (`/tmp/m909/grids.txt`). Four fewer, and no wrong
+number among them. All 25 that were lost are refusals.
+
+Twenty-four belong to the rule on replaceable bases: without it the count is 1131 (`/tmp/m909/grids_Koff.txt`). Their
+common text holds `function g extends S.f` or `package Z extends S` with `S` replaceable, which 7.1.4 forbids, so a model
+that never calls `g` is refused for it. With those lines taken out the same eleven models answer right, on the stack and
+on `main`. The last one reads `c` past a variable of that name and expects the constant beyond it, which 5.3.1 forbids.
+
+So a probe is a claim as well, and its text has to be lawful all through, not only in the line it asks about. The
+threshold had been set from the count alone, though the note parked with the patch said which probes would turn.
+
+### The pair of the stack
+
+One binary, all eight keys and then none, one half after the other (`/tmp/m909/S_off.txt`, `/tmp/m909/S_on.txt`). Both
+lists agree line for line, 1002 flattened and 878 run, and so do the refusals. No victim, and no model won. Points
+24382538, Newton steps 36053805, Jacobians 797 and 143 apart, damped 1392886 are the same in both halves. Names went from
+1847224747 to 1847275557, up 0.003%. The run half took 1909 s and then 1868 s, 2.1% less. The flattening half took 4046 s
+and then 3505 s, which is drift between the halves and not a gain of the stack.
+
+### Six more repairs over the stack
+
+Three more patches went over the eight, with a switch for each repair, and all four landed together.
+
+- A package inherited by an heir is read with the constants of the heir (7.2, 5.3.1). With `package S = P0(k = 2*c)`
+  in `L` and `package X extends L(c = 5)`, `X.S.k` was 6, without a word, and is 10. In the same patch, `package Q = S`
+  follows a replaced `S`, which it did not.
+- The same one storey deeper, where the package stands inside another, `X.N.S.k`, and at any depth below that.
+- A constant is given no parameter (3.8), and `start`, `min`, `max` and `nominal` do not read `time` (4.8).
+- A variable of an enclosing model hides a package of the same name further out (5.3.2).
+- An `Integer` is not declared equal to a call that answers with a `Real` (6.7).
+
+The first two were wrong numbers, the others are refusals where a number came out. On the grid of 1371 probes the whole
+tree answers 1293 as they ask, where `main` had 1198 (`/tmp/m909/grids_R.txt`). What is lost against `main` is the same
+25 probes as above.
+
+### Two more pairs, and the seam between them
+
+| pair                               | names, off to on                   | run half         | files                             |
+| ---------------------------------- | ---------------------------------- | ---------------- | --------------------------------- |
+| inherited packages and variability | 1847312516 to 1848058188, 0.04% up | 1862 s to 1855 s | `/tmp/m909/V_off.txt`, `V_on.txt` |
+| one storey deeper                  | 1848058188 to 1849502988, 0.08% up | 1837 s to 1842 s | `/tmp/m909/R_off.txt`, `R_on.txt` |
+
+Both are clean as the first was: 1002 flattened and 878 run, lists and refusals line for line, no victim and no model won,
+and the counts of the run the same to the digit in all six halves.
+
+The first seam does not close to the digit. The stack ends at 1847275557 and the next pair begins at 1847312516, 36959
+names more, with the new switches thrown. That is a part in fifty thousand. The likely cause is new code that looks names up
+whether its switch is thrown or not, and it was not traced. No list moves with it. From `main` to the whole tree the names go from 1847224747 to
+1849502988, 0.12% up, and the centre follows.
+
+### Switches that stand inside one another
+
+The whole simulation suite was run under each of the fourteen switches (`/tmp/m910/keys.txt`). Each new test is red under
+its own. Three switches turn a second test red. `OXIDELICA_ENCLOSING_VARIABLES_PASSED` also lets through the package
+further out, and `OXIDELICA_HEIRS_PACKAGES_UNREAD` also stops the reading one storey deeper, since the later repair of
+each two is built on the earlier. `OXIDELICA_CONSTANTS_READ_PARAMETERS` turns `a_constant_is_given_an_element_of_a_list`
+red, whose last case gives a constant a parameter: it was refused before as well, further on and by another name.
+
+### Fifteen heavy models, both ways
+
+The fifteen heavy models a desk can read in a quarter of an hour were taken as a pair of their own, all fourteen
+switches thrown and then none (`/tmp/m910/h15_off.txt`, `h15_on.txt`). Fifteen flatten and two run in both halves, by
+the same names, and the refusals agree. Points 341059, Newton steps 2431737, Jacobians 10043 and damped 16324072 are the
+same to the digit. Names go from 260394048 to 260459738, 0.03% up, and the run half took 1298 s and then 1296 s. The
+three giants that `scripts/heavy_models.txt` names beside them were not read here and are left to the nightly run.

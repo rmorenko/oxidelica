@@ -709,7 +709,7 @@ pub(super) fn constant_of_model(
     depth: usize,
 ) -> Option<Option<Expr>> {
     if !declares(registry, holder, name) {
-        return None;
+        return hides(registry, holder, name).then_some(None);
     }
     if depth > constants::MAX_CONSTANT_DEPTH {
         return Some(None);
@@ -850,7 +850,54 @@ pub(super) fn holds_the_record(
     holder: &ClassDef,
     name: &str,
 ) -> bool {
-    !one_for_all() && declares(registry, holder, name)
+    !one_for_all() && declares(registry, holder, name) || hides(registry, holder, name)
+}
+
+/// Whether a variable of a model stands before what the packages further
+/// out call by the same name (5.3.1): `O.N.Q` reading `c` finds the `c`
+/// of `O.N`, and one that is no `constant` may not be read from inside.
+/// The walk went past it to the constant of `O`, without a word.
+/// `OXIDELICA_ENCLOSING_VARIABLES_PASSED=1` is the old reading.
+pub(super) fn hides(registry: &HashMap<&str, &ClassDef>, holder: &ClassDef, name: &str) -> bool {
+    static PASSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let passed =
+        *PASSED.get_or_init(|| std::env::var_os("OXIDELICA_ENCLOSING_VARIABLES_PASSED").is_some());
+    if passed || unseen() || !may_hold(holder) {
+        return false;
+    }
+    let mut found = None;
+    restrictions::with_bases(registry, holder, 0, &mut |step| {
+        let own = step.components.iter().find(|held| held.name == name);
+        found = found.or(own.map(|held| held.variability != Variability::Constant));
+    });
+    found.unwrap_or(false)
+}
+
+/// The same for the head of `N1.k`, which stops at the nearest `N1` and
+/// is read in nothing else (5.3.2): a variable `N1` of a model stands
+/// before a package `N1` further out.
+/// `OXIDELICA_ENCLOSING_HEADS_PASSED=1` is the old reading.
+pub(super) fn a_variable_stands_before(
+    registry: &HashMap<&str, &ClassDef>,
+    head: &str,
+    scope: &str,
+) -> bool {
+    static PASSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let mut inside = scope;
+    while let Some((holder, _)) = inside.rsplit_once('.') {
+        inside = holder;
+        let Some(class) = registry.get(holder).filter(|class| may_hold(class)) else {
+            continue;
+        };
+        if hides(registry, class, head) {
+            return !*PASSED
+                .get_or_init(|| std::env::var_os("OXIDELICA_ENCLOSING_HEADS_PASSED").is_some());
+        }
+        if registry.contains_key(format!("{holder}.{head}").as_str()) {
+            return false;
+        }
+    }
+    false
 }
 
 /// Whether a model has a constant of this name for the classes written

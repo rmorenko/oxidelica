@@ -415,6 +415,25 @@ impl Parser {
                 if let Some(value) = value {
                     modifiers.push((redeclare.name.clone(), value));
                 }
+                // And `redeclare Real a(start = 6)` what `a(start = 6)`
+                // would: the attributes are read under that name.
+                if !redeclare.class_level && !redeclared_attributes_lost() {
+                    let dotted = |attribute: &String| format!("{}.{attribute}", redeclare.name);
+                    modifiers.extend(
+                        redeclare
+                            .modifiers
+                            .iter()
+                            .filter(|(attribute, _)| ATTRIBUTES.contains(&attribute.as_str()))
+                            .map(|(attribute, value)| (dotted(attribute), value.clone())),
+                    );
+                    each_names.extend(
+                        redeclare
+                            .each_modifiers
+                            .iter()
+                            .filter(|attribute| ATTRIBUTES.contains(&attribute.as_str()))
+                            .map(dotted),
+                    );
+                }
                 redeclares.push(redeclare);
                 redeclares.extend(inside);
             } else {
@@ -837,6 +856,17 @@ impl Parser {
         }
         Ok(name)
     }
+}
+
+/// The attributes of a predefined type a redeclaration may write.
+const ATTRIBUTES: [&str; 6] = ["start", "fixed", "min", "max", "nominal", "stateSelect"];
+
+/// Whether the attributes a redeclaration among modifiers writes are
+/// dropped, `A a(redeclare Real x(start = 6))`:
+/// `OXIDELICA_REDECLARED_ATTRIBUTES_LOST=1`, the old reading.
+fn redeclared_attributes_lost() -> bool {
+    static LOST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOST.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_ATTRIBUTES_LOST").is_some())
 }
 
 /// Whether a redeclaration written inside the modifiers of another is

@@ -174,6 +174,16 @@ type Parameters = (
     Vec<String>,
 );
 
+/// Whether what a parameter is given reads `time` (4.4.4). It was worked
+/// out at the start and stayed there, a zero without a word.
+/// `OXIDELICA_PARAMETERS_READ_TIME=1` is the old reading.
+fn moves_with_time(given: &Expr) -> bool {
+    static READ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let mut found = false;
+    given.for_each(&mut |inner| found |= matches!(inner, Expr::Time));
+    found && !*READ.get_or_init(|| std::env::var_os("OXIDELICA_PARAMETERS_READ_TIME").is_some())
+}
+
 /// Work out the value of every parameter and constant.
 ///
 /// One may be written in terms of another, in any order, so they are
@@ -230,6 +240,13 @@ pub(in crate::compile) fn evaluate_parameters(
             {
                 deferred.push(c);
                 continue;
+            }
+            if c.binding.as_ref().is_some_and(moves_with_time) {
+                return err(format!(
+                    "parameter {} is given `time`, and a parameter does not change \
+                     while the model runs",
+                    c.name
+                ));
             }
             match c.binding.as_ref().or(c.start.as_ref()) {
                 Some(expr) => pending.push((&c.name, expr)),

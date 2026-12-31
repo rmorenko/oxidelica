@@ -15,7 +15,7 @@
 use crate::ast::{operator_name, BinOp, Component, Expr, Model, RelOp, Variability, WhenAction};
 use crate::flatten::const_eval;
 use crate::units::{parse_unit, Dim, BASES};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Check a flattened model. An `Err` names the first contradiction.
 pub fn verify(model: &Model) -> Result<(), String> {
@@ -552,6 +552,104 @@ fn bool_against_number(a: Ty, b: Ty) -> bool {
         (a, b),
         (Ty::Bool, Ty::Int | Ty::Real) | (Ty::Int | Ty::Real, Ty::Bool)
     )
+}
+
+/// An `Integer` whose declaration gives it a `Real` that the run moves.
+///
+/// `Integer i = 2*time` ran and answered 0.66. An equation of the same
+/// words is left alone, since `i = r` may be there to settle `r`, but a
+/// declaration says which side is given. What comes to a number has been
+/// asked already whether the number is whole.
+/// `OXIDELICA_WHOLE_FROM_REAL=1` lets it by.
+pub fn whole_values_are_whole(model: &Model, given: &HashSet<String>) -> Result<(), String> {
+    if given.is_empty() || std::env::var_os("OXIDELICA_WHOLE_FROM_REAL").is_some() {
+        return Ok(());
+    }
+    let types = TypeLayer::of(model);
+    let settled = settled_parameters(model);
+    // The equation of a declaration comes before any written on its name.
+    let mut waiting = given.clone();
+    for equation in &model.equations {
+        let Expr::Ref(name) = &equation.lhs else {
+            continue;
+        };
+        if waiting.remove(name)
+            && types.vars.get(name) == Some(&Ty::Int)
+            && const_eval(&equation.rhs, &settled).is_none()
+            && types.infer(&equation.rhs)? == Ty::Real
+        {
+            return Err(format!(
+                "`{name}` is an Integer but `{}` is Real; use `integer()`",
+                equation.rhs.describe()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What a declaration may be given (3.8): a constant no parameter, and an
+/// attribute, `start` first among them, nothing that moves (4.8 declares
+/// each of them a parameter). Both were worked out once, at the start, and
+/// the model ran without a word. `minted` says which parameters are the
+/// compiler's own names for constants of a package.
+/// `OXIDELICA_CONSTANTS_READ_PARAMETERS=1` and
+/// `OXIDELICA_ATTRIBUTES_READ_TIME=1` let each by.
+pub fn nothing_is_given_what_varies_more(
+    model: &Model,
+    minted: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    if std::env::var_os("OXIDELICA_ATTRIBUTES_READ_TIME").is_none() {
+        for held in &model.components {
+            for (attribute, value) in [
+                ("start", &held.start),
+                ("min", &held.min),
+                ("max", &held.max),
+                ("nominal", &held.nominal),
+            ] {
+                let mut moves = false;
+                if let Some(value) = value {
+                    value.for_each(&mut |inner| moves |= matches!(inner, Expr::Time));
+                }
+                if moves {
+                    return Err(format!(
+                        "the `{attribute}` of `{}` is given `time`, and an attribute does \
+                         not change while the model runs",
+                        held.name
+                    ));
+                }
+            }
+        }
+    }
+    let constant = |held: &&Component| held.variability == Variability::Constant;
+    if std::env::var_os("OXIDELICA_CONSTANTS_READ_PARAMETERS").is_some()
+        || !model.components.iter().any(|held| constant(&held))
+    {
+        return Ok(());
+    }
+    let parameters: HashSet<&str> = model
+        .components
+        .iter()
+        .filter(|held| held.variability == Variability::Parameter && !minted(&held.name))
+        .map(|held| held.name.as_str())
+        .collect();
+    for held in model.components.iter().filter(constant) {
+        let mut varies = None;
+        if let Some(value) = &held.binding {
+            value.for_each(&mut |inner| match inner {
+                Expr::Ref(name) if parameters.contains(name.as_str()) => {
+                    varies = Some(name.clone())
+                }
+                _ => {}
+            });
+        }
+        if let Some(name) = varies {
+            return Err(format!(
+                "`{}` is a constant but is given the parameter `{name}`",
+                held.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The type both sides of a branch or comparison share.

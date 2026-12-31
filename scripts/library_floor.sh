@@ -4177,7 +4177,17 @@ fi
 # (/tmp/m907/W_off.txt, W_on.txt), printed 2049280125 and 1847224747.
 # Points, newtons and jacobians are the same to the digit, and the run
 # lists line for line. The band is not moved.
-WORK_NAMES=1847224747
+#
+# Moved to 1849502988 on 2026-12-31 for the four patches of m909, which
+# hand an heir the packages it inherits with its own constants and refuse
+# what the language forbids: 2278241 more, 0.12% up, inside the band and
+# under the standing rule of 5%. Three pairs, each of one binary with its
+# switches thrown and not: 1847224747 to 1847275557 (/tmp/m909/S_off.txt,
+# S_on.txt), 1847312516 to 1848058188 (V_off.txt, V_on.txt), 1848058188
+# to 1849502988 (R_off.txt, R_on.txt). Points, newtons and jacobians are
+# the same to the digit in all six halves, and the run lists line for
+# line. The band is not moved.
+WORK_NAMES=1849502988
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

@@ -1138,7 +1138,11 @@ fn said_around(
 /// is a class, alone or as an element of a list - `fluidConstants =
 /// {Common.FluidData.H2O}` is the same modifier's neighbour - and
 /// anything else is left as it was written.
-fn written_whole(registry: &HashMap<&str, &ClassDef>, writer: &ClassDef, value: &Expr) -> Expr {
+pub(super) fn written_whole(
+    registry: &HashMap<&str, &ClassDef>,
+    writer: &ClassDef,
+    value: &Expr,
+) -> Expr {
     if constant_records_off() {
         return value.clone();
     }
@@ -1724,6 +1728,9 @@ pub(super) fn a_component_hides_the_package(
             .get(scope)
             .is_some_and(|class| class.kind != ClassKind::Package)
             && declared_in(registry, head, scope);
+    if !declared && super::enclosing_models::a_variable_stands_before(registry, head, scope) {
+        return true;
+    }
     declared
         && std::env::var_os("OXIDELICA_PACKAGE_OVER_COMPONENT").is_none()
         && match lookup(registry, head, scope, imports) {
@@ -1750,6 +1757,20 @@ pub(super) fn in_the_package_redeclared(
     name: &str,
     scope: &str,
 ) -> Option<String> {
+    redeclared_at(registry, name, scope, 0)
+}
+
+/// See [`in_the_package_redeclared`]. `depth` counts the second names
+/// gone through, which may name one another in a circle.
+fn redeclared_at(
+    registry: &HashMap<&str, &ClassDef>,
+    name: &str,
+    scope: &str,
+    depth: usize,
+) -> Option<String> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
     if super::inlining::asked_as_mark().is_empty() || super::inlining::redeclared_whole_unheard() {
         return None;
     }
@@ -1763,9 +1784,20 @@ pub(super) fn in_the_package_redeclared(
         if let Some(found) = registry.get(format!("{wrote}.{head}").as_str()) {
             break found;
         }
+        // `package Q = S` is a second name of `S`, and what `S` is here is
+        // asked again.
+        if let Some(named) = super::heirs_packages::second_name(registry, wrote, head) {
+            let whole = match rest {
+                Some(rest) => format!("{named}.{rest}"),
+                None => named.to_string(),
+            };
+            return redeclared_at(registry, &whole, wrote, depth + 1);
+        }
         wrote = wrote.rsplit_once('.')?.0;
     };
-    if declared.kind != ClassKind::Package || !declared.replaceable {
+    if declared.kind != ClassKind::Package
+        || !(declared.replaceable || super::heirs_packages::changed_by_an_heir(&declared.name))
+    {
         return None;
     }
     let under = super::inlining::asked_as_package(registry, wrote)?;
@@ -2382,9 +2414,10 @@ fn enclosing_record_constant_whole(
     let mut prefix = scope;
     loop {
         if prefix != scope
-            && registry
-                .get(prefix)
-                .is_some_and(|of| super::enclosing_models::declares(registry, of, name))
+            && registry.get(prefix).is_some_and(|of| {
+                super::enclosing_models::declares(registry, of, name)
+                    || super::enclosing_models::hides(registry, of, name)
+            })
         {
             return None;
         }

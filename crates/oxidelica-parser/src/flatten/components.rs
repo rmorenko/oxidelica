@@ -231,6 +231,10 @@ pub(super) fn instantiate_components(
             }
         }
 
+        restrictions::a_given_record_is_not_given_in_part(
+            registry, class, component, overrides, prefix,
+        )?;
+
         // `Support support if useSupport;` — a condition that does not
         // hold removes the component, and later the connections to it.
         if let Some(condition) = &component.condition {
@@ -590,7 +594,13 @@ pub(super) fn instantiate_components(
         let named_record = records_here
             .get(&format!("{prefix}{}", component.name))
             .and_then(|of| registry.get(of.as_str()).copied());
-        let of_record = named_record.is_some() && component.variability == Variability::Continuous;
+        // And so has one with a field that says `parameter` for itself,
+        // or that stands in a record that is one.
+        let of_record = component.variability == Variability::Continuous
+            && named_record.is_some_and(|of| {
+                parameter_fields_by_equation()
+                    || !(env.inside_a_parameter || a_field_is_a_parameter(registry, of, 0))
+            });
         let of_parameter = named_record.filter(|_| !of_record);
         let fields_given: Vec<Vec<(String, Expr)>> = match (
             of_parameter,
@@ -856,6 +866,38 @@ pub(super) fn instantiate_components(
         local_consts,
         broke_something,
     })
+}
+
+/// Whether a record given whole hands its parameters equations:
+/// `OXIDELICA_PARAMETER_FIELDS_BY_EQUATION=1`, the old reading.
+fn parameter_fields_by_equation() -> bool {
+    static BY_EQUATION: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BY_EQUATION
+        .get_or_init(|| std::env::var_os("OXIDELICA_PARAMETER_FIELDS_BY_EQUATION").is_some())
+}
+
+/// Whether a field of a record is declared a `parameter` or a `constant`,
+/// itself or inside a record it holds: `B b(i = A(1, 2))` over an `A i`
+/// gives such a field its value, and an equation cannot. It was given an
+/// equation, and the run found a parameter with no value. The fields
+/// beside it take theirs the same way, as declaration equations.
+fn a_field_is_a_parameter(
+    registry: &HashMap<&str, &ClassDef>,
+    record: &ClassDef,
+    depth: usize,
+) -> bool {
+    let mut found = false;
+    restrictions::with_bases(registry, record, 0, &mut |step| {
+        found = found
+            || step.components.iter().any(|field| match field.variability {
+                Variability::Parameter | Variability::Constant => true,
+                _ if depth > MAX_DEPTH || is_primitive(&field.type_name) => false,
+                _ => lookup(registry, &field.type_name, &step.name, &step.imports)
+                    .filter(|of| of.kind == ClassKind::Record)
+                    .is_some_and(|of| a_field_is_a_parameter(registry, of, depth + 1)),
+            });
+    });
+    found
 }
 
 /// The type a package on the mark has put in the place of a `replaceable
@@ -2133,6 +2175,19 @@ pub(super) fn instantiate_one(
                     acc.unsupplied.push((acc.origin.clone(), flat.name.clone()));
                 }
                 if let Some(value) = flat.binding.take() {
+                    if flat.type_name == "Integer" {
+                        let written = modifier(local_name).or_else(|| component.binding.clone());
+                        if let Some(name) = written
+                            .as_ref()
+                            .and_then(|call| answers_with_a_real(call, registry, scope, imports))
+                        {
+                            return Err(format!(
+                                "`{flat_name}` is an Integer but `{name}` answers with a Real; \
+                                 use `integer()`"
+                            ));
+                        }
+                        acc.whole_given.insert(flat.name.clone());
+                    }
                     acc.equations.push(EquationItem {
                         lhs: Expr::Ref(flat.name.clone()),
                         rhs: value,
@@ -2385,6 +2440,30 @@ pub(super) fn instantiate_one(
         }
     }
     Ok(())
+}
+
+/// The function a value is a call of, where its output is a `Real`. The
+/// body takes the place of the call, and `w := k + 1` over an `Integer`
+/// looks whole there, though the type of the call is that of `w` (6.7).
+/// `OXIDELICA_WHOLE_FROM_REAL_FUNCTIONS=1` does not ask.
+fn answers_with_a_real(
+    value: &Expr,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    let Expr::Call(name, _) = value else {
+        return None;
+    };
+    let class = lookup(registry, name, scope, imports)?;
+    let output = class
+        .components
+        .iter()
+        .find(|held| held.causality == Causality::Output)?;
+    (class.kind == ClassKind::Function
+        && output.type_name == "Real"
+        && std::env::var_os("OXIDELICA_WHOLE_FROM_REAL_FUNCTIONS").is_none())
+    .then(|| name.clone())
 }
 
 /// Rewrite a bare function name in an expression to the full name its

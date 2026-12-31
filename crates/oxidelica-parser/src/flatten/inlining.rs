@@ -1874,7 +1874,15 @@ pub(super) fn asked_as_mark() -> String {
 /// about a name of this package, and answering from it would be a
 /// guess dressed as an answer.
 pub(super) fn asked_as_package(registry: &HashMap<&str, &ClassDef>, owner: &str) -> Option<String> {
-    let under = ASKED_AS.with(|held| held.borrow().last().cloned())?;
+    let mut under = ASKED_AS.with(|held| held.borrow().last().cloned())?;
+    // `X.N` made for the heir `X` is the `N` of `X`: what its classes read
+    // from further out than `N` is asked of `X`.
+    while under != owner
+        && super::heirs_packages::made_for_an_heir(&under)
+        && !descends_from(registry, &under, owner)
+    {
+        under.truncate(under.rfind('.')?);
+    }
     if under == owner || !descends_from(registry, &under, owner) {
         return None;
     }

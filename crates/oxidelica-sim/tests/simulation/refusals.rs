@@ -238,3 +238,125 @@ fn a_clock_operator_with_no_clock_says_so_and_not_unknown_function() {
     assert!(why.contains("asked outside any clock"), "{why}");
     assert!(!why.contains("unknown function"), "{why}");
 }
+
+/// A class gives a name to one element only: the last of two classes, two
+/// constants or two fields was taken without a word.
+#[test]
+fn a_name_given_to_two_elements_of_one_class_is_refused() {
+    for (name, body) in [
+        ("x", "model M Real x; Real x; Real y = 6; equation x = 1; end M;"),
+        ("c", "package P constant Real c = 1; constant Real c = 6; end P; model M Real y = P.c; end M;"),
+        ("x", "record A Real x; Real x; end A; model M A a(x = 6); Real y = a.x; end M;"),
+        (
+            "A",
+            "model M model A Real z = 1; end A; model A Real z = 6; end A; A a; Real y = a.z; end M;",
+        ),
+    ] {
+        let why = parse_model(&format!("package Q {body} end Q;"))
+            .expect_err(body)
+            .message;
+        assert!(why.contains(&format!("`{name}` is declared twice")), "{why}");
+    }
+}
+
+/// An `Integer` declared equal to a `Real` that moves held the fraction.
+/// An equation of the same words may settle the `Real`, and stays.
+#[test]
+fn an_integer_declared_equal_to_a_moving_real_is_refused() {
+    for body in [
+        "Integer i = 2*time; Real y = i;",
+        "Real r = 2.5 + 0*time; Integer i = r; Real y = i;",
+        "Integer i = if time < 0.5 then 1 else 2.5; Real y = i;",
+    ] {
+        let why = parse_model(&format!("model M {body} end M;"))
+            .expect_err(body)
+            .message;
+        assert!(why.contains("`i` is an Integer but"), "{why}");
+    }
+    let kept = "model M Real y; Integer i = 6; equation i = y; end M;";
+    assert!(parse_model(kept).is_ok());
+}
+
+/// Section 3.8: a constant given a parameter was worked out and kept.
+#[test]
+fn a_constant_is_given_no_parameter() {
+    let block = "model B constant Real c = 1; Real z = c + 0*time; end B;";
+    for body in [
+        "parameter Real p = 6; constant Real c = p; Real y = c;",
+        "parameter Real p = 5; constant Real c = p + 1; Real y = c;",
+        "parameter Real p = 6; B b(c = p); Real y = b.z;",
+    ] {
+        let why = parse_model(&format!("package Q {block} model M {body} end M; end Q;"))
+            .expect_err(body)
+            .message;
+        assert!(
+            why.contains("is a constant but is given the parameter `p`"),
+            "{why}"
+        );
+    }
+    let kept = "constant Real k = 5; B b(c = k + 1); parameter Real p = k; Real y = b.z + p;";
+    assert!(parse_model(&format!("package Q {block} model M {kept} end M; end Q;")).is_ok());
+}
+
+/// Section 4.8: `start` and its neighbours are parameters. One that read
+/// `time` was worked out at the start, a zero without a word.
+#[test]
+fn an_attribute_is_not_given_the_time() {
+    for (attribute, body) in [
+        (
+            "start",
+            "Real x(start = time, fixed = true); equation der(x) = 1;",
+        ),
+        ("start", "Real x(start = 6 + time); equation der(x) = 1;"),
+        ("min", "Real x(min = time) = 6;"),
+    ] {
+        let why = parse_model(&format!("model M {body} end M;"))
+            .expect_err(body)
+            .message;
+        assert!(
+            why.contains(&format!("the `{attribute}` of `x` is given `time`")),
+            "{why}"
+        );
+    }
+    let kept = "parameter Real p = 6; Real x(start = p); initial equation x = p + time; \
+         equation der(x) = 1;";
+    assert!(parse_model(&format!("model M {kept} end M;")).is_ok());
+}
+
+/// Section 5.3.2: the `N1` of `N1.k` is the nearest one, and where that is
+/// a variable the package of the same name is not asked.
+#[test]
+fn a_variable_in_between_hides_the_package_further_out() {
+    let model = |held: &str| {
+        format!(
+            "package O package N1 constant Real k = 6; end N1; \
+             model N {held} model Q Real z = N1.k + 0*time; end Q; Q q; end N; end O; \
+             model M O.N n; Real y = n.q.z; end M;"
+        )
+    };
+    assert!(compile(&parse_model(&model("")).unwrap()).is_ok());
+    let hidden = parse_model(&model("Real N1 = 1 + 0*time;"));
+    assert!(hidden.is_err() || compile(&hidden.unwrap()).is_err());
+}
+
+/// Section 6.7: a call has the type of the function's output. A `Real`
+/// one was taken for an `Integer` where its body looked whole.
+#[test]
+fn an_integer_is_not_given_a_function_that_answers_with_a_real() {
+    let model = |output: &str, body: &str| {
+        format!(
+            "package P function f input Integer k; output {output} w; algorithm w := k + 1; \
+             end f; model B Integer i = 1; Real z = i; end B; \
+             model M Integer j = if time < 9 then 5 else 1; {body} end M; end P;"
+        )
+    };
+    for body in [
+        "Integer i = f(j); Real y = i;",
+        "B b(i = f(j)); Real y = b.z;",
+    ] {
+        let why = parse_model(&model("Real", body)).expect_err(body).message;
+        assert!(why.contains("answers with a Real"), "{why}");
+        assert!(parse_model(&model("Integer", body)).is_ok(), "{body}");
+    }
+    assert!(parse_model(&model("Real", "Integer i = integer(f(j)); Real y = i;")).is_ok());
+}

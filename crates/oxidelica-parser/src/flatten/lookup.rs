@@ -229,9 +229,12 @@ fn member_of_base<'a>(
         }
         let inherited = member_of_base(registry, holder, depth + 1)
             .filter(|found| found.kind == ClassKind::Package)?;
-        return registry
-            .get(format!("{}.{member}", inherited.name).as_str())
-            .copied();
+        let reached = format!("{}.{member}", inherited.name);
+        return registry.get(reached.as_str()).copied().or_else(|| {
+            // The heir's own `S` holds nothing but what its base does.
+            super::heirs_packages::made_for_an_heir(&inherited.name)
+                .then(|| member_of_base(registry, &reached, depth + 1))?
+        });
     };
     owner.extends.iter().find_map(|extend| {
         // The extends clause may have replaced the member on the way

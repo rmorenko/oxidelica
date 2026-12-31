@@ -994,6 +994,13 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
    variable is refused, naming it. Parameters are settled with the
    evaluator's time at the start (`crates/oxidelica-sim/src/code.rs`),
    and the type check reads `time` as a `Real` with no variability.
+   Mended for a parameter on 31 December: what its declaration gives it
+   is refused by its name where it reads `time`, in a record and through
+   a modifier too (`a_parameter_is_not_given_the_time`). A `start`
+   that reads `time` is refused the same way, and so are `min`, `max` and
+   `nominal` (`an_attribute_is_not_given_the_time`), and a constant given
+   a parameter (`a_constant_is_given_no_parameter`). A constant given
+   `size(v, 1)`, where a parameter says how long `v` is, still runs.
    Chapter 3 is already at Mostly.
 9. Ch. 8: a parameter left free by `fixed = false` and settled by an
    initial equation that reads a state is solved and then not used
@@ -1144,10 +1151,20 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `a_base_inherited_twice_brings_the_same_both_times`). Still wrong
     without a word: `package S = P0(k = 2*c)` where an heir changed `c`
     reads the old one (m907 `S_probes_q.py`, 5 probes). Still accepted: a
-    package or a function that extends what is replaceable (7.1.4, m907
-    `S_probes_k.py`), and a class that declares what it inherits over
-    again, without `redeclare` and with another type or value (7.1; m906
-    `ch7_u.py`, `v9`, `v10`, `v11`).
+    class that declares what it inherits over again, without `redeclare`
+    and with another type or value (7.1; m906 `ch7_u.py`, `v9`, `v10`,
+    `v11`). Refused since 31 December, each wrong or too lenient without
+    a word before: a package or a function that extends what is
+    replaceable (7.1.4,
+    `a_package_and_a_function_extend_nothing_replaceable`), a value for
+    one field of a record that is given whole (7.2.3,
+    `a_record_given_whole_is_not_given_in_part`), and a constant further
+    out read past a variable of the same name (5.3.1,
+    `a_variable_in_between_hides_the_constant_further_out`). The
+    attributes of a `redeclare` among modifiers are kept
+    (`a_redeclaration_among_modifiers_brings_its_attributes`), and a
+    record with `parameter` fields, given whole, gives them values
+    (`a_record_given_whole_gives_its_parameters_values`).
     Mended later on 30 December, most of it wrong without a word before:
     what a class is given after `constrainedby` reaches the default and
     every replacement, that of a redeclaration as well as that of a
@@ -1296,8 +1313,12 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     twice in a package (`dup_class`), `flow` outside a connector
     (`flow_outside`), and an unbalanced component made good by the class
     above it (`balance_local`). Refused though allowed: `E(3)` and
-    `E.max` of an enumeration (`enum_ctor`, `enum_min`). Chapter 4 stays
-    at Mostly.
+    `E.max` of an enumeration (`enum_ctor`, `enum_min`). Mended since: a name
+    given to two elements of one class body, `dup_class` among them, is
+    refused (4.2, `a_name_given_to_two_elements_of_one_class_is_refused`),
+    and so is an `Integer` declared equal to a `Real` that moves (3.8,
+    `an_integer_declared_equal_to_a_moving_real_is_refused`). Chapter 4
+    stays at Mostly.
 24. Ch. 16: `sample(u, c)` on a tick that falls on an event reads `u`
     after the event, where 16.5.1 asks for its left limit. With
     `when time >= 0.5 then d = pre(d) + 10` and a clock of half a second,

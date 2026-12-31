@@ -392,6 +392,65 @@ pub(super) fn every_base_may_be_one(
     Ok(())
 }
 
+/// Refuse a package or a function that extends what may be redeclared
+/// (7.1.4). [`every_base_may_be_one`] asks this of a class as it is built,
+/// and these two are never built: `package Z extends S` beside a
+/// `replaceable package S` was the default of `S` for good. A class written
+/// short extends nothing, `package X = S`, and may be what `S` becomes.
+/// `OXIDELICA_PACKAGE_BASES_UNHELD=1` lets them by.
+pub(super) fn no_package_extends_a_replaceable(
+    classes: &[ClassDef],
+    registry: &HashMap<&str, &ClassDef>,
+) -> Result<(), String> {
+    if bases_unheld() || std::env::var_os("OXIDELICA_PACKAGE_BASES_UNHELD").is_some() {
+        return Ok(());
+    }
+    // Most names are nowhere replaceable, and are not looked for.
+    let open: std::collections::HashSet<&str> = classes
+        .iter()
+        .filter(|class| class.replaceable)
+        .filter_map(|class| class.name.rsplit('.').next())
+        .chain(classes.iter().flat_map(|class| {
+            let aliases = class.class_aliases.iter();
+            aliases.filter(|a| a.replaceable).map(|a| a.name.as_str())
+        }))
+        .collect();
+    let written = classes
+        .iter()
+        .filter(|class| matches!(class.kind, ClassKind::Package | ClassKind::Function))
+        .filter(|class| !class.written_short);
+    for class in written {
+        for extend in class.extends.iter().filter(|extend| !extend.from_base) {
+            let first = head(&extend.base);
+            if open.contains(first) && nearest_is_replaceable(registry, &class.name, first) {
+                return Err(format!(
+                    "`{}` extends `{}`, and `{first}` is replaceable",
+                    class.name, extend.base
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the nearest class of this name around a class is `replaceable`.
+fn nearest_is_replaceable(registry: &HashMap<&str, &ClassDef>, class: &str, name: &str) -> bool {
+    let mut around = class;
+    while let Some((holder, _)) = around.rsplit_once('.') {
+        let alias = registry
+            .get(holder)
+            .and_then(|holder| holder.class_aliases.iter().find(|a| a.name == name));
+        if let Some(alias) = alias {
+            return alias.replaceable;
+        }
+        if let Some(found) = registry.get(format!("{holder}.{name}").as_str()) {
+            return found.replaceable;
+        }
+        around = holder;
+    }
+    false
+}
+
 /// Refuse naming a class that the class holding it keeps back.
 ///
 /// A class declared under `protected` is one its holder wrote for
@@ -724,6 +783,73 @@ fn settled<'c>(
         true => None,
         false => lookup(registry, type_name, &writer.name, imports),
     }
+}
+
+/// Refuse a value for one field of a record that has a value whole
+/// (7.2.3): `B b(a(x = 4))` over `parameter A a = A(2, 3)`. The field was
+/// changed and the rest of the record kept, without a word. An attribute
+/// of a field, `a(x(start = 4))`, says nothing of its value and stays.
+/// `OXIDELICA_GIVEN_RECORDS_IN_PART=1` is the old reading.
+pub(super) fn a_given_record_is_not_given_in_part(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    component: &Component,
+    overrides: &[(String, Expr)],
+    prefix: &str,
+) -> Result<(), String> {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if component.binding.is_none()
+        || !overrides
+            .iter()
+            .any(|(name, _)| head(name) == component.name)
+        || overrides.iter().any(|(name, _)| *name == component.name)
+        || *OPEN.get_or_init(|| std::env::var_os("OXIDELICA_GIVEN_RECORDS_IN_PART").is_some())
+    {
+        return Ok(());
+    }
+    let is_record = |of: &&ClassDef| of.kind == ClassKind::Record;
+    let Some(record) =
+        lookup(registry, &component.type_name, &class.name, &class.imports).filter(is_record)
+    else {
+        return Ok(());
+    };
+    for (path, _) in overrides {
+        let Some(field) = path
+            .strip_prefix(component.name.as_str())
+            .and_then(|rest| rest.strip_prefix('.'))
+        else {
+            continue;
+        };
+        let (mut at, mut rest) = (Some(record), Some(field));
+        while let (Some(of), Some(path)) = (at, rest) {
+            let name = head(path);
+            let mut next = None;
+            with_bases(registry, of, 0, &mut |step| {
+                if let Some(held) = step.components.iter().find(|c| c.name == name) {
+                    next = next.or(Some(lookup(
+                        registry,
+                        &held.type_name,
+                        &step.name,
+                        &step.imports,
+                    )));
+                }
+            });
+            rest = path.split_once('.').map(|(_, below)| below);
+            match (next, rest) {
+                (Some(_), None) => {
+                    return Err(format!(
+                        "`{prefix}{}` is given a value whole, and `{prefix}{path_whole}` gives \
+                         one to a part of it",
+                        component.name,
+                        path_whole = format_args!("{}.{field}", component.name),
+                    ))
+                }
+                (Some(below), Some(_)) => at = below.filter(is_record),
+                (None, _) => at = None,
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether a modifier of something the class does not have is dropped
@@ -1158,7 +1284,7 @@ fn head(name: &str) -> &str {
 }
 
 /// Visit a class and every class it extends, once each.
-fn with_bases(
+pub(super) fn with_bases(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
     depth: usize,

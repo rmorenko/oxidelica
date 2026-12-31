@@ -35,6 +35,7 @@ mod equations;
 mod extents;
 mod external;
 mod files;
+mod heirs_packages;
 
 /// The file a `modelica://` URI names, for the library tests: they ask
 /// whether a resource is read from the library that was named, and
@@ -321,10 +322,12 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // library that declares its own of that name wins.
     let built_in = built_in_classes();
     let made = constrained_packages::made_for(classes);
+    let of_heirs = heirs_packages::made_for(classes);
     let registry: HashMap<&str, &ClassDef> = built_in
         .iter()
         .map(|c| (c.name.as_str(), c))
         .chain(classes.iter().map(|c| (c.name.as_str(), c)))
+        .chain(of_heirs.iter().map(|c| (c.name.as_str(), c)))
         .chain(made.iter().map(|c| (c.name.as_str(), c)))
         .collect();
     // The registry stands for as long as this flattening lasts, so
@@ -435,6 +438,8 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // reads and moves, now that every `when` it can stand in is here.
     impure::lower_draws(&mut model)?;
     crate::check::verify(&model)?;
+    crate::check::whole_values_are_whole(&model, &acc.whole_given)?;
+    crate::check::nothing_is_given_what_varies_more(&model, &constants::is_minted)?;
     // A mistake inside a branch the run may take is a mistake whether
     // or not the run takes it.
     check_the_model_with_its_branches(&model, &acc.conditional)?;
@@ -653,6 +658,8 @@ fn what_a_class_may_hold(
             ));
         }
     }
+
+    restrictions::no_package_extends_a_replaceable(classes, registry)?;
 
     // A `block` is a model whose connectors all have a direction.
     for class in classes.iter().filter(|c| c.kind == ClassKind::Block) {
@@ -3357,6 +3364,8 @@ struct Flat {
     /// Written down here because after flattening a value that was
     /// given and a value that was never written look alike.
     unsupplied: Vec<(String, String)>,
+    /// The `Integer` variables a declaration gives a value.
+    whole_given: HashSet<String>,
     /// Which base classes have been merged into which instance. A
     /// diamond names one of them by two paths, and the specification
     /// says such an element is included once.
