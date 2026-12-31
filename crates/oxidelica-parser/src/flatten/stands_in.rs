@@ -725,6 +725,8 @@ pub(super) fn given_by_the_package(registry: &HashMap<&str, &ClassDef>, class: &
     if let Some(given) = CONSTRAINED.with(|held| held.borrow().as_ref().map(known)) {
         return given;
     }
+    // Kept for every instance, so read as none of them.
+    let _outside = super::enclosing_models::Among::none();
     let mut out: HashMap<String, Given> = HashMap::new();
     let mut held: Vec<(&Constrained, &str, &str)> = registry
         .values()

@@ -804,6 +804,9 @@ pub(super) fn resolve(
             None => expr.clone(),
         },
         Expr::Call(name, args) => {
+            // `S.f` in a class of a package whose `S` was replaced.
+            let replaced = super::components::class_asked_under(registry, name, scope);
+            let name = replaced.as_ref().unwrap_or(name);
             // An argument may legitimately be an aggregate: a frame
             // transform takes an `Orientation`, which is a record of a
             // three-by-three and a three, and its call is kept whole
@@ -923,7 +926,7 @@ pub(super) fn resolve(
                         (!super::inlining::AskedAs::head_is_own_path(&class.name, head)).then(
                             || {
                                 let package = lookup(registry, head, scope, imports)?;
-                                inlining::AskedAs::under(&package.name)
+                                inlining::AskedAs::through(head, package, registry, scope, imports)
                             },
                         )?
                     });

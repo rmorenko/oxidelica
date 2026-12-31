@@ -981,9 +981,88 @@ fn misbuilt_packages(registry: &HashMap<&str, &ClassDef>) -> Vec<(String, String
             }
         }
     }
+    if !package_redeclares_open() {
+        for package in registry.values().filter(|c| c.kind == ClassKind::Package) {
+            out.extend(
+                closed_class_replaced(registry, package).map(|why| (package.name.clone(), why)),
+            );
+        }
+    }
     // The registry gives them in no order of its own.
     out.sort();
     out
+}
+
+/// Whether a package may redeclare what its base did not declare
+/// `replaceable`: `OXIDELICA_PACKAGE_REDECLARES_OPEN=1`, the old reading.
+fn package_redeclares_open() -> bool {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OPEN.get_or_init(|| std::env::var_os("OXIDELICA_PACKAGE_REDECLARES_OPEN").is_some())
+}
+
+/// A class of its base that a package redeclares, in its `extends` or in
+/// its body, and that the base did not declare `replaceable` (7.3). A
+/// model is asked this where it is built, and a package never is.
+fn closed_class_replaced(
+    registry: &HashMap<&str, &ClassDef>,
+    package: &ClassDef,
+) -> Option<String> {
+    let in_the_body: Vec<&str> = package
+        .class_extensions
+        .iter()
+        .map(String::as_str)
+        .chain(
+            package
+                .class_aliases
+                .iter()
+                .filter(|a| a.redeclaration)
+                .map(|a| a.name.as_str()),
+        )
+        .collect();
+    package
+        .extends
+        .iter()
+        .filter(|e| !e.from_base)
+        .find_map(|extend| {
+            let in_the_clause = extend
+                .redeclares
+                .iter()
+                .filter(|r| r.class_level)
+                .map(|r| r.name.as_str());
+            let mut names = in_the_body.iter().copied().chain(in_the_clause).peekable();
+            names.peek()?;
+            let base = lookup(registry, &extend.base, &package.name, &package.imports)?;
+            names.find_map(|name| {
+                // The declaration nearest to the package is the one replaced.
+                let mut nearest: Option<(bool, String)> = None;
+                with_bases(registry, base, 0, &mut |step| {
+                    if nearest.is_some() {
+                        return;
+                    }
+                    let alias = step.class_aliases.iter().find(|a| a.name == name);
+                    let open = alias.map(|a| a.replaceable).or_else(|| {
+                        registry
+                            .get(format!("{}.{name}", step.name).as_str())
+                            .map(|found| found.replaceable)
+                    });
+                    // One redeclared on the way without `replaceable` is
+                    // closed from there on.
+                    let open = open.or_else(|| {
+                        let mut given = step.extends.iter().flat_map(|e| &e.redeclares);
+                        given
+                            .find(|r| r.class_level && r.name == name)
+                            .map(|r| r.replaceable)
+                    });
+                    nearest = open.map(|open| (open, step.name.clone()));
+                });
+                nearest.filter(|(open, _)| !open).map(|(_, of)| {
+                    format!(
+                    "`{}` redeclares `{name}` of `{}`, and `{of}` does not declare it replaceable",
+                    package.name, base.name
+                )
+                })
+            })
+        })
 }
 
 /// Refuse a redeclaration that has nothing to replace, that reaches

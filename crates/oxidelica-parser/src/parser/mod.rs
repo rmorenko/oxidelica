@@ -352,6 +352,7 @@ mod classes;
 mod declarations;
 pub(crate) use declarations::{
     class_redeclares_lost, fill_in, fill_redeclares, inner_redeclares_lost,
+    redeclared_packages_forget,
 };
 mod equations;
 mod expressions;

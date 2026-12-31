@@ -29,6 +29,8 @@ pub(super) fn instantiate(
             class.name
         ));
     }
+    // And with which constants, for the classes written inside this one.
+    let _model = enclosing_models::BuildingModel::of(registry, class, prefix, env, acc)?;
 
     // Along the way, not at the end: a model that runs away never
     // reaches the end. Every instantiation is a look, and the cursor
@@ -218,6 +220,7 @@ pub(super) fn instantiate(
         .collect();
 
     // Every component of this class, in the order it was written.
+    let before_components;
     let Built {
         mut taken,
         mut counted,
@@ -226,33 +229,37 @@ pub(super) fn instantiate(
         mut sizes_here,
         mut local_consts,
         mut broke_something,
-    } = components::instantiate_components(
-        registry,
-        class,
-        prefix,
-        env,
-        acc,
-        depth,
-        &imports,
-        &shadow,
-        &outers,
-        &inners,
-        &local_texts,
-        &inherited,
-        &records_wider_for_fields,
-        &records_here,
-        &redeclares,
-        &component_broken,
-        Built {
-            taken,
-            counted,
-            record_values,
-            sizes,
-            sizes_here,
-            local_consts,
-            broke_something,
-        },
-    )?;
+    } = {
+        before_components = acc.equations.len();
+        components::instantiate_components(
+            registry,
+            class,
+            prefix,
+            env,
+            acc,
+            depth,
+            &imports,
+            &shadow,
+            &outers,
+            &inners,
+            &local_texts,
+            &inherited,
+            &records_wider_for_fields,
+            &records_here,
+            &redeclares,
+            &component_broken,
+            Built {
+                taken,
+                counted,
+                record_values,
+                sizes,
+                sizes_here,
+                local_consts,
+                broke_something,
+            },
+        )?
+    };
+    drop_the_defaults_of_given_records(class, prefix, env, acc, before_components, &record_values);
 
     // The class's own declarations are in by now, and so are the
     // declarations of everything they hold: an equation may name an
@@ -809,6 +816,16 @@ fn instantiate_bases(
         // instance two of every variable its base declares and two of
         // every equation.
         if !acc.extended.insert((prefix.to_string(), base.name.clone())) {
+            let written = extend.modifiers.iter().map(|(name, value)| {
+                let value = substitute_class_constants(value, registry, scope, imports, shadow);
+                (name.clone(), prefix_expr(&value, prefix, outers))
+            });
+            let second: Vec<_> = env.overrides.iter().cloned().chain(written).collect();
+            let key = (prefix.to_string(), base.name.clone());
+            if let Some(first) = acc.extended_with.get(&key) {
+                both_paths_agree(registry, base, first, &second, &acc.const_values)
+                    .map_err(|why| format!("`{}` {why}", class.name))?;
+            }
             continue;
         }
         let mut base_redeclares = Vec::new();
@@ -969,10 +986,18 @@ fn instantiate_bases(
         // means false, whatever the base it extends says about that
         // field. Both end up in this list and the reader takes the
         // first of the two, so the site's go first.
+        let in_the_body: Vec<(String, Expr)> = values_of_body_redeclares(class)
+            .into_iter()
+            .map(|(name, value)| {
+                let value = substitute_class_constants(&value, registry, scope, imports, shadow);
+                (name, prefix_expr(&value, prefix, outers))
+            })
+            .collect();
         let mods: Vec<(String, Expr)> = env
             .overrides
             .iter()
             .cloned()
+            .chain(in_the_body.iter().cloned())
             .chain(extend.modifiers.iter().map(|(n, e)| {
                 let e = substitute_class_constants(e, registry, scope, imports, shadow);
                 let e = prefix_expr(&e, prefix, outers);
@@ -1037,8 +1062,167 @@ fn instantiate_bases(
             false => inlining::AskedAs::extending(&extend.base, base, registry, scope, imports),
         };
         instantiate(registry, base, prefix, &base_env, acc, depth + 1)?;
+        if !paths_unheld() {
+            let key = (prefix.to_string(), base.name.clone());
+            acc.extended_with.insert(key, mods);
+        }
     }
 
+    Ok(())
+}
+
+/// What the redeclarations in the body of a class write on the elements
+/// of its bases: `extends A; redeclare Real x(start = 1) = 6;`. The type
+/// was taken and the value dropped, and `x` kept what the base says.
+/// `OXIDELICA_BODY_REDECLARED_VALUES_LOST=1` gives the old reading back.
+fn values_of_body_redeclares(class: &ClassDef) -> Vec<(String, Expr)> {
+    static LOST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *LOST.get_or_init(|| std::env::var_os("OXIDELICA_BODY_REDECLARED_VALUES_LOST").is_some()) {
+        return Vec::new();
+    }
+    let mut written = Vec::new();
+    for held in class.components.iter().filter(|held| held.redeclaration) {
+        let fixed = held.fixed.map(Expr::Bool).or(held.fixed_expr.clone());
+        for (attribute, value) in [
+            ("", held.binding.clone()),
+            (".start", held.start.clone()),
+            (".fixed", fixed),
+            (".min", held.min.clone()),
+            (".max", held.max.clone()),
+            (".nominal", held.nominal.clone()),
+        ] {
+            if let Some(value) = value {
+                written.push((format!("{}{attribute}", held.name), value));
+            }
+        }
+    }
+    written
+}
+
+/// Whether the fields of a record given a value whole keep the equations
+/// of their own defaults: `OXIDELICA_RECORD_DEFAULTS_STAND=1`, the old
+/// reading.
+fn record_defaults_stand() -> bool {
+    static STAND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STAND.get_or_init(|| std::env::var_os("OXIDELICA_RECORD_DEFAULTS_STAND").is_some())
+}
+
+/// Take away what the fields of a record declare for themselves, where
+/// the record is given a value whole.
+///
+/// `record C Real x; Real w = 4; end C;` and `C p = C(6, 5)` settle
+/// `p.w` once, by the value: the default is for a record given none. Both
+/// were written out, and the model had one equation too many. A field a
+/// modifier writes keeps its equation, and the count goes on refusing it.
+fn drop_the_defaults_of_given_records(
+    class: &ClassDef,
+    prefix: &str,
+    env: &Env,
+    acc: &mut Flat,
+    from: usize,
+    given: &[(String, Expr, bool)],
+) {
+    if given.is_empty() || record_defaults_stand() {
+        return;
+    }
+    let reaches = |written: &str, field: &str| {
+        field
+            .strip_prefix(written)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    let added = acc.equations.split_off(from);
+    acc.equations.extend(added.into_iter().filter(|equation| {
+        let Expr::Ref(path) = &equation.lhs else {
+            return true;
+        };
+        let Some((element, field)) = path
+            .strip_prefix(prefix)
+            .and_then(|local| local.split_once('.'))
+        else {
+            return true;
+        };
+        let name = element.split('[').next().unwrap_or(element);
+        if !given.iter().any(|(record, _, _)| record == name) {
+            return true;
+        }
+        let on_the_declaration = class
+            .components
+            .iter()
+            .filter(|c| c.name == name)
+            .flat_map(|c| &c.modifiers)
+            .any(|(written, _)| reaches(written, field));
+        let from_outside = env.overrides.iter().any(|(written, _)| {
+            written
+                .strip_prefix(name)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|written| reaches(written, field))
+        });
+        on_the_declaration || from_outside
+    }));
+}
+
+/// Whether a base reached by two paths keeps what the first wrote on it,
+/// whatever the second says: `OXIDELICA_BASE_PATHS_UNHELD=1`, the old
+/// reading.
+fn paths_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_BASE_PATHS_UNHELD").is_some())
+}
+
+/// Refuse a base that two `extends` bring with different values.
+///
+/// An element inherited twice is one element only where both are
+/// identical (7.1). `extends A(k = 6); extends A(k = 3);` kept the first
+/// and said nothing of the second. Judged only where both values are
+/// known: one that is not says nothing.
+fn both_paths_agree(
+    registry: &HashMap<&str, &ClassDef>,
+    base: &ClassDef,
+    first: &[(String, Expr)],
+    second: &[(String, Expr)],
+    known: &HashMap<String, f64>,
+) -> Result<(), String> {
+    let given = |list: &[(String, Expr)], name: &str| {
+        let (_, value) = list.iter().find(|(written, _)| written == name)?;
+        const_eval(value, known)
+    };
+    let written = |list: &[(String, Expr)], name: &str| list.iter().any(|(held, _)| held == name);
+    let mut declared: Option<Vec<Component>> = None;
+    for (name, _) in first.iter().chain(second) {
+        let same = || -> Option<bool> {
+            let (one, other) = (written(first, name), written(second, name));
+            if one && other {
+                return Some(given(first, name)? == given(second, name)?);
+            }
+            None
+        };
+        if same() == Some(true) {
+            continue;
+        }
+        let held = declared
+            .get_or_insert_with(|| super::inlining::with_inherited_components(base, registry))
+            .iter()
+            .find(|c| c.name == name.split('.').next().unwrap_or(name));
+        let Some(held) = held else { continue };
+        // The path that writes nothing leaves the declaration's value.
+        let default = || match name.contains('.') {
+            true => None,
+            false => const_eval(held.binding.as_ref()?, known),
+        };
+        let value = |list: &[(String, Expr)]| match written(list, name) {
+            true => given(list, name),
+            false => default(),
+        };
+        if let (Some(one), Some(other)) = (value(first), value(second)) {
+            if one != other {
+                return Err(format!(
+                    "inherits `{name}` of `{}` twice, as {one} and as {other}, and an element \
+                     inherited twice has to be the same both times",
+                    base.name
+                ));
+            }
+        }
+    }
     Ok(())
 }
 

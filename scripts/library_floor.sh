@@ -4168,7 +4168,16 @@ fi
 # 2049212597. Expansions, bodies, points, newtons and jacobians are the
 # same to the digit, and the run lists line for line. The band is not
 # moved.
-WORK_NAMES=2049212597
+#
+# Moved to 1847224747 on 2026-12-31 for the patches that let a class read
+# the constants of the instance it is written in, a record the values of
+# its own fields, and a package written short its own values: 9.9% down,
+# past the standing rule of 5%, so it moves on Roman's word alone. One
+# binary, its twenty-three switches thrown and not
+# (/tmp/m907/W_off.txt, W_on.txt), printed 2049280125 and 1847224747.
+# Points, newtons and jacobians are the same to the digit, and the run
+# lists line for line. The band is not moved.
+WORK_NAMES=1847224747
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

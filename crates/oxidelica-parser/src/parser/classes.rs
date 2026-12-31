@@ -268,7 +268,11 @@ impl Parser {
                     && of_a_class
                     && std::env::var_os("OXIDELICA_SHORT_MODELS_FORGET").is_none();
             let writes_more = whole && !(redeclares.is_empty() && broken.is_empty());
-            let names_settle = whole && self.holder == ClassKind::Package;
+            // A package made in a model names the model's constants, and
+            // those are in view of a class written there: `package P2 =
+            // P0(k = 2*c)`.
+            let names_settle = whole && self.holder == ClassKind::Package
+                || of_a_package && !crate::flatten::enclosing_models::unseen();
             // `redeclare model T = T6;` in the body of a package is the same
             // class said short, and a package hands its own to nobody by
             // the road a model's body has: `P2.T` was the base's `T`.
@@ -307,6 +311,7 @@ impl Parser {
                     name,
                     partial,
                     encapsulated,
+                    written_short: true,
                     replaceable: replaceable && short_heard,
                     constraint: constrained_by
                         .filter(|_| !crate::flatten::handed_classes_bare())
@@ -347,6 +352,7 @@ impl Parser {
                     name,
                     partial,
                     encapsulated,
+                    written_short: true,
                     extends: vec![Extend {
                         base: target,
                         modifiers,
@@ -364,6 +370,25 @@ impl Parser {
                     }],
                     ..ClassDef::empty()
                 })));
+            }
+            // A package a model calls `replaceable`, or puts in the place of
+            // one, is a second name still, and a second name has nowhere to
+            // carry the 6 of `P0(k = 6)`.
+            let mut target = target;
+            if of_a_package
+                && !modifiers.is_empty()
+                && broken.is_empty()
+                && !super::redeclared_packages_forget()
+            {
+                let at = self.pos;
+                target = self.mint_package(
+                    &name,
+                    at,
+                    target,
+                    &mut modifiers,
+                    final_modifiers,
+                    &mut redeclares,
+                );
             }
             return Ok(ClassItem::Alias(ClassAlias {
                 name,
@@ -753,6 +778,7 @@ impl Parser {
             kind,
             name,
             class_extensions,
+            written_short: false,
             partial,
             encapsulated,
             protected: false,

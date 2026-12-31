@@ -318,7 +318,9 @@ pub(super) fn instantiate_components(
             .or_else(|| component.binding.clone().map(|e| (e, false)));
 
         let mut component = component.clone();
-        if let Some(theirs) = type_asked_under(registry, &component.type_name, scope) {
+        if let Some(theirs) = type_asked_under(registry, &component.type_name, scope)
+            .or_else(|| class_asked_under(registry, &component.type_name, scope))
+        {
             component.type_name = theirs;
         }
         if let Some(value) = settled.get(&component.name) {
@@ -338,6 +340,7 @@ pub(super) fn instantiate_components(
         // come first so they win over the original declaration's.
         let mut extra_modifiers = Vec::new();
         let mut redeclared_each: Vec<String> = Vec::new();
+        let mut held_to = None;
         let mut child_redeclares = Vec::new();
         let mut inside = super::statements::alias_redeclares_at(&component.type_name, prefix);
         let mut own_redeclares = component.redeclares.clone();
@@ -346,7 +349,8 @@ pub(super) fn instantiate_components(
         {
             let redeclare = redeclare.as_ref();
             check_redeclare(registry, class, &component, redeclare)?;
-            same_lengths(&component, redeclare)?;
+            held_to = redeclared_lengths(&component, redeclare, prefix, outers, &acc.const_values)?
+                .map(|lengths| (lengths, other_lengths(redeclare)));
             inside = redeclare.inside.clone();
             // What the default wrote goes with the default, where a
             // constraining clause says what every replacement is given.
@@ -471,6 +475,10 @@ pub(super) fn instantiate_components(
             &sizes_here,
             &local_consts,
         )?;
+        // The lengths a type brings of its own come after these.
+        if let Some((_, why)) = held_to.filter(|(lengths, _)| !sizes.starts_with(lengths)) {
+            return Err(why);
+        }
         if !sizes.is_empty() {
             acc.sizes
                 .push((format!("{prefix}{}", component.name), sizes.clone()));
@@ -879,6 +887,43 @@ fn type_asked_under(
     let under = super::inlining::asked_as_package(registry, wrote)?;
     let found = lookup(registry, named, &under, &[])?;
     (found.kind == ClassKind::Type && found.name != declared.name).then(|| found.name.clone())
+}
+
+/// The class `S.A` is where a package on the mark has put another package
+/// in the place of the `replaceable package S` this class is written
+/// beside: `package P2 = P1(redeclare package S = P8)` and an `S.A a` in
+/// the `T` of `P1`, asked for as `P2.T`. The constants of `S` were read
+/// from `P8` and its classes from what `P1` declares.
+/// `OXIDELICA_REPLACED_PACKAGES_KEEP_CLASSES=1` keeps the old reading.
+pub(super) fn class_asked_under(
+    registry: &HashMap<&str, &ClassDef>,
+    named: &str,
+    scope: &str,
+) -> Option<String> {
+    match named.contains('.') {
+        true => target_asked_under(registry, named, scope),
+        false => None,
+    }
+}
+
+/// The switch of [`class_asked_under`].
+pub(super) fn replaced_packages_keep_classes() -> bool {
+    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| std::env::var_os("OXIDELICA_REPLACED_PACKAGES_KEEP_CLASSES").is_some())
+}
+
+/// The same for what a short class stands for, which may be the package
+/// itself: `package X = S`.
+pub(super) fn target_asked_under(
+    registry: &HashMap<&str, &ClassDef>,
+    named: &str,
+    scope: &str,
+) -> Option<String> {
+    if replaced_packages_keep_classes() {
+        return None;
+    }
+    let path = super::constants::in_the_package_redeclared(registry, named, scope)?;
+    lookup(registry, &path, "", &[]).map(|_| path)
 }
 
 /// Whether what is written further out for a member of an array of
@@ -2351,7 +2396,7 @@ pub(super) fn instantiate_one(
 /// the modifier descends, is what carries it across - and only where
 /// the name resolves to something with a different, fuller name of its
 /// own, so a name already whole or a local one is left alone.
-fn resolve_call_names(
+pub(super) fn resolve_call_names(
     expr: &Expr,
     registry: &HashMap<&str, &ClassDef>,
     scope: &str,
@@ -2739,16 +2784,51 @@ fn settle_fixed(flat: &mut Component, value: Expr) {
     }
 }
 
-/// Holds the lengths a redeclaration repeats to those it replaces
-/// (6.4): `redeclare D a[2]` on `replaceable A a[2]`. Lengths that are
-/// not the same as written are not worked out here, and are refused
-/// rather than taken for the ones of the declaration.
-fn same_lengths(component: &Component, redeclare: &Redeclare) -> Result<(), String> {
-    if redeclare.dimensions.is_empty() || redeclare.dimensions == component.dimensions {
-        return Ok(());
-    }
-    Err(format!(
+/// Whether the lengths of a redeclaration are held to the declaration by
+/// their spelling: `OXIDELICA_REDECLARED_LENGTHS_AS_WRITTEN=1`, the old
+/// reading.
+pub(super) fn lengths_as_written() -> bool {
+    static WRITTEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *WRITTEN.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_LENGTHS_AS_WRITTEN").is_some())
+}
+
+fn other_lengths(redeclare: &Redeclare) -> String {
+    format!(
         "`redeclare {} {}` writes other lengths than the declaration it replaces",
         redeclare.type_name, redeclare.name
-    ))
+    )
+}
+
+/// The lengths a redeclaration writes, `redeclare D a[2]` on `replaceable
+/// A a[n]`, for the declaration to be held to once it is measured (6.4).
+/// Nothing where it writes none, or the very same. One that comes to no
+/// number is refused rather than taken for the declaration's.
+fn redeclared_lengths(
+    component: &Component,
+    redeclare: &Redeclare,
+    prefix: &str,
+    outers: &HashMap<String, String>,
+    known: &HashMap<String, f64>,
+) -> Result<Option<Vec<i64>>, String> {
+    let same = |own: &Expr, other: &Expr| {
+        own == other || !lengths_as_written() && prefix_expr(own, prefix, outers) == *other
+    };
+    let (own, other) = (&component.dimensions, &redeclare.dimensions);
+    let as_many = own.len() == other.len();
+    if other.is_empty() || as_many && own.iter().zip(other).all(|(own, other)| same(own, other)) {
+        return Ok(None);
+    }
+    if !as_many || lengths_as_written() {
+        return Err(other_lengths(redeclare));
+    }
+    other
+        .iter()
+        .map(|length| {
+            const_eval(length, known)
+                .filter(|length| length.fract() == 0.0)
+                .map(|length| length as i64)
+        })
+        .collect::<Option<Vec<i64>>>()
+        .map(Some)
+        .ok_or_else(|| other_lengths(redeclare))
 }

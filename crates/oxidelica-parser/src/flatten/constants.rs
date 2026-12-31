@@ -14,7 +14,7 @@ use std::cell::RefCell;
 
 /// How far a constant may reach through others before this gives up.
 /// A chain of a few is ordinary; a longer one is a sign of a circle.
-const MAX_CONSTANT_DEPTH: usize = 8;
+pub(super) const MAX_CONSTANT_DEPTH: usize = 8;
 
 /// Value of a constant declared inside a class: `Constants.pi`.
 ///
@@ -44,6 +44,11 @@ pub(super) fn class_constant_at(
         // media parameter is refused.
         return record_constant_field(registry, class_path, member, scope, imports, depth);
     };
+    // And one of an inherited package is read with the constants of the
+    // package that inherits it.
+    let _through = inlining::path_through(class_path, class, registry, scope, imports)
+        .and_then(|path| inlining::AskedAs::under(path.rsplit_once('.')?.0));
+    let _number = _through.as_ref().map(|_| SettlingParameter::now());
     // An enumeration literal is the position it was declared at.
     if let Some(index) = class.enumeration.iter().position(|l| l == member) {
         return Some(index as f64 + 1.0);
@@ -91,6 +96,7 @@ pub(super) fn class_constant_at(
                 if let Some(value) = binding.as_ref().and_then(|expr| {
                     const_eval(expr, &values)
                         .or_else(|| measured_constant(expr, constants, &values))
+                        .or_else(|| const_eval(&elements_read(expr, constants, &values)?, &values))
                 }) {
                     values.insert(name.clone(), value);
                     progress = true;
@@ -184,7 +190,9 @@ fn record_constant_field(
     // `gap.L0.d`, not as the digit the modifier happened to say.
     let (owner, component) = match path.rsplit_once('.') {
         Some((owner_path, component_name)) => {
-            let owner = lookup(registry, owner_path, scope, imports)?;
+            let Some(owner) = lookup(registry, owner_path, scope, imports) else {
+                return field_further_down(registry, path, field, scope, imports, depth);
+            };
             // A name with a head may be a parameter as well: the run
             // is not asked to give a value to a package's own.
             let held = declared_record(registry, owner, component_name, false)?;
@@ -195,6 +203,10 @@ fn record_constant_field(
         // asked to give a value to.
         None => enclosing_record_constant(registry, path, scope)?,
     };
+    // A list of records has a field in each of them, and no one value.
+    if !component.dimensions.is_empty() && !record_rows_unread() {
+        return None;
+    }
     let component = &component;
     // The value the modifier list gives the field, worked out under
     // the package that holds the record: `R_s = 287.117` is a literal,
@@ -212,7 +224,13 @@ fn record_constant_field(
         );
         const_eval(&settled, &HashMap::new())
     };
-    if let Some((_, value)) = component.modifiers.iter().find(|(name, _)| name == field) {
+    let of_the_declaration = component
+        .modifiers
+        .iter()
+        .find(|(name, _)| name == field)
+        // What is written further out has the last word.
+        .filter(|_| !record_overrides::written_over(registry, owner, &component.name, 0));
+    if let Some((_, value)) = of_the_declaration {
         if let Some(number) = read(value) {
             return Some(number);
         }
@@ -238,7 +256,207 @@ fn record_constant_field(
         .find(|c| c.name == field)?
         .binding
         .as_ref()?;
-    read(declared)
+    read(&default_of_a_constant(
+        registry, owner, component, record, declared,
+    ))
+}
+
+/// Whether a field of a record inside a record constant is left unread:
+/// `OXIDELICA_RECORDS_INSIDE_UNREAD=1`, the old reading.
+fn records_inside_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_RECORDS_INSIDE_UNREAD").is_some())
+}
+
+thread_local! {
+    /// The names the constants of a class type go by, while the registry
+    /// stands.
+    pub(super) static RECORD_CONSTANTS: RefCell<Option<std::collections::HashSet<String>>> =
+        const { RefCell::new(None) };
+}
+
+/// Whether anything in the registry could be the constant a path names.
+///
+/// Nearly every path that asks is of a component of the model, `mp.p` of
+/// a transistor, and a search for its constant walks out of every package
+/// around the function that reads it. The name alone says there is none.
+fn names_a_record_constant(registry: &HashMap<&str, &ClassDef>, path: &str) -> bool {
+    let name = path.rsplit('.').next().unwrap_or(path);
+    RECORD_CONSTANTS.with(|held| {
+        held.borrow_mut()
+            .get_or_insert_with(|| {
+                registry
+                    .values()
+                    .flat_map(|class| &class.components)
+                    .filter(|held| {
+                        held.variability == Variability::Constant
+                            && !super::is_primitive(&held.type_name)
+                    })
+                    .map(|held| held.name.clone())
+                    .collect()
+            })
+            .contains(name)
+    })
+}
+
+/// A field of a record that is itself a field of a record constant,
+/// `A.o.i.x`: the constant is `A.o`, and the rest is walked through its
+/// value one field at a time.
+fn field_further_down(
+    registry: &HashMap<&str, &ClassDef>,
+    path: &str,
+    field: &str,
+    scope: &str,
+    imports: &[(String, String)],
+    depth: usize,
+) -> Option<f64> {
+    if records_inside_unread() {
+        return None;
+    }
+    let (owner, held, below) = path.rmatch_indices('.').find_map(|(at, _)| {
+        let (constant, below) = (&path[..at], &path[at + 1..]);
+        if !names_a_record_constant(registry, constant) {
+            return None;
+        }
+        let (owner, held) = match constant.rsplit_once('.') {
+            Some((holder, name)) => {
+                let owner = lookup(registry, holder, scope, imports)?;
+                (owner, declared_record(registry, owner, name, true)?)
+            }
+            None => enclosing_record_constant(registry, constant, scope)?,
+        };
+        Some((owner, held, below))
+    })?;
+    if !held.dimensions.is_empty() {
+        return None;
+    }
+    let mut record = lookup(registry, &held.type_name, &owner.name, &owner.imports)
+        .filter(|of| of.kind == ClassKind::Record)?;
+    let mut constants = Vec::new();
+    gather_package_constants(registry, owner, 0, &mut constants);
+    let mut value = constants
+        .into_iter()
+        .find(|(known, _)| *known == held.name)
+        .and_then(|(_, value)| value);
+    let mut parts = below.split('.').chain(std::iter::once(field)).peekable();
+    while let Some(part) = parts.next() {
+        let members = super::record_fields::record_components(registry, record, 0);
+        let member = members.iter().find(|member| member.name == part)?;
+        let mut given: HashMap<String, Expr> = HashMap::new();
+        match &value {
+            None => {}
+            Some(Expr::Call(called, args)) => {
+                lookup(registry, called, &owner.name, &owner.imports)
+                    .filter(|of| of.kind == ClassKind::Record)?;
+                for (at, arg) in args.iter().enumerate() {
+                    match arg {
+                        Expr::NamedArg(name, value) => {
+                            given.insert(name.clone(), value.as_ref().clone());
+                        }
+                        by_place => {
+                            given.insert(members.get(at)?.name.clone(), by_place.clone());
+                        }
+                    }
+                }
+            }
+            Some(Expr::Ref(other)) => {
+                given.insert(part.to_string(), Expr::Ref(format!("{other}.{part}")));
+            }
+            Some(_) => return None,
+        }
+        value = match given.get(part) {
+            Some(value) => Some(value.clone()),
+            None => {
+                let declared = member
+                    .binding
+                    .clone()
+                    .or_else(|| written_by_modifiers(registry, record, member));
+                declared.map(|own| {
+                    arrays::in_the_records_terms(&own, record, &members, registry, &given)
+                })
+            }
+        };
+        if parts.peek().is_some() {
+            record = lookup(registry, &member.type_name, &record.name, &record.imports)
+                .filter(|of| of.kind == ClassKind::Record)?;
+        }
+    }
+    let settled = substitute_at(
+        &value?,
+        registry,
+        &owner.name,
+        &owner.imports,
+        &[],
+        depth + 1,
+        true,
+    );
+    const_eval(&settled, &HashMap::new())
+}
+
+/// The default of a field of a record constant, read by what the
+/// constant gives the fields beside it: see `in_the_records_terms`.
+fn default_of_a_constant(
+    registry: &HashMap<&str, &ClassDef>,
+    owner: &ClassDef,
+    component: &Component,
+    record: &ClassDef,
+    declared: &Expr,
+) -> Expr {
+    if arrays::defaults_read_outside() {
+        return declared.clone();
+    }
+    let held = super::record_fields::record_components(registry, record, 0);
+    let mut given: HashMap<String, Expr> = HashMap::new();
+    if held
+        .iter()
+        .any(|member| arrays::names_a_member(declared, &member.name))
+    {
+        let mut constants = Vec::new();
+        gather_package_constants(registry, owner, 0, &mut constants);
+        let binding = constants
+            .into_iter()
+            .find(|(known, _)| *known == component.name)
+            .and_then(|(_, held)| held);
+        if let Some(Expr::Call(_, args)) = binding {
+            for (at, arg) in args.into_iter().enumerate() {
+                match arg {
+                    Expr::NamedArg(name, value) => {
+                        given.insert(name, value.as_ref().clone());
+                    }
+                    by_place => {
+                        if let Some(member) = held.get(at) {
+                            given.insert(member.name.clone(), by_place);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if record_overrides::parts_forget() {
+        return arrays::in_the_records_terms(declared, record, &held, registry, &given);
+    }
+    // A record inside may be given its value by modifiers alone.
+    for member in &held {
+        if member.binding.is_none() && !given.contains_key(&member.name) {
+            if let Some(own) = written_by_modifiers(registry, record, member) {
+                let own = arrays::in_the_records_terms(&own, record, &held, registry, &given);
+                given.insert(member.name.clone(), own);
+            }
+        }
+    }
+    let value = arrays::in_the_records_terms(declared, record, &held, registry, &given);
+    fields_taken(registry, owner, &value)
+}
+
+/// A value with the fields it takes of constructors read out of them.
+fn fields_taken(registry: &HashMap<&str, &ClassDef>, writer: &ClassDef, value: &Expr) -> Expr {
+    let value = value.map_children(&mut |child| fields_taken(registry, writer, child));
+    match &value {
+        Expr::Member(of, field) if matches!(of.as_ref(), Expr::Call(..)) => {
+            field_of_a_value(registry, writer, of, field).unwrap_or(value)
+        }
+        _ => value,
+    }
 }
 
 /// A field of a record constant whose value was written as a whole,
@@ -322,11 +540,15 @@ fn record_binding_field(
             let record = lookup(registry, called, &owner.name, &owner.imports)
                 .filter(|of| of.kind == ClassKind::Record)?;
             let fields = record_fields_of(registry, record, 0);
-            if fields.len() != args.len() {
+            // Fewer than the fields leaves the last ones to their
+            // declarations.
+            if fields.len() != args.len()
+                && (record_overrides::unread() || fields.len() < args.len())
+            {
                 return None;
             }
             let place = fields.iter().position(|known| known == field)?;
-            args[place].clone()
+            args.get(place)?.clone()
         }
     };
     const_eval(&wanted, &HashMap::new())
@@ -388,6 +610,13 @@ fn enclosing_record_constant<'a>(
 ) -> Option<(&'a ClassDef, Component)> {
     let mut prefix = scope;
     loop {
+        if prefix != scope
+            && registry
+                .get(prefix)
+                .is_some_and(|of| super::enclosing_models::holds_the_record(registry, of, name))
+        {
+            return None;
+        }
         if let Some(owner) = registry
             .get(prefix)
             .filter(|owner| owner.kind == ClassKind::Package)
@@ -419,6 +648,74 @@ fn enclosing_record_constant<'a>(
             }
         }
         prefix = prefix.rsplit_once('.')?.0;
+    }
+}
+
+/// Whether an element of a list is left unread in the value of another
+/// constant: `OXIDELICA_LIST_ELEMENTS_UNREAD=1`, the old reading.
+fn list_elements_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_LIST_ELEMENTS_UNREAD").is_some())
+}
+
+/// A constant's value with the elements it takes of the lists beside it
+/// put in, `constant Real k = c[2]`, or nothing where it takes none.
+pub(super) fn elements_read(
+    value: &Expr,
+    constants: &[(String, Option<Expr>)],
+    values: &HashMap<String, f64>,
+) -> Option<Expr> {
+    let mut takes = false;
+    value.for_each(&mut |inner| takes |= matches!(inner, Expr::Index(..)));
+    if !takes || list_elements_unread() {
+        return None;
+    }
+    fn read(
+        value: &Expr,
+        constants: &[(String, Option<Expr>)],
+        values: &HashMap<String, f64>,
+    ) -> Option<Expr> {
+        let Expr::Index(of, subscripts) = value else {
+            return None;
+        };
+        let mut held = match &**of {
+            Expr::Ref(name) => {
+                let (_, held) = constants.iter().find(|(known, _)| known == name)?;
+                held.clone()?
+            }
+            // The list itself, where the name was read already.
+            list => list.clone(),
+        };
+        for subscript in subscripts {
+            let items = match held {
+                Expr::Array(items) => items,
+                Expr::MatrixRows(rows) => rows.into_iter().map(Expr::Array).collect(),
+                _ => return None,
+            };
+            let subscript = put_in(&ends_at(subscript, items.len()), constants, values);
+            let at = const_eval(&subscript, values).filter(|at| at.fract() == 0.0 && *at >= 1.0)?;
+            held = items.into_iter().nth(at as usize - 1)?;
+        }
+        Some(held)
+    }
+    fn put_in(
+        value: &Expr,
+        constants: &[(String, Option<Expr>)],
+        values: &HashMap<String, f64>,
+    ) -> Expr {
+        read(value, constants, values)
+            .unwrap_or_else(|| value.map_children(&mut |child| put_in(child, constants, values)))
+    }
+    Some(put_in(value, constants, values))
+}
+
+/// A subscript with `end` said as the length it stands for.
+fn ends_at(subscript: &Expr, length: usize) -> Expr {
+    match subscript {
+        Expr::EndSubscript => Expr::Number(length as f64),
+        // The `end` of an inner subscript belongs to the inner list.
+        Expr::Index(..) => subscript.clone(),
+        other => other.map_children(&mut |child| ends_at(child, length)),
     }
 }
 
@@ -641,7 +938,7 @@ pub(super) fn class_constant_array_at(
 /// The constants and parameters a package holds, its own and those it
 /// inherits. Bases come first, so a class's own declaration overrides
 /// an inherited one of the same name.
-fn gather_package_constants<'a>(
+pub(super) fn gather_package_constants<'a>(
     registry: &HashMap<&str, &'a ClassDef>,
     class: &'a ClassDef,
     depth: usize,
@@ -667,6 +964,8 @@ fn gather_package_constants<'a>(
             // nothing.
             for (name, value) in &extend.modifiers {
                 if name.contains('.') {
+                    let value = written_whole(registry, class, value);
+                    record_overrides::lay_over(registry, base, name, value, out);
                     continue;
                 }
                 if let Some(held) = out.iter_mut().find(|(existing, _)| existing == name) {
@@ -675,6 +974,7 @@ fn gather_package_constants<'a>(
             }
         }
     }
+    values_from_around(registry, class, depth, out);
     for component in &class.components {
         if matches!(
             component.variability,
@@ -728,6 +1028,7 @@ fn gather_package_constants<'a>(
         if let Some(written) = super::statements::alias_modifiers(&class.name) {
             for (name, value) in written {
                 if name.contains('.') {
+                    record_overrides::lay_over(registry, class, &name, value, out);
                     continue;
                 }
                 if let Some(held) = out.iter_mut().find(|(existing, _)| existing == &name) {
@@ -736,6 +1037,92 @@ fn gather_package_constants<'a>(
             }
         }
     }
+}
+
+/// What a short package gives its constants, read in the class around it.
+///
+/// `package P2 = P0(k = 2*k)` opens no scope of its own, so the `k` on the
+/// right is the one of the class that holds `P2`. Read among the constants
+/// of `P2` it was the `k` being given, and doubled at every asking until
+/// the depth ran out: 98304 for a `k` of 3. Only a name the package has
+/// too is touched, since any other finds its way outwards by itself.
+/// `OXIDELICA_SHORT_VALUES_INSIDE=1` keeps the old reading.
+fn values_from_around(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    depth: usize,
+    out: &mut [(String, Option<Expr>)],
+) {
+    static INSIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *INSIDE.get_or_init(|| std::env::var_os("OXIDELICA_SHORT_VALUES_INSIDE").is_some()) {
+        return;
+    }
+    let given = class.extends.iter().flat_map(|extend| &extend.modifiers);
+    if !class.written_short {
+        // `extends P0(k = 2*k)` in a body does name the `k` it gives, and
+        // that is no value at all.
+        for (name, value) in given {
+            let mut of_itself = false;
+            value.for_each(&mut |inner| of_itself |= matches!(inner, Expr::Ref(n) if n == name));
+            if let Some(held) = out.iter_mut().find(|(n, _)| of_itself && n == name) {
+                held.1 = None;
+            }
+        }
+        return;
+    }
+    for (name, value) in given.filter(|(name, _)| !name.contains('.')) {
+        let mut around: HashMap<String, Option<Expr>> = HashMap::new();
+        value.for_each(&mut |inner| {
+            let Expr::Ref(named) = inner else { return };
+            let head = named.split('.').next().unwrap_or(named);
+            if out.iter().any(|(known, _)| known == head) {
+                if let Some(found) = said_around(registry, &class.name, named, head, depth) {
+                    around.insert(named.clone(), found);
+                }
+            }
+        });
+        if around.is_empty() {
+            continue;
+        }
+        let settled: Option<HashMap<String, Expr>> = around
+            .into_iter()
+            .map(|(name, value)| value.map(|value| (name, value)))
+            .collect();
+        if let Some(held) = out.iter_mut().find(|(existing, _)| existing == name) {
+            held.1 = settled
+                .map(|known| written_whole(registry, class, &substitute_refs(value, &known)));
+        }
+    }
+}
+
+/// The nearest class around a short one that has a constant of the name:
+/// its path, or its value in the instance being built where the class is a
+/// model. `Some(None)` where the value cannot be told.
+fn said_around(
+    registry: &HashMap<&str, &ClassDef>,
+    inside: &str,
+    named: &str,
+    head: &str,
+    depth: usize,
+) -> Option<Option<Expr>> {
+    let mut path = inside;
+    while let Some((holder, _)) = path.rsplit_once('.') {
+        path = holder;
+        let Some(class) = registry.get(holder) else {
+            continue;
+        };
+        if let Some(value) =
+            super::enclosing_models::constant_of_model(registry, class, head, depth + 1)
+        {
+            return Some(value.filter(|_| head == named));
+        }
+        if declared_in(registry, head, holder) {
+            return Some(
+                (class.kind == ClassKind::Package).then(|| Expr::Ref(format!("{holder}.{named}"))),
+            );
+        }
+    }
+    None
 }
 
 /// A name an `extends` modifier gives a constant, written out whole
@@ -797,7 +1184,7 @@ fn written_whole(registry: &HashMap<&str, &ClassDef>, writer: &ClassDef, value: 
 /// of them the same call. That is what `each` means, and it is the
 /// only form the corpus writes: a record array whose elements differ
 /// is given a binding instead, which the caller preferred already.
-fn written_by_modifiers(
+pub(super) fn written_by_modifiers(
     registry: &HashMap<&str, &ClassDef>,
     class: &ClassDef,
     component: &Component,
@@ -813,10 +1200,19 @@ fn written_by_modifiers(
         .filter(|(name, _)| !name.contains('.'))
         .map(|(name, value)| Expr::NamedArg(name.clone(), std::sync::Arc::new(value.clone())))
         .collect();
-    if fields.is_empty() {
-        return None;
+    let further_down = component
+        .modifiers
+        .iter()
+        .filter(|(name, _)| name.contains('.') && !records_inside_unread());
+    // One of a record inside, `o(i(x = 3))`, is laid over what the others
+    // say; an attribute, `x(min = 0)`, is no part of the value.
+    let mut built = (!fields.is_empty()).then(|| Expr::Call(record.name.clone(), fields));
+    for (path, value) in further_down {
+        let laid =
+            record_overrides::with_field(registry, record, built.as_ref(), path, value.clone(), 0);
+        built = laid.or(built);
     }
-    let built = Expr::Call(record.name.clone(), fields);
+    let built = built?;
     // A scalar is the call itself; an array is that call at each of
     // its positions. A length this pass cannot see is no answer at
     // all - better the name it carried than an array of a guessed size.
@@ -945,6 +1341,7 @@ fn record_constant_array_field(
         .modifiers
         .iter()
         .find(|(known, _)| known == field)
+        .filter(|_| !record_overrides::written_over(registry, owner, &component.name, 0))
         .map(|(_, value)| value.clone())
         // What the record was given as a whole, rather than field by
         // field: `extends Base(data = Gas(alow = {...}))` is how every
@@ -954,12 +1351,15 @@ fn record_constant_array_field(
         .or_else(|| record_binding_array(registry, owner, &component.name, field))
         .or_else(|| {
             let record = lookup(registry, &component.type_name, &owner.name, &owner.imports)?;
-            record
+            let declared = record
                 .components
                 .iter()
                 .find(|held| held.name == field)?
                 .binding
-                .clone()
+                .as_ref()?;
+            Some(default_of_a_constant(
+                registry, owner, &component, record, declared,
+            ))
         })?;
     let settled = substitute_at(
         &written,
@@ -971,6 +1371,136 @@ fn record_constant_array_field(
         true,
     );
     matches!(settled, Expr::Array(_)).then_some(settled)
+}
+
+/// Whether a list held by a record constant is left unread in an
+/// expression: `OXIDELICA_RECORD_LISTS_UNREAD=1`, the old reading.
+fn record_lists_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_RECORD_LISTS_UNREAD").is_some())
+}
+
+/// Whether the field of a list of record constants is read only where
+/// each constructor names it, and as one record's where the record
+/// declares a value: `OXIDELICA_RECORD_ROWS_UNREAD=1`, the old reading.
+fn record_rows_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_RECORD_ROWS_UNREAD").is_some())
+}
+
+/// What a field of a record is worth in a value written by `writer`: a
+/// name of another record, or a constructor. One the constructor leaves
+/// out is what the record declares for it.
+fn field_of_a_value(
+    registry: &HashMap<&str, &ClassDef>,
+    writer: &ClassDef,
+    value: &Expr,
+    field: &str,
+) -> Option<Expr> {
+    let (called, args) = match value {
+        Expr::Ref(other) => return Some(Expr::Ref(format!("{other}.{field}"))),
+        Expr::Call(called, args) => (called, args),
+        _ => return None,
+    };
+    let record = lookup(registry, called, &writer.name, &writer.imports)
+        .filter(|of| of.kind == ClassKind::Record)?;
+    let members = super::record_fields::record_components(registry, record, 0);
+    // A `final` field is no input of the constructor (12.6).
+    let whole = args.len() == members.len();
+    let inputs: Vec<&Component> = members.iter().filter(|m| whole || !m.is_final).collect();
+    let mut given: HashMap<String, Expr> = HashMap::new();
+    for (at, arg) in args.iter().enumerate() {
+        match arg {
+            Expr::NamedArg(name, value) => given.insert(name.clone(), value.as_ref().clone()),
+            by_place => given.insert(inputs.get(at)?.name.clone(), by_place.clone()),
+        };
+    }
+    if let Some(value) = given.get(field) {
+        return Some(value.clone());
+    }
+    let member = members.iter().find(|member| member.name == field)?;
+    let declared = member
+        .binding
+        .clone()
+        .or_else(|| written_by_modifiers(registry, record, member))?;
+    Some(arrays::in_the_records_terms(
+        &declared, record, &members, registry, &given,
+    ))
+}
+
+/// The list a record constant holds in one of its fields, `A.v.a` or,
+/// inside the package `A`, `v.a`.
+fn list_of_a_record_constant(
+    registry: &HashMap<&str, &ClassDef>,
+    name: &str,
+    scope: &str,
+    imports: &[(String, String)],
+    depth: usize,
+) -> Option<Expr> {
+    if depth > MAX_CONSTANT_DEPTH || record_lists_unread() {
+        return None;
+    }
+    let (path, field) = name.rsplit_once('.')?;
+    let (owner, held) = match path.rsplit_once('.') {
+        Some((owner, name)) => {
+            let owner = lookup(registry, owner, scope, imports)?;
+            (owner, declared_record(registry, owner, name, true)?)
+        }
+        None => {
+            // Most names that come here are of components, and which
+            // names a class declares is remembered.
+            let mut around = Some(scope);
+            while !declared_in(registry, path, around?) {
+                around = around?.rsplit_once('.').map(|(up, _)| up);
+            }
+            enclosing_record_constant(registry, path, scope)?
+        }
+    };
+    if !held.dimensions.is_empty() {
+        return None;
+    }
+    let record = lookup(registry, &held.type_name, &owner.name, &owner.imports)
+        .filter(|of| of.kind == ClassKind::Record)?;
+    let member = super::record_fields::record_components(registry, record, 0)
+        .into_iter()
+        .find(|member| member.name == field)
+        .filter(|member| !member.dimensions.is_empty())?;
+    let mut constants = Vec::new();
+    gather_package_constants(registry, owner, 0, &mut constants);
+    let value = constants
+        .into_iter()
+        .find(|(known, _)| *known == held.name)
+        .and_then(|(_, value)| value)
+        .unwrap_or_else(|| Expr::Call(record.name.clone(), Vec::new()));
+    let written = field_of_a_value(registry, owner, &value, field)?;
+    let settled = substitute_at(
+        &written,
+        registry,
+        &owner.name,
+        &owner.imports,
+        &[],
+        depth + 1,
+        true,
+    );
+    let list = match settled {
+        Expr::Array(_) => settled,
+        Expr::MatrixRows(rows) => Expr::Array(rows.into_iter().map(Expr::Array).collect()),
+        built if builds_an_array(&built) => built_from_the_gathering(&built, &|_| None)?,
+        _ => return None,
+    };
+    // A value of another length than the field is declared with is no
+    // value of it.
+    let mut at = &list;
+    for dimension in &member.dimensions {
+        let Expr::Array(items) = at else { return None };
+        if let Some(length) = const_eval(dimension, &HashMap::new()) {
+            if length != items.len() as f64 {
+                return None;
+            }
+        }
+        at = items.first()?;
+    }
+    Some(list)
 }
 
 /// An array field of a record constant whose value was written as a
@@ -1147,6 +1677,19 @@ pub(super) fn substitute_class_constants(
 
 /// See [`substitute_class_constants`]; `depth` counts how many
 /// constants deep the question already is.
+/// As [`substitute_class_constants`], counting how many constants deep
+/// the question already is.
+pub(super) fn substitute_deeper(
+    expr: &Expr,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+    shadow: &[&str],
+    depth: usize,
+) -> Expr {
+    substitute_at(expr, registry, scope, imports, shadow, depth, true)
+}
+
 fn substitute_class_constants_at(
     expr: &Expr,
     registry: &HashMap<&str, &ClassDef>,
@@ -1183,14 +1726,26 @@ pub(super) fn a_component_hides_the_package(
             && declared_in(registry, head, scope);
     declared
         && std::env::var_os("OXIDELICA_PACKAGE_OVER_COMPONENT").is_none()
-        && lookup(registry, head, scope, imports)
-            .is_some_and(|found| found.kind == ClassKind::Package)
+        && match lookup(registry, head, scope, imports) {
+            Some(found) => found.kind == ClassKind::Package,
+            // No class goes by it, and what is left outside is a record
+            // constant of a package.
+            None => !constants_over_components(),
+        }
+}
+
+/// Whether a record constant of a package outside is read over the
+/// component of the same name a class declares:
+/// `OXIDELICA_CONSTANT_OVER_COMPONENT=1`, the old reading.
+fn constants_over_components() -> bool {
+    static OVER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OVER.get_or_init(|| std::env::var_os("OXIDELICA_CONSTANT_OVER_COMPONENT").is_some())
 }
 
 /// `I.k` written in a class of a package that declares `replaceable
 /// package I`, where the class was asked for through a package that
 /// redeclares it: the path of the constant in the one that counts there.
-fn in_the_package_redeclared(
+pub(super) fn in_the_package_redeclared(
     registry: &HashMap<&str, &ClassDef>,
     name: &str,
     scope: &str,
@@ -1198,7 +1753,11 @@ fn in_the_package_redeclared(
     if super::inlining::asked_as_mark().is_empty() || super::inlining::redeclared_whole_unheard() {
         return None;
     }
-    let (head, rest) = name.split_once('.')?;
+    // The package named alone, in `package X = S`.
+    let (head, rest) = match name.split_once('.') {
+        Some((head, rest)) => (head, Some(rest)),
+        None => (name, None),
+    };
     let mut wrote = scope;
     let declared = loop {
         if let Some(found) = registry.get(format!("{wrote}.{head}").as_str()) {
@@ -1211,8 +1770,10 @@ fn in_the_package_redeclared(
     }
     let under = super::inlining::asked_as_package(registry, wrote)?;
     let found = lookup(registry, head, &under, &[])?;
-    (found.kind == ClassKind::Package && found.name != declared.name)
-        .then(|| format!("{}.{rest}", found.name))
+    (found.kind == ClassKind::Package && found.name != declared.name).then(|| match rest {
+        Some(rest) => format!("{}.{rest}", found.name),
+        None => found.name.clone(),
+    })
 }
 
 /// See [`substitute_class_constants`]. `settle_calls` says whether a
@@ -1266,6 +1827,7 @@ fn substitute_at(
                     .or_else(|| {
                         field_over_record_array_by_path(registry, name, scope, imports, depth)
                     })
+                    .or_else(|| list_of_a_record_constant(registry, name, scope, imports, depth))
                     .unwrap_or_else(|| expr.clone()),
             }
         }
@@ -1444,6 +2006,9 @@ fn substitute_at(
         }
         Expr::Call(name, args) => {
             let args: Vec<Expr> = args.iter().map(recur).collect();
+            // `S.f` in a class of a package whose `S` was replaced.
+            let replaced = super::components::class_asked_under(registry, name, scope);
+            let name = replaced.as_ref().unwrap_or(name);
             let found = lookup(registry, name, scope, imports)
                 .or_else(|| through_base_imports(registry, name, scope, settle_calls));
             if let Some(builtin) = found.and_then(|class| class.builtin.clone()) {
@@ -1519,6 +2084,13 @@ fn substitute_at(
                         true => None,
                         false => name.rsplit_once('.').and_then(|(head, _)| {
                             let package = lookup(registry, head, scope, imports)?;
+                            if inlining::path_through(head, package, registry, scope, imports)
+                                .is_some()
+                            {
+                                return inlining::AskedAs::through(
+                                    head, package, registry, scope, imports,
+                                );
+                            }
                             (package.kind == ClassKind::Package
                                 && !class.name.starts_with(&format!("{}.", package.name)))
                             .then(|| inlining::AskedAs::under(&package.name))?
@@ -1748,6 +2320,13 @@ fn enclosing_constant_array(
     }
     let mut prefix = scope;
     loop {
+        if let Some(answer) = registry
+            .get(prefix)
+            .filter(|_| prefix != scope)
+            .and_then(|of| super::enclosing_models::constant_of_model(registry, of, name, depth))
+        {
+            return answer.filter(|value| matches!(value, Expr::Array(_)));
+        }
         if let Some(owner) = registry
             .get(prefix)
             .filter(|owner| owner.kind == ClassKind::Package)
@@ -1802,6 +2381,13 @@ fn enclosing_record_constant_whole(
     }
     let mut prefix = scope;
     loop {
+        if prefix != scope
+            && registry
+                .get(prefix)
+                .is_some_and(|of| super::enclosing_models::declares(registry, of, name))
+        {
+            return None;
+        }
         if let Some(owner) = registry
             .get(prefix)
             .filter(|owner| owner.kind == ClassKind::Package)
@@ -1991,7 +2577,9 @@ fn gathering_settled(
                 depth + 1,
                 true,
             );
-            if let Some(number) = const_eval(&settled, &known) {
+            let number = const_eval(&settled, &known)
+                .or_else(|| const_eval(&elements_read(&settled, constants, &known)?, &known));
+            if let Some(number) = number {
                 known.insert(other.clone(), number);
             }
         }
@@ -2299,7 +2887,10 @@ fn as_list(expr: &Expr) -> Option<Expr> {
     }
 }
 
-fn built_from_the_gathering(binding: &Expr, settled: &dyn Fn(&str) -> Option<f64>) -> Option<Expr> {
+pub(super) fn built_from_the_gathering(
+    binding: &Expr,
+    settled: &dyn Fn(&str) -> Option<f64>,
+) -> Option<Expr> {
     // Every name in the shape asked of the walk that already answers
     // numbers - and answers them from a remembered table. Working out
     // the owner's whole gathering here instead would inline an IF97
@@ -2401,12 +2992,16 @@ fn enclosing_constant(
     // the medium a body was reached by, and no other reader may have
     // that answer. Held in the key rather than by passing the cache
     // by, which cost the library an hour of walks it had already made.
+    // And so does the instance being built, where a constant of a model
+    // may stand behind the name.
+    let mark = super::inlining::asked_as_mark();
+    let world = super::enclosing_models::world(registry, &[scope, mark.as_str()]);
     let key = (
         name.to_string(),
         scope.to_string(),
         match SETTLING_PARAMETER.with(|on| on.get()) {
-            false => super::inlining::asked_as_mark(),
-            true => format!("parameter|{}", super::inlining::asked_as_mark()),
+            false => mark + &world,
+            true => format!("parameter|{mark}{world}"),
         },
     );
     if let Some(remembered) = NAMED.with(|named| named.borrow().get(&key).copied()) {
@@ -2502,6 +3097,9 @@ fn constant_of_package(
     if let Some(number) = const_eval(held, &known) {
         return Some(number);
     }
+    if !list_elements_unread() && known.contains_key(name) {
+        return known.get(name).copied();
+    }
     // A sibling named with a dot - `Air.MM`, a field of a record
     // constant of this same package - is written relative to the
     // package and resolves nowhere else. Substituting under the
@@ -2593,12 +3191,30 @@ fn field_over_record_array(
                             &package.imports,
                             depth + 1,
                         ),
-                        Expr::Call(_, args) => args.iter().find_map(|arg| match arg {
-                            Expr::NamedArg(named, value) if named == field => {
-                                const_eval(value, &HashMap::new())
-                            }
-                            _ => None,
-                        }),
+                        Expr::Call(_, args) => args
+                            .iter()
+                            .find_map(|arg| match arg {
+                                Expr::NamedArg(named, value) if named == field => {
+                                    const_eval(value, &HashMap::new())
+                                }
+                                _ => None,
+                            })
+                            .or_else(|| {
+                                if record_rows_unread() {
+                                    return None;
+                                }
+                                let value = field_of_a_value(registry, package, item, field)?;
+                                let settled = substitute_at(
+                                    &value,
+                                    registry,
+                                    &package.name,
+                                    &package.imports,
+                                    &[],
+                                    depth + 1,
+                                    true,
+                                );
+                                const_eval(&settled, &HashMap::new())
+                            }),
                         _ => None,
                     }?;
                     values.push(Expr::Number(value));
@@ -2730,10 +3346,16 @@ fn enclosing_constant_at(
     }
     let mut prefix = scope;
     while let Some((head, _)) = prefix.rsplit_once('.') {
-        if let Some(owner) = registry
-            .get(head)
-            .filter(|owner| owner.kind == ClassKind::Package)
-        {
+        let holder = registry.get(head);
+        if let Some(answer) = holder.and_then(|holder| {
+            super::enclosing_models::constant_of_model(registry, holder, name, depth)
+        }) {
+            return match answer {
+                Some(Expr::Number(value)) => Some(value),
+                _ => None,
+            };
+        }
+        if let Some(owner) = holder.filter(|owner| owner.kind == ClassKind::Package) {
             let mut constants = Vec::new();
             gather_package_constants(registry, owner, 0, &mut constants);
             // What the gathering found is the answer: it walked the
@@ -2792,6 +3414,9 @@ fn enclosing_constant_at(
                 // One built on another settles a round later, so the
                 // rounds run until nothing new comes of them.
                 let known = gathering_settled(registry, owner, &constants, depth);
+                if !list_elements_unread() && known.contains_key(name) {
+                    return known.get(name).copied();
+                }
                 let settled = const_eval(held, &known).or_else(|| {
                     let settled = substitute_at(
                         held,
@@ -3006,7 +3631,7 @@ fn mint_asked_as_constant(
     // thing. The ledger is bounded by what it holds - one entry per
     // constant per medium - unlike a table of everything that is not
     // one.
-    let minted = format!("{under}.{name}");
+    let minted = super::enclosing_models::name_here(format!("{under}.{name}"));
     if let Some(held) = MINTED.with(|held| held.borrow().get(&minted).cloned()) {
         return held.1.is_some().then_some(Expr::Ref(minted));
     }
@@ -3161,10 +3786,16 @@ fn mint_enclosing_constant(
     let mut owner = None;
     let mut at = scope;
     while !at.is_empty() {
-        if let Some(found) = registry
-            .get(at)
-            .filter(|found| found.kind == ClassKind::Package)
-        {
+        let holder = registry.get(at);
+        if at != scope {
+            if let Some(found) =
+                holder.filter(|f| super::enclosing_models::declares(registry, f, name))
+            {
+                owner = Some(found.name.clone());
+                break;
+            }
+        }
+        if let Some(found) = holder.filter(|found| found.kind == ClassKind::Package) {
             let mut constants = Vec::new();
             gather_package_constants(registry, found, 0, &mut constants);
             if constants.iter().any(|(known, _)| known == name) {
@@ -3180,7 +3811,7 @@ fn mint_enclosing_constant(
     if unit.is_empty() || unit == "1" {
         return None;
     }
-    let minted = format!("{under}.{name}");
+    let minted = super::enclosing_models::name_here(format!("{under}.{name}"));
     let agrees = MINTED.with(|held| {
         let mut held = held.borrow_mut();
         match held.get(&minted) {
@@ -3422,7 +4053,7 @@ pub(super) fn mint_local_constant(owner: &str, name: &str, value: f64, unit: &st
     {
         return None;
     }
-    let minted = format!("{owner}.{name}");
+    let minted = super::enclosing_models::name_here(format!("{owner}.{name}"));
     let agrees = MINTED.with(|held| {
         let mut held = held.borrow_mut();
         match held.get(&minted) {

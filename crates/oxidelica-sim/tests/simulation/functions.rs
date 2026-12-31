@@ -5569,7 +5569,7 @@ fn an_extends_clause_redeclares_the_alias_its_own_body_reads() {
 #[test]
 fn the_site_outranks_the_extends_clause_on_an_alias() {
     let result = run(
-        "package I function g input Real x; output Real y; algorithm y := x; end g; end I; \
+        "package I replaceable function g input Real x; output Real y; algorithm y := x; end g; end I; \
          package W extends I; redeclare function extends g algorithm y := 7 * x; end g; end W; \
          package S extends I; redeclare function extends g algorithm y := 5 * x; end g; end S; \
          partial model B replaceable package Medium = I; end B; \

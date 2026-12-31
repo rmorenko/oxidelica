@@ -19,6 +19,13 @@ pub(crate) fn fill_in(
     }
 }
 
+/// Whether a package written short where a class is replaced loses what it
+/// was given: `OXIDELICA_REDECLARED_PACKAGES_FORGET=1`, the old reading.
+pub(crate) fn redeclared_packages_forget() -> bool {
+    static FORGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORGET.get_or_init(|| std::env::var_os("OXIDELICA_REDECLARED_PACKAGES_FORGET").is_some())
+}
+
 /// The same for what the clause redeclares.
 pub(crate) fn fill_redeclares(held: &[Redeclare], inside: &mut Vec<Redeclare>) {
     for redeclare in held {
@@ -553,6 +560,37 @@ impl Parser {
         })))
     }
 
+    /// A package written short in the place of another, `P0(k = 6)`, made
+    /// a class of its own beside the class being read, since a name has
+    /// nowhere to carry the `k`. Answers with the name it was given.
+    pub(super) fn mint_package(
+        &mut self,
+        name: &str,
+        at: usize,
+        base: String,
+        modifiers: &mut Vec<(String, Expr)>,
+        final_modifiers: Vec<String>,
+        redeclares: &mut Vec<Redeclare>,
+    ) -> String {
+        let minted = format!("{name}$redeclared{at}");
+        self.minted.push(ClassDef {
+            kind: ClassKind::Package,
+            name: minted.clone(),
+            written_short: true,
+            extends: vec![Extend {
+                base,
+                modifiers: std::mem::take(modifiers),
+                final_modifiers,
+                redeclares: std::mem::take(redeclares),
+                broken: Vec::new(),
+                from_base: false,
+                protected: false,
+            }],
+            ..ClassDef::empty()
+        });
+        minted
+    }
+
     /// `redeclare [replaceable] Type name(modifiers) [constrainedby C]`
     /// inside a modifier list.
     ///
@@ -602,9 +640,10 @@ impl Parser {
             let mut modifiers = Vec::new();
             let mut each_modifiers = Vec::new();
             let mut inside = Vec::new();
+            let mut finals = Vec::new();
             if self.peek() == &Token::LParen {
                 let broken;
-                (modifiers, inside, each_modifiers, broken, _) = self.modifier_list()?;
+                (modifiers, inside, each_modifiers, broken, finals) = self.modifier_list()?;
                 self.leaves_nothing_out(&broken)?;
             }
             if class_redeclares_lost() {
@@ -642,6 +681,17 @@ impl Parser {
                 };
                 target = held.name.clone();
                 self.minted.push(held);
+            }
+            // `redeclare package Q = P0(k = 6)` is a package with a `k` of
+            // its own (4.5.1), and gave the `k` of `P0`.
+            if of_a_package && !redeclared_packages_forget() {
+                if let Some(held) = &constraint {
+                    fill_in(held, &mut modifiers, &mut each_modifiers);
+                }
+            }
+            if of_a_package && !modifiers.is_empty() && !redeclared_packages_forget() {
+                target = self.mint_package(&name, at, target, &mut modifiers, finals, &mut inside);
+                each_modifiers.clear();
             }
             self.opt_string();
             let redeclare = Redeclare {

@@ -512,6 +512,10 @@ pub struct ClassDef {
     /// extends C`: each replaces the `C` a base of this class declares.
     /// Recorded here because the nested classes leave for the registry.
     pub class_extensions: Vec<String>,
+    /// Whether it was written short, `package P2 = P0(k = 2*k)`. Such a
+    /// class opens no scope of its own, so the `k` on the right is the
+    /// one of the class around it and never the one being given.
+    pub written_short: bool,
     /// Short class definitions: local names for other classes.
     pub class_aliases: Vec<ClassAlias>,
     /// `import` clauses: (local name, qualified target).
@@ -620,6 +624,7 @@ impl ClassDef {
             enumeration: Vec::new(),
             nested: Vec::new(),
             class_extensions: Vec::new(),
+            written_short: false,
             class_aliases: Vec::new(),
             imports: Vec::new(),
             description: None,

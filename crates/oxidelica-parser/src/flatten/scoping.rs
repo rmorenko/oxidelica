@@ -99,16 +99,25 @@ pub(super) fn effective_imports(
             // from it. So the class's own scope answers first, and
             // the site's after - which is what keeps an alias
             // written against a name in view at the site working.
-            None => lookup(registry, &alias.target, class.name.as_str(), &imports)
-                .or_else(|| lookup(registry, &alias.target, scope, &imports))
-                .ok_or_else(|| {
-                    format!(
-                        "unknown class `{}` behind the alias `{}`",
-                        alias.target, alias.name
-                    )
-                })?
-                .name
-                .clone(),
+            // Where the target is `S.A` and the package asked for has
+            // another `S`, it is the `A` of that one.
+            None => match super::components::target_asked_under(
+                registry,
+                &alias.target,
+                class.name.as_str(),
+            ) {
+                Some(path) => path,
+                None => lookup(registry, &alias.target, class.name.as_str(), &imports)
+                    .or_else(|| lookup(registry, &alias.target, scope, &imports))
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown class `{}` behind the alias `{}`",
+                            alias.target, alias.name
+                        )
+                    })?
+                    .name
+                    .clone(),
+            },
         };
         if let (None, Some(redeclare)) = (&alias.constrained_by, replacement) {
             if let Some(replaced) = lookup(registry, &alias.target, class.name.as_str(), &imports) {
@@ -129,6 +138,11 @@ pub(super) fn effective_imports(
                 &alias.name,
                 &redeclare.modifiers,
             )?;
+        }
+        if let Some(name) = replacement.and_then(|_| {
+            super::constrained_packages::left_over(registry, &target, &alias.constraint_modifiers)
+        }) {
+            return Err(not_given(&target, name, &alias.name));
         }
         // What a redeclaration wrote on its target is remembered
         // against the name it gave: `redeclare function
@@ -315,6 +329,14 @@ pub(super) fn effective_imports(
         }
     }
     Ok(imports)
+}
+
+/// A `constrainedby` whose value the package put there was not given.
+pub(super) fn not_given(package: &str, constant: &str, replaced: &str) -> String {
+    format!(
+        "`{package}` replaces `{replaced}`, whose `constrainedby` gives it `{constant}`, \
+         and which package that is could not be told before the model was built"
+    )
 }
 
 /// Collect the `inner` declarations of a class and of its bases.

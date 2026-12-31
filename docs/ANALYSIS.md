@@ -103944,3 +103944,62 @@ Each of these is in `main` at 2ca59d01 and mended only in patches that are parke
 Two more have no patch. In `package S = P0(k = 2*c)` a package that inherits `S` and gives `c` another value goes on
 reading the old one. And `package Z extends S`, or a function that does, is accepted where `S` is replaceable, although
 7.1.4 wants a base that is not: the check is asked of the classes that are instantiated and of no others.
+
+## Shift m908: the repaired stack lands, and what it stood beside
+
+### The stack of chapters 6 and 7 is in
+
+Twelve patches in one commit, on Roman's word for the centre of names: 2049212597 to 1847224747, 9.9% down where the
+standing rule stops at 5%. Nothing the corpus runs has moved. The pair is of one binary with twenty-three switches
+thrown and not (`/tmp/m907/W_off.txt`, `W_on.txt`): 1002 flatten and 878 run in both, line for line, with points, Newton
+iterations, Jacobians and damped trials equal. The tree that was pushed printed the same counts on its own preflight
+(`/tmp/m908/preflight.txt`). What has moved is the small models: of 1203 probes 1125 come out right, where `main` had
+530 (`/tmp/m908/grids.txt`).
+
+The three giants were the last thing missing, and they agree as well (`/tmp/m908/h3.txt` against `/tmp/m906/h3.txt`).
+The lists are equal, and each of the three comes to the same points, Newton iterations and Jacobians.
+
+A binary is not known by its sum alone. `cargo build --release` and `cargo build --release -p oxidelica-cli` give two
+different sums from one tree, since the second asks its dependencies for fewer features, and the preflight uses the
+second. The counts of work decide whether two builds are one compiler.
+
+### Whose word is right in three probes
+
+Three probes of m906 and m907 were left open, each waiting for a refusal it did not get. Read against the text of the
+language, version 3.6, one was wrong and two were owed.
+
+- **A start an heir gives to a type.** The probe expected a refusal and the 6 is right: the heir says `start = 6` and
+  the record is given 6. With 5 it is refused, by the start it cannot meet.
+- **`B b1(a(x = 4))` over `parameter A a = A(2, 3)`.** Section 7.2.3 prints this very model as an error. It ran, and
+  gave 4.
+- **A variable between a class and a constant.** In `O.N.Q` the name `c` finds the variable `c` of `N` before the
+  constant `c` of `O`, and only a constant may be read from inside (5.3.1). The walk went past it and answered with the
+  constant of `O`.
+
+The last two are in `main` and refused by a patch that is parked, `m908_W`.
+
+### Four more found beside them
+
+- `parameter Real p = time` is read once at the start and stays zero, without a word. Section 4.4.4 asks for a parameter
+  expression. Parked as `m908_T`.
+- A record whose fields are declared `parameter`, given whole where it is no parameter itself, `B b(i = A(1, 2))`, is
+  refused for a parameter with no value. The fields were given equations. Parked as `m908_P`: eleven shapes of eleven
+  come out, where two did. A record that mixes the two kinds of field is mended by `m908_P2`.
+- One name given to two elements of one class body, two classes or two constants, was read as the last of them. Parked
+  as `m908_D`, a refusal in the parser, and all 2671 files of the library are still read.
+- `Integer i = 2*time` ran and held the fraction. Parked as `m908_I`, for a declaration only: an equation `i = r` may be
+  there to settle `r`.
+
+Each has a test that is red under its switch, and 92 models read with each switch thrown and not agree in their lists
+and in every count of the run. None has had a corpus pair or the heavy models.
+
+### What a package may say again
+
+The patch that refuses a package for declaring what it inherits in other words (7.1) takes no model of those 92, and
+turns five tests of this repository red. One is the oil in `examples/replaceable_medium.mo`. Written as the language
+asks, with the constants in the `extends` and the function redeclared, that example gives the same output to the byte,
+with the patch and without. Whether to take it is Roman's to say.
+
+A patch is applied whole or not at all, and that cost a reading here. `git apply` met a conflict in the tests, left the
+code out as well, and the suite was green on a tree that did not hold the change. What showed it was the patch's own
+test, red where the five old ones were not.

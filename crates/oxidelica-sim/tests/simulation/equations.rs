@@ -4686,3 +4686,816 @@ fn each_on_a_scalar_type_is_refused() {
         6.0
     );
 }
+
+/// Section 5.3.1: a class written inside a model reads the constants of
+/// the model, and nearer than those of a package further out. Until then
+/// `c` of `O.N` was read as the `c` of `O`, and said nothing.
+#[test]
+fn a_constant_of_a_model_is_read_inside_it() {
+    let classes = "package P0 constant Real k = 1; constant Integer n = 1; \
+         model A Real z = k + 0*time; end A; \
+         model L Real x[n]; Real z = x[n]; equation for i in 1:n loop x[i] = i + 0*time; end for; end L; \
+         end P0; \
+         package O constant Real c = 1; model N constant Real c = 2; constant Real d = c + 1; \
+         model Q Real z = c + 0*time; end Q; model D Real z = d + 0*time; end D; \
+         function f input Real x; output Real w; algorithm w := c*x; end f; \
+         package P2 = P0(k = 2*c); package P3 = P0(k = c); package P4 extends P0(k = 2*c); end P4; \
+         Q q; D e; P2.A a; P3.A b; P4.A g; Real h = f(1 + 0*time); end N; \
+         model E extends N(c = 6); Q r; end E; end O; \
+         package L2 constant Real c[2] = {1, 1}; model N constant Integer m = 3; \
+         constant Real c[2] = {2, m}; \
+         model Q Real z = c[1]*c[2] + (c[2] - m); end Q; Q q; end N; end L2;";
+    for body in [
+        "O.N n(c = 6); Real y = n.q.z;",
+        "O.N n(c = 5); Real y = n.e.z;",
+        "O.N n(c = 3); Real y = n.a.z;",
+        "O.N n; Real y = n.a.z + n.b.z;",
+        "O.N n(c = 3); Real y = n.g.z;",
+        "O.N n(c = 6); Real y = n.h;",
+        "O.E n; Real y = n.r.z;",
+        "constant Integer m = 3; package P2 = P0(n = 2*m); P2.L a; Real y = a.z;",
+        "L2.N n; Real y = n.q.z;",
+        "constant Real k = 3; O.N n(c = 2*k); Real y = n.q.z;",
+        "L2.N n(c = {1, 4.5}); Real y = n.q.z;",
+        "constant Real c = 6; model Q parameter Real p = c; end Q; Q q; Real y = q.p + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Sections 5.3.1 and 7.2: each instance of a model has the constants it
+/// was given, and a class or a function written inside is read with
+/// those. Two instances that differed were refused.
+#[test]
+fn each_instance_reads_its_own_constants() {
+    let classes = "package P0 constant Real k = 1; model A Real z = k + 0*time; end A; end P0; \
+         model N constant Real c = 2; constant Real d = 2*c; constant Real v[2] = {c, 1}; \
+         constant Real u(unit = \"m\") = c; \
+         model Q Real z = c + 0*time; end Q; model D Real z = d + 0*time; end D; \
+         model V Real z = v[1]*v[2] + 0*time; end V; model U Real z(unit = \"m\") = u; end U; \
+         function f input Real x; output Real w; algorithm w := c*x; end f; \
+         package P2 = P0(k = c); \
+         Q q; D e; V l; U o; P2.A a; Real h = f(1 + 0*time); end N; \
+         model H constant Real b = 1; N n(c = 2*b); end H; \
+         model E extends N(c = 5); N n; end E; \
+         model W constant Real c = 1; Real p = 0; function g input Real x; output Real w; \
+         protected Real s; algorithm s := x; w := 0; \
+         while s > 0.5 loop s := s - 1; w := w + c; end while; end g; end W; \
+         model W1 extends W; Real z = g(2 + 0*time); end W1; \
+         model F extends W(c = 5); W n(p = g(1 + 0*time)); end F;";
+    for (body, wanted) in [
+        ("N n; N m(c = 4); Real y = 10*n.q.z + m.q.z;", 24.0),
+        ("N m(c = 4); N n; Real y = 10*n.q.z + m.q.z;", 24.0),
+        ("N n; N m(c = 4); Real y = 10*n.e.z + m.e.z;", 48.0),
+        ("N n; N m(c = 4); Real y = 10*n.l.z + m.l.z;", 24.0),
+        ("N n; N m(c = 4); Real y = 10*n.o.z + m.o.z;", 24.0),
+        ("N n; N m(c = 4); Real y = 10*n.a.z + m.a.z;", 24.0),
+        ("N n; N m(c = 4); Real y = 10*n.h + m.h;", 24.0),
+        ("N n[2](c = {3, 4}); Real y = 10*n[1].q.z + n[2].q.z;", 34.0),
+        ("H n; H m(b = 2); Real y = 10*n.n.q.z + m.n.q.z;", 24.0),
+        ("E n; Real y = 10*n.n.q.z + n.q.z;", 25.0),
+    ] {
+        assert_eq!(y_of(classes, body), wanted, "{body}");
+    }
+    // What the run walks, or is asked for from outside the instances,
+    // has one value for all of them; and what is handed in from another
+    // instance means the constants out there.
+    refused_for(
+        classes,
+        &[
+            (
+                "W1 n; W1 m(c = 4); Real y = 10*n.z + m.z;",
+                "in one instance",
+            ),
+            (
+                "Real c = 7; N n; N m(c = 4); Real y = m.f(1 + 0*time);",
+                "in one instance",
+            ),
+            ("F n; Real y = n.n.p;", "in one instance"),
+        ],
+    );
+}
+
+/// Section 4.5: a constant may be an element of a list of constants, and
+/// was refused as a variable nobody declares.
+#[test]
+fn a_constant_is_an_element_of_a_list() {
+    let classes = "package W constant Real c[:] = {1, 6}; constant Integer i[2] = {2, 1}; \
+         constant Real k = c[2]; constant Real e = c[end]; constant Real j = c[i[1]]; \
+         constant Real m[2, 2] = [1, 2; 3, 6]; constant Real d = m[2, 2]; \
+         model A Real z = k + 0*time; end A; \
+         package S constant Real k = c[2]; end S; end W; \
+         package V extends W(c = {6, 5, 7, 6}); constant Real f = c[1]; end V; \
+         package T constant Real k = W.c[2]; end T;";
+    for body in [
+        "Real y = W.k + 0*time;",
+        "Real y = W.e + 0*time;",
+        "Real y = W.j + 0*time;",
+        "Real y = W.d + 0*time;",
+        "Real y = W.S.k + 0*time;",
+        "Real y = T.k + 0*time;",
+        "Real y = V.f + 0*time;",
+        "Real y = V.e + 0*time;",
+        "Real y = V.k + 1 + 0*time;",
+        "W.A a; Real y = a.z;",
+        "constant Real c[2] = {1, 3}; model Q constant Real k = 2*c[2]; Real z = k + 0*time; end Q; Q q; Real y = q.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.1: a package inherits the packages its base holds, and what
+/// is read in them is read with the constants of the one inheriting. A
+/// constant came to the value of the base without a word, and a class
+/// or a function was unknown.
+#[test]
+fn an_inherited_package_reads_the_constants_of_its_heir() {
+    let classes = "package L constant Real k = 1; \
+         package S constant Real j = 2*k; \
+         model A Real z = k + 0*time; end A; model J Real z = j + 0*time; end J; \
+         function f input Real x; output Real w; algorithm w := k*x; end f; end S; \
+         model U S.A a; end U; end L; \
+         package P1 extends L(k = 6); end P1; package P3 extends L(k = 3); end P3; \
+         package P4 extends P3; end P4; package T constant Real t = P3.S.j; end T; \
+         model C replaceable package Q = L; Q.S.J q; end C;";
+    for body in [
+        "Real y = P3.S.j + 0*time;",
+        "Real y = T.t + 0*time;",
+        "Real y = P1.S.f(1 + 0*time);",
+        "parameter Real p = P1.S.f(1); Real y = p + 0*time;",
+        "P1.S.A a; Real y = a.z;",
+        "P4.S.J a; Real y = a.z;",
+        "P1.U u; Real y = u.a.z;",
+        "extends P1.S.A; Real y = z;",
+        "model Q = P1.S.A; Q q; Real y = q.z;",
+        "package Z = P3.S; Z.J q; Real y = q.z;",
+        "package Z = L(k = 3); Z.S.J q; Real y = q.z;",
+        "C c(redeclare package Q = P3); Real y = c.q.z;",
+        "P1.S.A a; P3.S.A b; L.S.A c; Real y = a.z + b.z + c.z - 4;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.2: an `extends` or a short package may write one field of a
+/// record constant it inherits. The field kept the value of the base,
+/// without a word, and so did a record given anew whole where the base
+/// had written its fields one by one.
+#[test]
+fn an_heir_writes_a_field_of_an_inherited_record_constant() {
+    let classes = "record C Real x; Real w = 4; end C; \
+         package A constant C c(x = 2, w = 5); constant C e = C(2, 5); \
+         constant C n[2] = {C(1, 1), C(2, 2)}; constant Real h = c.x; \
+         model Q Real z = c.x + 0*time; end Q; \
+         function f input Real u; output Real r; algorithm r := u*c.x; end f; end A; \
+         package Z constant Real k = 6; constant C c = C(6, 9); end Z; \
+         package B extends A(c(x = 6), e(x = 6), n(x = {1, 6})); end B; \
+         package S = A(c(x = 6)); package H extends B(c(w = 1)); end H; \
+         package W extends A(c = C(6)); end W; package K extends A(c(x = Z.k)); end K; \
+         package N extends A(c = Z.c); end N;";
+    for body in [
+        "Real y = B.c.x + 0*time;",
+        "Real y = B.c.w + 1 + 0*time;",
+        "Real y = B.e.x + B.e.w - 5 + 0*time;",
+        "Real y = B.n[2].x + 0*time;",
+        "Real y = B.h + 0*time;",
+        "Real y = B.f(1 + 0*time);",
+        "B.Q q; Real y = q.z;",
+        "S.Q q; Real y = q.z;",
+        "parameter C p = B.c; Real y = p.x + 0*time;",
+        "Real y = H.c.x*H.c.w + 0*time;",
+        "Real y = W.c.x + W.c.w - 4 + 0*time;",
+        "Real y = K.c.x + 0*time;",
+        "Real y = N.c.x + 0*time;",
+        "Real y = A.c.x + 4 + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3: only what is declared `replaceable` may be redeclared,
+/// in a package as in a model. A package was asked by nobody, and gave
+/// the value of the replacement.
+#[test]
+fn a_package_redeclares_only_what_is_replaceable() {
+    let classes = "model W Real z = 6 + 0*time; end W; \
+         package A replaceable model Q Real z = 1 + 0*time; end Q; \
+         model N Real z = 1 + 0*time; end N; \
+         function f input Real u; output Real v; algorithm v := u; end f; end A; \
+         package B1 extends A(redeclare model Q = W); end B1; \
+         package B2 extends A; redeclare replaceable model Q Real z = 5 + 0*time; end Q; end B2; \
+         package D2 extends B2; redeclare model Q = W; end D2; \
+         package D1 extends B1(redeclare model Q = A.N); end D1; \
+         package C1 extends A(redeclare model N = W); end C1; \
+         package C2 extends A; redeclare model N Real z = 6 + 0*time; end N; end C2; \
+         package C3 extends A; redeclare function extends f end f; end C3; \
+         package C4 = A(redeclare model N = W);";
+    for body in ["B1.Q q; Real y = q.z;", "D2.Q q; Real y = q.z;"] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let why = "does not declare it replaceable";
+    refused_for(
+        classes,
+        &[
+            ("C1.N q; Real y = q.z;", why),
+            ("C2.N q; Real y = q.z;", why),
+            ("Real y = 6*C3.f(1 + 0*time);", why),
+            ("C4.N q; Real y = q.z;", why),
+            ("D1.Q q; Real y = q.z;", why),
+        ],
+    );
+}
+
+/// Section 7.1: an element inherited by two paths is one element only
+/// where both bring the same. The first path was kept and the second
+/// dropped without a word.
+#[test]
+fn a_base_inherited_twice_brings_the_same_both_times() {
+    let classes = "model A parameter Real k = 1; parameter Real j = 2; \
+         Real x(start = 1, fixed = true); Real z = k + 0*time; equation der(x) = 0; end A; \
+         model B1 extends A; end B1; model B2 extends A(k = 3); end B2; \
+         model B3 extends A(k = 6); end B3; model B4 extends A(k = 3*j); end B4; \
+         model S extends A(k = 6); extends A(k = 6); end S; \
+         model T extends B3; extends B4; end T; model U extends B1; extends A; end U; \
+         model V extends B2; extends B3; end V; \
+         model E1 extends A(k = 6); extends A(k = 3); end E1; \
+         model E2 extends B1; extends A(j = 5); end E2; \
+         model E3 extends B1(x(start = 6)); extends A(x(start = 5)); end E3;";
+    for body in [
+        "S d; Real y = d.z;",
+        "T d; Real y = d.z;",
+        "U d(k = 6); Real y = d.z;",
+        "V d(k = 6); Real y = d.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let why = "has to be the same both times";
+    refused_for(
+        classes,
+        &[
+            ("V d; Real y = d.z;", why),
+            ("E1 d; Real y = d.z;", why),
+            ("E2 d; Real y = d.z;", why),
+            ("E3 d; Real y = d.x;", why),
+        ],
+    );
+}
+
+/// Section 4.4: the default of a field is for a record given no value. A
+/// record variable given one whole kept the default's equation as well,
+/// and the model was refused as unbalanced.
+#[test]
+fn a_record_given_whole_leaves_its_defaults() {
+    let classes = "record C Real x; Real w = 4; end C; record O C i; Real t = 1; end O; \
+         function g output C r; algorithm r := C(6, 5); end g; model N C p; end N;";
+    for body in [
+        "C p = C(6, 5); Real y = p.x + p.w - 5;",
+        "C p = C(x = 6); Real y = p.x + p.w - 4;",
+        "C p = g(); Real y = p.x + p.w - 5;",
+        "C q(x = 6, w = 5); C p = q; Real y = p.x + p.w - 5;",
+        "C p[2] = {C(1, 1), C(6, 5)}; Real y = p[2].x + p[2].w - 5;",
+        "N n(p = C(6, 5)); Real y = n.p.x + n.p.w - 5;",
+        "O o = O(C(6, 5), 2); Real y = o.i.x + o.i.w + o.t - 7;",
+        "C p(x = 6); Real y = p.x + p.w - 4;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 12.6: a constructor takes the fields that are not `final`, and
+/// one left out at the end is what its declaration says.
+#[test]
+fn a_constructor_leaves_out_what_has_a_default() {
+    let classes =
+        "record C Real x; Real w = 4; end C; record H Real x; Real u; Real w = 4; end H; \
+         record F Real x; final Real w = 2*x; end F; \
+         function h input C c; output Real y; algorithm y := c.x + c.w; end h;";
+    for body in [
+        "C p = C(6); Real y = p.x + p.w - 4;",
+        "C p[2] = {C(1), C(6)}; Real y = p[2].x + p[2].w - 4;",
+        "parameter C p = C(6); Real y = p.x + p.w - 4 + 0*time;",
+        "F p = F(6); Real y = p.x + p.w - 12;",
+        "Real y = h(C(6)) - 4;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    refused_for(
+        classes,
+        &[
+            ("H p = H(6); Real y = p.x;", "3 field(s), 1 given"),
+            ("C p = C(6, 5, 7); Real y = p.x;", "2 field(s), 3 given"),
+        ],
+    );
+}
+
+/// Section 5.3: a name in the default of a field is looked for in the
+/// record. Written out as it stood, it read the `x` of the model that
+/// built the record, without a word.
+#[test]
+fn a_default_of_a_field_is_read_in_the_record() {
+    let classes = "record F Real x; Real w = 2*x; end F; \
+         record T Real x; Real v = w + x; Real w = 2*x; end T; \
+         record P F a; Real t = a.w; end P; \
+         record S Real x[3]; Real s = sum(x[i] for i in 1:3); end S; \
+         package K constant Real k = 3; constant Real x = 100; \
+         function g input Real u; output Real v; algorithm v := 2*u; end g; \
+         record R Real x; Real w = k*x; Real v = g(x); end R; \
+         constant F c(x = 3); constant F d = F(3); end K; package L extends K(c(x = 1)); end L; \
+         function h input F c; output Real y; algorithm y := c.w; end h; \
+         function l input Real x; output Real y; protected F c; \
+         algorithm c := F(x = 3); y := c.w; end l;";
+    for body in [
+        "Real x = 100; F p = F(x = 3); Real y = p.w;",
+        "parameter Real x = 100; F p = F(3); Real y = p.w;",
+        "parameter Real x = 100; parameter F p = F(x = 3); Real y = p.w + 0*time;",
+        "parameter Real x = 100; F p[2] = {F(x = 1), F(x = 3)}; Real y = p[2].w;",
+        "Real x = 100; T p = T(x = 2); Real y = p.v;",
+        "Real a = 9; P p = P(a = F(x = 3)); Real y = p.t;",
+        "Real i = 9; S p = S(x = {1, 2, 3}); Real y = p.s;",
+        "Real k = 50; K.R p = K.R(x = 2); Real y = p.w;",
+        "K.R p = K.R(x = 3); Real y = p.v;",
+        "Real x = 100; Real y = h(F(x = 3));",
+        "Real y = l(100);",
+        "Real y = K.c.w + 0*time;",
+        "Real y = K.d.w + 0*time;",
+        "Real y = L.c.w + 4 + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 4.8: a record constant may hold a record, given whole, by a
+/// modifier or by an heir of the package, and a field of it was an
+/// unknown name. A default naming a field nobody gave a value to is
+/// refused and reads no namesake outside.
+#[test]
+fn a_field_of_a_record_inside_a_record_constant_is_read() {
+    let classes =
+        "package A record C Real x; Real w = 2*x; end C; record O C i; Real t = 1; end O; \
+         record W O o; end W; constant Real x = 100; constant O o(i(x = 3)); \
+         constant O p = O(C(3), 2); constant C c = C(3, 6); constant O q = O(i = c); \
+         constant W z = W(O(C(6))); constant C e; constant O n(i(x = 2, w = 5)); \
+         model Q Real y = o.i.w + 0*time; end Q; end A; \
+         package B extends A(o(i(x = 6)), n(i(x = 1))); end B;";
+    for body in [
+        "Real y = 2*A.o.i.x + 0*time;",
+        "Real y = A.o.i.w + 0*time;",
+        "Real y = A.p.i.w + 0*time;",
+        "Real y = A.q.i.w + 0*time;",
+        "Real y = A.z.o.i.x + 0*time;",
+        "Real y = B.o.i.x + 0*time;",
+        "Real y = B.n.i.x + B.n.i.w + 0*time;",
+        "A.Q q; Real y = q.y;",
+        "B.Q q; Real y = q.y - 6;",
+        "parameter Real p = A.o.i.w; Real y = p + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let source = format!("package N {classes} model M Real y = A.e.w + 0*time; end M; end N;");
+    let why = refused(&source);
+    assert!(why.contains("A.e.w"), "{why}");
+}
+
+/// Section 5.3.1: what a class declares is nearer than a constant of a
+/// package around it. A record component was passed over for the record
+/// constant of the same name, and its field came to the constant's.
+#[test]
+fn a_record_component_hides_the_constant_of_a_package() {
+    let classes = "record D Real x; Real w = 2*x; end D; \
+         package A constant D c(x = 50); constant D e(x = 9, w = 9); \
+         model S1 D c(x = 3 + 0*time); Real y = c.w; end S1; \
+         model S2 D e(x = 6 + 0*time); Real y = e.x; end S2; \
+         model S3 parameter D c(x = 3); Real y = c.w + 0*time; end S3; \
+         model S4 extends S1; Real z = c.w; end S4; \
+         model S5 Real y = c.w - 94 + 0*time; end S5; \
+         function f input D c; output Real r; algorithm r := c.w; end f; end A;";
+    for body in [
+        "A.S1 q; Real y = q.y;",
+        "A.S2 q; Real y = q.y;",
+        "A.S3 q; Real y = q.y;",
+        "A.S4 q; Real y = q.z;",
+        "A.S5 q; Real y = q.y;",
+        "Real y = A.f(D(x = 3)) + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Sections 4.5.1 and 7.3: a package written short in the place of another,
+/// `redeclare package Q = P0(k = 6)`, has the 6. It had what `P0` declares,
+/// and so did one a model calls `replaceable`, where another of the same
+/// base stood beside it.
+#[test]
+fn a_package_written_short_in_a_redeclaration_keeps_its_values() {
+    let classes = "package P0 constant Real k = 1; constant Real j = 2*k; \
+         constant Real v[2] = {1, 1}; constant Integer n = 1; \
+         model A Real z = k + 0*time; end A; \
+         model L Real x[n]; Real z = size(x, 1) + 0*time; \
+         equation for i in 1:n loop x[i] = i + 0*time; end for; end L; \
+         function f input Real x; output Real w; algorithm w := k*x; end f; end P0; \
+         model N replaceable package Q = P0; Q.A a; Q.L l; Real z = Q.k + 0*time; \
+         Real u = Q.f(1 + 0*time); Real w = Q.j + 0*time; Real v = Q.v[2] + 0*time; end N; \
+         model O N n; end O; \
+         model S replaceable package Q = P0(k = 2); Q.A a; \
+         replaceable package T = P0(k = 4); T.A b; end S;";
+    for body in [
+        "N n(redeclare package Q = P0(k = 6)); Real y = n.a.z;",
+        "N n(redeclare package Q = P0(k = 6)); Real y = n.z;",
+        "N n(redeclare package Q = P0(k = 6)); Real y = n.u;",
+        "N n(redeclare package Q = P0(k = 3)); Real y = n.w;",
+        "N n(redeclare package Q = P0(n = 6)); Real y = n.l.z;",
+        "N n(redeclare package Q = P0(v = {1, 6})); Real y = n.v;",
+        "N n(redeclare package Q = P0(k = 2)); N m(redeclare package Q = P0(k = 4)); \
+         Real y = n.z + m.a.z;",
+        "N n(redeclare package Q = P0(k = 5)); N m; Real y = n.a.z + m.a.z;",
+        "O o(n(redeclare package Q = P0(k = 6))); Real y = o.n.a.z;",
+        "constant Real c = 3; N n(redeclare package Q = P0(k = 2*c)); Real y = n.a.z;",
+        "N n(redeclare package Q = P0 constrainedby P0(k = 6)); Real y = n.a.z;",
+        "extends N; redeclare package Q = P0(k = 6); Real y = a.z;",
+        "S s; Real y = s.a.z + s.b.z;",
+        "S s; P0.A a; Real y = s.a.z + 4*a.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3.2: `replaceable package Q = P0 constrainedby P0(k = 6)`
+/// gives the 6 to whatever package takes the place, and to nobody else who
+/// names that package. Where the package is not known before the model is
+/// built it is refused, since its own `k` would be a wrong answer.
+#[test]
+fn a_constraint_gives_its_values_to_the_package_put_there() {
+    let classes = "package P0 constant Real k = 1; model A Real z = k + 0*time; end A; end P0; \
+         package P8 constant Real k = 2; model A Real z = 10*k + 0*time; end A; end P8; \
+         model C constant Real g = 3; replaceable package Q = P0 constrainedby P0(k = 2*g); \
+         Q.A a; Real z = Q.k + 0*time; end C; model E extends C; end E; model O C c; end O;";
+    for (body, y) in [
+        ("C c(redeclare package Q = P8); Real y = c.z;", 6.0),
+        ("C c(redeclare package Q = P8); Real y = c.a.z;", 60.0),
+        (
+            "C c(redeclare package Q = P8(k = 3)); Real y = c.a.z;",
+            30.0,
+        ),
+        (
+            "C c(redeclare package Q = P8); P8.A a; Real y = c.a.z + a.z;",
+            80.0,
+        ),
+        ("E c(redeclare package Q = P8); Real y = c.a.z;", 60.0),
+        ("O o(c(redeclare package Q = P8)); Real y = o.c.a.z;", 60.0),
+        ("extends C(redeclare package Q = P8); Real y = a.z;", 60.0),
+        ("extends C; redeclare package Q = P8; Real y = a.z;", 60.0),
+    ] {
+        assert_eq!(y_of(classes, body), y, "{body}");
+    }
+    let why = parse_model(&format!(
+        "package N {classes} model T replaceable package S = P0; C c(redeclare package Q = S); \
+         end T; model M T t(redeclare package S = P8); Real y = t.c.z; end M; end N;"
+    ))
+    .expect_err("the package is not known in time")
+    .message;
+    assert!(why.contains("constrainedby"), "{why}");
+}
+
+/// Section 4.5.1: a short class opens no scope of its own, so in `package
+/// P2 = P0(k = 2*k)` the `k` on the right is the one around `P2`. It was
+/// the `k` being given, 98304 for a `k` of 3. In a long class it is that
+/// one, and a value written on itself is none.
+#[test]
+fn a_short_package_reads_its_values_in_the_class_around_it() {
+    let classes = "package P0 constant Real k = 1; constant Real j = 4; \
+         model A Real z = k + 0*time; end A; end P0; \
+         package O constant Real k = 3; package P2 = P0(k = 2*k); \
+         package P3 = P0(j = 2*k); model B P2.A a; end B; end O; \
+         model N replaceable package Q = P0; Q.A a; Real z = Q.j + 0*time; end N;";
+    for body in [
+        "O.B b; Real y = b.a.z;",
+        "Real y = O.P2.k + 0*time;",
+        "Real y = O.P3.j + 0*time;",
+        "constant Real k = 3; package P2 = P0(k = 2*k); P2.A a; Real y = a.z;",
+        "constant Real k = 3; N n(redeclare package Q = P0(k = 2*k)); Real y = n.a.z;",
+        "constant Real k = 3; N n(redeclare package Q = P0(j = 2*k)); Real y = n.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    refused(&format!(
+        "package N {classes} package P4 extends P0(k = 2*k); end P4; \
+         model M P4.A a; Real y = a.z; end M; end N;"
+    ));
+}
+
+/// A package that puts another in the place of a `replaceable package S`
+/// it inherits means that one in everything it inherits. The constants
+/// of `S` were read from the new package, while a component `S.A` and a
+/// call `S.f` in an inherited class came from the old one: 1 for 6.
+#[test]
+fn a_replaced_package_gives_its_classes_and_its_functions() {
+    let of = |name: &str, k: u32| {
+        format!(
+            "package {name} constant Real k = {k}; \
+             model A Real z = k + 0*time; end A; \
+             function f input Real x; output Real y; algorithm y := k*x; end f; \
+             end {name}; "
+        )
+    };
+    let classes = format!(
+        "{}{}package P1 replaceable package S = P0; \
+         model T S.A a; end T; \
+         model F Real z = S.f(1 + 0*time); end F; \
+         model G parameter Real p = S.f(1); Real z = p + 0*time; end G; \
+         model L model Q = S.A; Q q; end L; \
+         model X package Y = S; Y.A a; end X; \
+         constant Real c = S.f(1); end P1; \
+         package P2 = P1(redeclare package S = P8); \
+         package P3 extends P1(redeclare package S = P8); end P3;",
+        of("P0", 1),
+        of("P8", 6)
+    );
+    for (body, want) in [
+        ("P2.T t; Real y = t.a.z;", 6.0),
+        ("P3.T t; Real y = t.a.z;", 6.0),
+        ("P2.F t; Real y = t.z;", 6.0),
+        ("P2.L t; Real y = t.q.z;", 6.0),
+        ("P2.X t; Real y = t.a.z;", 6.0),
+        ("P2.G t; Real y = t.z;", 6.0),
+        ("Real y = P2.c + 0*time;", 6.0),
+        ("P1.T u; P2.T t; Real y = 10*t.a.z + u.a.z;", 61.0),
+        ("P2.T t; P1.T u; Real y = 10*t.a.z + u.a.z;", 61.0),
+        ("P1.F u; P2.F t; Real y = 10*t.z + u.z;", 61.0),
+    ] {
+        assert_eq!(y_of(&classes, body), want, "{body}");
+    }
+}
+
+/// Section 7.3.2: the modifiers of a `constrainedby` are given to every
+/// package put in that place. Written in a package, the clause was read
+/// and forgotten, and `W.Q.k` was the 2 of the replacement.
+#[test]
+fn a_constraint_gives_its_values_to_a_package_held_in_a_package() {
+    let classes = "package P0 constant Real k = 1; constant Real j = 1; \
+         model A Real z = k + 0*time; end A; \
+         function f input Real x; output Real y; algorithm y := k*x; end f; end P0; \
+         package P8 extends P0(k = 2); end P8; \
+         package U constant Real g = 3; \
+         replaceable package Q = P0 constrainedby P0(k = 2*g); \
+         model T Q.A a; end T; model K Real z = Q.k + 0*time; end K; \
+         model F Real z = Q.f(1 + 0*time); end F; end U; \
+         package W1 = U(redeclare package Q = P8); \
+         package W2 extends U(redeclare package Q = P8); end W2; \
+         package W3 extends U; redeclare package Q = P8; end W3; \
+         package W4 extends U; redeclare package Q constant Real k = 2; \
+         constant Real j = 1; model A Real z = k + 0*time; end A; \
+         function f input Real x; output Real y; algorithm y := k*x; end f; end Q; end W4; \
+         package W5 extends W3; end W5; \
+         package W6 = U(redeclare package Q = P8(k = 9)); \
+         package W7 extends U; redeclare package Q = P8(k = 9); end W7;";
+    for (package, want) in [
+        ("U", 6.0),
+        ("W1", 6.0),
+        ("W2", 6.0),
+        ("W3", 6.0),
+        ("W4", 6.0),
+        ("W5", 6.0),
+        ("W6", 9.0),
+        ("W7", 9.0),
+    ] {
+        for body in [
+            format!("constant Real g = 50; {package}.T t; Real y = t.a.z;"),
+            format!("{package}.K t; Real y = t.z;"),
+            format!("{package}.F t; Real y = t.z;"),
+            format!("Real y = {package}.Q.k + 0*time;"),
+        ] {
+            assert_eq!(y_of(classes, &body), want, "{body}");
+        }
+    }
+}
+
+/// A package that only inherits `S` and `F` reads their classes with the
+/// values `S` and `F` were given, the 6 and not the 1 of `P0`.
+#[test]
+fn an_inherited_package_keeps_the_values_it_was_given() {
+    let classes = "package P0 constant Real k = 1; \
+         model A Real z = k + 0*time; end A; end P0; \
+         package L replaceable package S = P0(k = 6); \
+         package F extends P0(k = 6); end F; package H = P0(k = 6); \
+         model T S.A a; end T; model V F.A a; end V; model W H.A a; end W; end L; \
+         package X extends L; end X;";
+    for body in ["L.T t;", "L.V t;", "L.W t;", "X.T t;", "X.V t;", "X.W t;"] {
+        assert_eq!(
+            y_of(classes, &format!("{body} Real y = t.a.z;")),
+            6.0,
+            "{body}"
+        );
+    }
+}
+
+/// Section 4.5: a constant of an instance may be given a list, or an
+/// element of one, and a class written inside the instance reads it.
+/// The value was left a name there, and refused.
+#[test]
+fn a_constant_is_given_an_element_of_a_list() {
+    let classes = "model N constant Real c = 1; constant Real d[2] = {1, 2}; \
+         model Q Real z = c + 0*time; end Q; model D Real z = d[2] + 0*time; end D; \
+         Q q; D e; end N; model B constant Real k[2] = {1, 2}; N n(c = k[2]); end B; \
+         package W constant Real k[2] = {1, 6}; end W;";
+    for body in [
+        "constant Real k[2] = {1, 6}; N n(c = k[2]); Real y = n.q.z;",
+        "N n(c = k[2]); constant Real k[2] = {1, 6}; Real y = n.q.z;",
+        "constant Real k[2, 2] = {{1, 2}, {3, 5}}; constant Integer i = 2; \
+         N n(c = k[i, 2] + 1); Real y = n.q.z;",
+        "constant Real k[2] = {1, 6}; N n(c = k[end]); Real y = n.q.z;",
+        "constant Real k[2] = {1, 6}; N n(d = k); Real y = n.e.z;",
+        "B b(k = {3, 6}); Real y = b.n.q.z;",
+        "N n(c = W.k[2]); Real y = n.q.z;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let source = format!(
+        "package N0 {classes} model M parameter Real k[2] = {{1, 6}}; N n(c = k[2]); \
+         Real y = n.q.z; end M; end N0;"
+    );
+    let why = refused(&source);
+    assert!(why.contains("n.q.c"), "{why}");
+}
+
+/// Section 4.8: a record constant may hold a list, written on the
+/// declaration, in a constructor, by an heir of the package or by the
+/// record itself. An element of it was a name nobody declares.
+#[test]
+fn a_list_inside_a_record_constant_is_read() {
+    let classes = "record V Real a[2]; Real b = 1; end V; \
+         record G Real a[3] = {b, 2*b, 3*b}; Real b; end G; \
+         package A constant V v(a = {1, 6}, b = 3); constant V p = V({1, 6}, 3); constant V q = p; \
+         constant G g(b = 2); constant Real k = 3; constant V s(a = {1, 2*k}); \
+         constant V z(a = fill(6, 2)); constant V bad(a = {1, 2, 6}); \
+         model Q Real y = v.a[2] + 0*time; end Q; \
+         function f input Real u; output Real r; algorithm r := u*v.a[2]; end f; end A; \
+         package B extends A(v(b = 7)); end B; package D extends A(v(a = {5, 6})); end D;";
+    for body in [
+        "Real y = A.v.a[2] + 0*time;",
+        "Real y = A.p.a[2] + 0*time;",
+        "Real y = A.q.a[2] + 0*time;",
+        "Real y = A.g.a[3] + 0*time;",
+        "Real y = A.s.a[2] + 0*time;",
+        "Real y = A.z.a[2] + 0*time;",
+        "Real y = B.v.a[2] + 0*time;",
+        "Real y = sum(D.v.a) - 5 + 0*time;",
+        "Real y = size(A.v.a, 1) + 4 + 0*time;",
+        "Real y = A.f(1) + 0*time;",
+        "A.Q q; Real y = q.y;",
+        "D.Q q; Real y = q.y;",
+        "parameter Real p = A.v.a[2]; Real y = p + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let source = format!("package N {classes} model M Real y = A.bad.a[3] + 0*time; end M; end N;");
+    let why = refused(&source);
+    assert!(why.contains("A.bad.a"), "{why}");
+}
+
+/// Section 10.6: a field of a list of record constants is the list of
+/// that field. Constructors written by place were refused, and a field
+/// the record gives a default came to that one value for the whole list.
+#[test]
+fn a_field_of_a_list_of_record_constants_is_a_list() {
+    let classes = "record C Real x; Real w = 2*x; end C; record K Real x; Real w = 1; end K; \
+         package A constant C c[:] = {C(1), C(2)}; constant C d[2] = {C(x = 1), C(2, 4)}; \
+         constant K k[2] = {K(1), K(2, 5)}; \
+         model Q Real z = sum(c.x) + 0*time; end Q; end A; \
+         package B extends A(c = {C(1), C(5)}); end B;";
+    for body in [
+        "B.Q q; Real y = q.z;",
+        "Real y = sum(B.c.x) + 0*time;",
+        "Real y = sum(A.c.w) + 0*time;",
+        "Real y = sum(A.d.w) + 0*time;",
+        "Real y = sum(A.k.w) + 0*time;",
+        "Real y = A.c[2].w + 2 + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.2.3: a modifier of one field leaves what the record says of
+/// the others. `u(i(x = 5))` over `C i(x = 3, w = 9)` lost the `w`, and a
+/// default reading the inner record, `t = i.w`, was a name of nobody.
+#[test]
+fn a_record_keeps_what_it_says_of_the_record_inside() {
+    let classes = "record C Real x; Real w = 2*x; end C; \
+         record U C i(x = 3, w = 9); Real t = i.w; end U; \
+         record W C i(x = 3); Real t = i.w; end W; record Z C i; Real t = i.w; end Z; \
+         record Y Real q = 2; C i(x = q, w = 3*q); Real t = i.w + i.x; end Y; \
+         package A constant Real q = 100; constant Real x = 100; constant U u; \
+         constant U v(i(x = 5)); constant W w; constant Z z(i(x = 3)); constant Z o; \
+         constant Y y(q = 4, i(x = 1)); constant U c = U(C(1, 6)); end A; \
+         package B extends A(u(i(x = 4)), w(i(x = 7))); end B;";
+    for body in [
+        "Real y = A.u.t - 3 + 0*time;",
+        "Real y = A.v.i.w - 3 + 0*time;",
+        "Real y = A.v.t - 3 + 0*time;",
+        "Real y = A.w.t + 0*time;",
+        "Real y = A.z.t + 0*time;",
+        "Real y = A.c.t + 0*time;",
+        "Real y = A.y.i.w - 6 + 0*time;",
+        "Real y = B.u.i.w - 3 + 0*time;",
+        "Real y = B.w.t - 8 + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let source = format!("package N {classes} model M Real y = A.o.t + 0*time; end M; end N;");
+    let why = refused(&source);
+    assert!(why.contains("A.o.t"), "{why}");
+}
+
+/// Section 7.3.1: `redeclare type extends T(...)` is the inherited `T`
+/// with more said of it. It looked for `T` by name, found itself, and a
+/// variable of it was one of no type.
+#[test]
+fn a_redeclared_type_extends_the_inherited_one() {
+    let classes = "package A constant Real k = 1; \
+         replaceable type T = Real(start = 1, fixed = true); \
+         model Q T x; equation der(x) = 0; end Q; \
+         replaceable type K = Real(start = k, fixed = true); \
+         model W K x; equation der(x) = 0; end W; end A; \
+         package B extends A(k = 6); redeclare replaceable type extends T(start = 6) end T; \
+         redeclare type extends K(min = 0) end K; end B; \
+         package C extends B; redeclare type extends T(min = 0) end T; end C; \
+         package E extends A(T(start = 6)); redeclare type extends T(min = 0) end T; end E; \
+         model F replaceable type T = Real(start = 1, fixed = true); T x; \
+         equation der(x) = 0; end F; \
+         model G extends F; redeclare type extends T(start = 6) end T; end G;";
+    for body in [
+        "B.Q q; Real y = q.x;",
+        "C.Q q; Real y = q.x;",
+        "B.W q; Real y = q.x;",
+        "G q; Real y = q.x;",
+        "B.T x; Real y = x; equation der(x) = 0;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let source = format!("package N {classes} model M E.Q q; Real y = q.x; end M; end N;");
+    let why = refused(&source);
+    assert!(why.contains("q.x"), "{why}");
+}
+
+/// Section 7.3: a redeclaration in the body of a class replaces the
+/// declaration with its value. Only the type was taken, and the element
+/// kept the value and the start of the base without a word.
+#[test]
+fn a_redeclaration_in_a_body_brings_its_value() {
+    let classes = "model A parameter Integer n = 2; replaceable Real x = 1; \
+         replaceable Real v[n] = ones(n); replaceable parameter Real p = 1; \
+         Real z = x + 0*time; end A; \
+         model B extends A; parameter Real k = 6; redeclare Real x = k; \
+         redeclare Real v[n] = {1, 6}; redeclare parameter Real p = 6; end B; \
+         model C extends B; end C; model D extends A; redeclare Real x; end D; \
+         model S replaceable Real x(start = 1, fixed = true); equation der(x) = 0; end S; \
+         model T extends S; redeclare Real x(start = 6, fixed = true); end T;";
+    for body in [
+        "B b; Real y = b.x;",
+        "B b; Real y = b.z;",
+        "B b; Real y = b.v[2];",
+        "B b; Real y = b.p + 0*time;",
+        "C b; Real y = b.z;",
+        "B b(k = 3, x = 6); Real y = b.x;",
+        "D b; Real y = b.x + 5;",
+        "T b; Real y = b.x;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+}
+
+/// Section 7.3.3: a redeclaration may write the lengths anew, and they
+/// are the declaration's where both come to the same number. They were
+/// held to its spelling, and `x[2]` for `x[n]` with `n = 2` refused.
+#[test]
+fn a_redeclaration_writes_the_same_lengths_otherwise() {
+    let classes = "model A parameter Integer n = 1; replaceable Real x[n] = ones(n); end A; \
+         model L replaceable Real x[:] = {1}; end L; type V = Real[3]; \
+         model W parameter Integer n = 2; replaceable V x[n]; end W; \
+         model B parameter Integer m = 3; A a(n = 2, redeclare Real x[m] = {1, 6}); end B; \
+         model C extends A(n = 2); redeclare Real x[2] = {1, 6}; end C;";
+    for body in [
+        "A a(n = 2, redeclare Real x[2] = {1, 6}); Real y = a.x[2] + 0*time;",
+        "parameter Integer m = 2; A a(n = m, redeclare Real x[m] = {1, 6}); \
+         Real y = a.x[2] + 0*time;",
+        "extends A(n = 2, redeclare Real x[2] = {1, 6}); Real y = x[2] + 0*time;",
+        "L a(redeclare Real x[2] = {1, 6}); Real y = a.x[2] + 0*time;",
+        "B b(m = 2); Real y = b.a.x[2] + 0*time;",
+        "C c; Real y = c.x[2] + 0*time;",
+        "W a(redeclare V x[2] = {{1, 2, 3}, {4, 5, 6}}); Real y = a.x[2, 3] + 0*time;",
+    ] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    let why = "writes other lengths";
+    refused_for(
+        classes,
+        &[
+            ("A a(redeclare Real x[2] = {1, 6}); Real y = a.x[2];", why),
+            ("A a(n = 2, redeclare Real x[3]); Real y = a.x[2];", why),
+            (
+                "A a(n = 2, redeclare Real x[2, 1]); Real y = a.x[2, 1];",
+                why,
+            ),
+            ("B b; Real y = b.a.x[2];", why),
+        ],
+    );
+}

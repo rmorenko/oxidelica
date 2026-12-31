@@ -29,6 +29,8 @@ mod clocks;
 mod components;
 mod connections;
 mod constants;
+mod constrained_packages;
+pub(crate) mod enclosing_models;
 mod equations;
 mod extents;
 mod external;
@@ -52,6 +54,7 @@ mod names;
 mod operators;
 mod partitions;
 mod record_fields;
+mod record_overrides;
 mod restrictions;
 pub(crate) use restrictions::{attribute_of, modifiers_unheld};
 pub(crate) use stands_in::constraints_unmet;
@@ -317,10 +320,12 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // them the way it reads any other, and they are put in first so a
     // library that declares its own of that name wins.
     let built_in = built_in_classes();
+    let made = constrained_packages::made_for(classes);
     let registry: HashMap<&str, &ClassDef> = built_in
         .iter()
         .map(|c| (c.name.as_str(), c))
         .chain(classes.iter().map(|c| (c.name.as_str(), c)))
+        .chain(made.iter().map(|c| (c.name.as_str(), c)))
         .collect();
     // The registry stands for as long as this flattening lasts, so
     // what a name is found to mean in it is worth remembering: the
@@ -461,6 +466,7 @@ pub fn flatten(classes: &[ClassDef], top: &str) -> Result<Model, String> {
     // model, so the run can walk them for itself.
     carried::put_named_arguments_in_place(&mut model, &registry);
     model.functions = carried::programs_used(&model, &registry)?;
+    enclosing_models::every_loose_reading_agrees()?;
     hand_out_package_starts(&mut model);
     report_the_size(&model);
     Ok(model)
@@ -3355,6 +3361,9 @@ struct Flat {
     /// diamond names one of them by two paths, and the specification
     /// says such an element is included once.
     extended: HashSet<(String, String)>,
+    /// What the path that merged a base first wrote on it, for the
+    /// second path to be held against.
+    extended_with: HashMap<(String, String), Vec<(String, Expr)>>,
     /// Every flat name a primitive declaration has already been
     /// written out under, and the value that declaration bound to it.
     /// Two bases of one class may declare the same name in words that

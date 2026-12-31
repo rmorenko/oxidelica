@@ -1287,6 +1287,9 @@ pub(super) fn expand_call(
         }
         _ => name,
     };
+    // `S.f` in a class of a package whose `S` was replaced.
+    let replaced = super::components::class_asked_under(registry, name, scope);
+    let name = replaced.as_deref().unwrap_or(name);
 
     match (name, args.len()) {
         // A body written here in Rust takes what it was handed as it
@@ -1603,6 +1606,9 @@ pub(super) fn expand_call(
                     // where the sheet states twelve hundred - a wrong
                     // number given quietly, which is the worst thing
                     // this compiler can do.
+                    if let (false, Some(by_name)) = (named, first_fields(registry, class, args)) {
+                        return record_written_out(class, &by_name, registry, &recur);
+                    }
                     if !named && !args.is_empty() && fields.len() != args.len() {
                         return Err(format!(
                             "`{}` is built from {} field(s), {} given",
@@ -1777,7 +1783,7 @@ pub(super) fn expand_call(
                         (!super::inlining::AskedAs::head_is_own_path(&class.name, head)).then(
                             || {
                                 let package = lookup(registry, head, scope, imports)?;
-                                super::inlining::AskedAs::under(&package.name)
+                                inlining::AskedAs::through(head, package, registry, scope, imports)
                             },
                         )?
                     });
@@ -2171,6 +2177,119 @@ fn matrix_power(base: &Value, exponent: Option<f64>) -> Result<Value, String> {
     Ok(power)
 }
 
+/// Whether a default of a record's field is read by the names of whoever
+/// builds the record: `OXIDELICA_RECORD_DEFAULTS_OUTSIDE=1`, the old
+/// reading.
+pub(super) fn defaults_read_outside() -> bool {
+    static OUTSIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OUTSIDE.get_or_init(|| std::env::var_os("OXIDELICA_RECORD_DEFAULTS_OUTSIDE").is_some())
+}
+
+/// The default of a field as the record means it.
+///
+/// `record F Real x; Real w = 2*x; end F;` says `w` is twice the `x` of
+/// the record. Written out as it stands, `F(x = 6)` read the `x` of the
+/// model that built it, without a word where the model had one.
+pub(super) fn in_the_records_terms(
+    value: &Expr,
+    class: &ClassDef,
+    held: &[Component],
+    registry: &HashMap<&str, &ClassDef>,
+    settled: &HashMap<String, Expr>,
+) -> Expr {
+    let members: Vec<&str> = held.iter().map(|member| member.name.as_str()).collect();
+    let of_the_class = |value: &Expr| {
+        let value =
+            super::components::resolve_call_names(value, registry, &class.name, &class.imports);
+        super::constants::substitute_class_constants(
+            &value,
+            registry,
+            &class.name,
+            &class.imports,
+            &members,
+        )
+    };
+    let value = of_the_class(value);
+    // A default may be written on a member declared after it.
+    let mut known = settled.clone();
+    for _ in 0..held.len() {
+        let mut moved = false;
+        for member in held {
+            let Some(own) = member.binding.as_ref() else {
+                continue;
+            };
+            if known.contains_key(&member.name) {
+                continue;
+            }
+            let own = of_the_class(own);
+            if members
+                .iter()
+                .all(|name| known.contains_key(*name) || !names_a_member(&own, name))
+            {
+                known.insert(member.name.clone(), of_the_members(&own, &known));
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    // A member nobody gives a value to is named with its record, so that
+    // no namesake outside is read in its place.
+    for member in &members {
+        known
+            .entry(member.to_string())
+            .or_insert_with(|| Expr::Ref(format!("{}.{member}", class.name)));
+    }
+    of_the_members(&value, &known)
+}
+
+/// Whether an expression names a member, whole or a part of it.
+pub(super) fn names_a_member(expr: &Expr, member: &str) -> bool {
+    if let Expr::Ref(name) = expr {
+        return name.split(['.', '[']).next() == Some(member);
+    }
+    let mut found = false;
+    let _ = expr.map_children(&mut |child| {
+        found |= names_a_member(child, member);
+        child.clone()
+    });
+    found
+}
+
+/// The members an expression names put as what they are worth.
+fn of_the_members(expr: &Expr, known: &HashMap<String, Expr>) -> Expr {
+    match expr {
+        Expr::Ref(name) => {
+            let (head, rest) = match name.split_once('.') {
+                Some((head, rest)) => (head, Some(rest)),
+                None => (name.as_str(), None),
+            };
+            let Some(worth) = known.get(head) else {
+                return expr.clone();
+            };
+            match (rest, worth) {
+                (None, _) => worth.clone(),
+                (Some(rest), Expr::Ref(whole)) => Expr::Ref(format!("{whole}.{rest}")),
+                (Some(rest), _) => rest.split('.').fold(worth.clone(), |of, part| {
+                    Expr::Member(std::sync::Arc::new(of), part.to_string())
+                }),
+            }
+        }
+        // The name a comprehension counts by hides a member of that name.
+        Expr::Comprehension(body, by, over) => {
+            let mut inside = known.clone();
+            inside.remove(by);
+            Expr::Comprehension(
+                std::sync::Arc::new(of_the_members(body, &inside)),
+                by.clone(),
+                std::sync::Arc::new(of_the_members(over, known)),
+            )
+        }
+        _ => expr.map_children(&mut |child| of_the_members(child, known)),
+    }
+}
+
 /// A record written out: `Complex(1, 2)`, `Orientation(T = ..., w =
 /// ...)`.
 ///
@@ -2205,6 +2324,15 @@ fn record_written_out(
         .collect();
     let mut members = Vec::new();
     let mut position = 0;
+    // What the members settled so far are worth, for a default written
+    // on one of them. Those given are known before any default is read.
+    let mut settled: HashMap<String, Expr> = args
+        .iter()
+        .filter_map(|arg| match arg {
+            Expr::NamedArg(name, value) => Some((name.clone(), (**value).clone())),
+            _ => None,
+        })
+        .collect();
     // A name that is nobody's member is a value going nowhere: the
     // states were built with `phase = 1` and the `phase` was dropped
     // without a word, which is a guess dressed as an answer.
@@ -2234,7 +2362,18 @@ fn record_written_out(
             }
             taken
         });
-        let value = given.or_else(|| member.binding.clone()).ok_or_else(|| {
+        let declared = || {
+            let value = member.binding.as_ref()?;
+            Some(match defaults_read_outside() {
+                true => value.clone(),
+                false => in_the_records_terms(value, class, &held, registry, &settled),
+            })
+        };
+        let given = given.or_else(declared);
+        if let Some(value) = &given {
+            settled.insert(member.name.clone(), value.clone());
+        }
+        let value = given.ok_or_else(|| {
             format!(
                 "`{}` written out says nothing about its member `{}`, and the declaration \
                  gives it no value either",
@@ -3891,7 +4030,8 @@ pub(super) fn constant_the_walk_misreads(
         return None;
     }
     let stands = super::lookup::REGISTRY_STANDS.with(|stands| stands.get());
-    let key = (class.name.clone(), mark.clone(), itself_carried);
+    let world = super::enclosing_models::world(registry, &[&class.name, &mark]);
+    let key = (class.name.clone(), mark.clone() + &world, itself_carried);
     if stands {
         if let Some(found) = MISREAD.with(|held| held.borrow().get(&key).cloned()) {
             return found;
@@ -3929,7 +4069,8 @@ pub(super) fn reads_its_medium(
     medium: &str,
 ) -> bool {
     let stands = super::lookup::REGISTRY_STANDS.with(|stands| stands.get());
-    let key = (class.name.clone(), medium.to_string());
+    let world = super::enclosing_models::world(registry, &[&class.name, medium]);
+    let key = (class.name.clone(), medium.to_string() + &world);
     if stands {
         if let Some(found) = READS_MEDIUM.with(|held| held.borrow().get(&key).copied()) {
             return found;
@@ -4307,4 +4448,39 @@ pub(super) fn empty_shape_stated(arg: &Expr, shapes: &Shapes) -> Option<Vec<i64>
         _ => return None,
     };
     (whole.len() > 1 && whole.first() == Some(&0)).then_some(whole)
+}
+
+/// The arguments of a record's constructor by the names of its fields,
+/// where fewer are given than the record has: `C(6)` of `record C Real
+/// x; Real w = 4; end C;` (12.6). A `final` field is no input of the
+/// constructor, and one left out has to declare a value for itself.
+/// Nothing where that is not the case, or where every field is given.
+/// `OXIDELICA_CONSTRUCTORS_TAKE_ALL=1` gives the old reading back.
+fn first_fields(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    args: &[Expr],
+) -> Option<Vec<Expr>> {
+    static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let fields = super::record_fields::record_components(registry, class, 0);
+    if args.is_empty()
+        || args.len() >= fields.len()
+        || *ALL.get_or_init(|| std::env::var_os("OXIDELICA_CONSTRUCTORS_TAKE_ALL").is_some())
+    {
+        return None;
+    }
+    let inputs: Vec<_> = fields.iter().filter(|field| !field.is_final).collect();
+    let left_out = inputs.get(args.len()..)?;
+    left_out
+        .iter()
+        .all(|field| field.binding.is_some())
+        .then(|| {
+            inputs
+                .iter()
+                .zip(args)
+                .map(|(field, arg)| {
+                    Expr::NamedArg(field.name.clone(), std::sync::Arc::new(arg.clone()))
+                })
+                .collect()
+        })
 }

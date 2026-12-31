@@ -192,7 +192,10 @@ fn alias_and_redeclare_spellings_with_all_the_trimmings() {
         "package Media                partial package Base constant Real rho = 0; end Base;                package Water extends Base; constant Real rho = 1000; end Water;                package Oil extends Base; constant Real rho = 900; end Oil;              end Media;              model Tank                replaceable package Medium = Media.Water(rho = 1)                  constrainedby Media.Base(rho = 2);                Real a; equation a = Medium.rho; end Tank;              model M extends Tank(redeclare package Medium =                Media.Oil(rho = 3) constrainedby Media.Base); end M;",
     )
     .unwrap();
-    assert!(format!("{:?}", m.equations).contains("Number(900.0)"));
+    // What the redeclaration writes on its target is what counts (4.5.1),
+    // and not the 900 the oil declares for itself.
+    let said = format!("{:?}", m.equations);
+    assert!(said.contains("Number(3.0)"), "{said}");
 
     // `end` outside a subscript is refused with its own words.
     let error = parse_model("model M Real v[2]; Real x; equation v = 1:2; x = 1 + (v[1]);              x = v[end]; end M;");
@@ -1568,7 +1571,7 @@ fn a_declared_dimension_is_measured_under_the_medium_the_model_chose() {
     let source = "package P \
          constant Integer n = 1; \
          constant Integer m = n - 1; \
-         partial model B Real x[m]; Real y; end B; \
+         replaceable partial model B Real x[m]; Real y; end B; \
        end P; \
        package Q \
          extends P(n = 2); \
@@ -1717,7 +1720,7 @@ fn a_package_alias_gives_the_package_it_names_a_constant() {
            package Water extends Base; constant Real rho = 1000; end Water; \
            package Oil extends Base; constant Real rho = 900; end Oil; end Media; \
          model Tank replaceable package Medium = Media.Water(rho = 1) \
-           constrainedby Media.Base(rho = 2); \
+           constrainedby Media.Base; \
            Real a; equation a = Medium.rho; end Tank; \
          model M extends Tank(redeclare package Medium = Media.Oil \
            constrainedby Media.Base); \
@@ -1726,6 +1729,21 @@ fn a_package_alias_gives_the_package_it_names_a_constant() {
     .expect("a redeclared alias takes the new package's own constant");
     let text = format!("{:?}", m.equations);
     assert!(text.contains("Number(900.0)"), "{text}");
+
+    // What the constraining clause gives is said about it (7.3.2).
+    let m = parse_model(
+        "package Media partial package Base constant Real rho = 0; end Base; \
+           package Water extends Base; constant Real rho = 1000; end Water; \
+           package Oil extends Base; constant Real rho = 900; end Oil; end Media; \
+         model Tank replaceable package Medium = Media.Water(rho = 1) \
+           constrainedby Media.Base(rho = 2); \
+           Real a; equation a = Medium.rho; end Tank; \
+         model M extends Tank(redeclare package Medium = Media.Oil); \
+           annotation(experiment(StopTime = 1, Interval = 1)); end M;",
+    )
+    .expect("a constraint gives its value to the new package");
+    let text = format!("{:?}", m.equations);
+    assert!(text.contains("Number(2.0)"), "{text}");
 }
 
 /// A medium's own count reaches a body branching on a length.

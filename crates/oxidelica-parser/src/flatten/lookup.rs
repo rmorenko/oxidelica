@@ -222,7 +222,17 @@ fn member_of_base<'a>(
         return None;
     }
     let (holder, member) = name.rsplit_once('.')?;
-    let owner = registry.get(holder)?;
+    let Some(owner) = registry.get(holder) else {
+        // `P1.S.A`, where `P1` inherits the package `S` that holds `A`.
+        if super::inlining::inherited_packages_forget() {
+            return None;
+        }
+        let inherited = member_of_base(registry, holder, depth + 1)
+            .filter(|found| found.kind == ClassKind::Package)?;
+        return registry
+            .get(format!("{}.{member}", inherited.name).as_str())
+            .copied();
+    };
     owner.extends.iter().find_map(|extend| {
         // The extends clause may have replaced the member on the way
         // in: `extends PartialMedium(redeclare record ThermodynamicState
@@ -667,6 +677,8 @@ impl StandingNames {
         super::carried::forget_pairs();
         super::restrictions::MISBUILT.with(|held| *held.borrow_mut() = None);
         super::stands_in::CONSTRAINED.with(|held| *held.borrow_mut() = None);
+        super::enclosing_models::forget();
+        super::constants::RECORD_CONSTANTS.with(|held| *held.borrow_mut() = None);
         REGISTRY_STANDS.with(|stands| stands.set(true));
         StandingNames
     }

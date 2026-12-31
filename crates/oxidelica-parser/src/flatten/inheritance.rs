@@ -268,7 +268,21 @@ pub(super) fn qualify_redeclare(
     Ok(Redeclare {
         inside,
         constraint,
-        dimensions: redeclare.dimensions.clone(),
+        dimensions: redeclare
+            .dimensions
+            .iter()
+            .map(|length| {
+                let of_a_type = matches!(length, Expr::Ref(name) if name == "Boolean"
+                    || lookup(registry, name, scope, &class_imports)
+                        .is_some_and(|found| !found.enumeration.is_empty()));
+                if of_a_type || super::components::lengths_as_written() {
+                    return length.clone();
+                }
+                let length =
+                    substitute_class_constants(length, registry, scope, &class_imports, &[]);
+                prefix_expr(&length, prefix, outers)
+            })
+            .collect(),
         replaceable: redeclare.replaceable,
         variability: redeclare.variability,
         causality: redeclare.causality,
@@ -325,6 +339,19 @@ pub(super) fn redeclared_last<'a>(
                 &first.name,
                 &first.modifiers,
             )?;
+        }
+        if of_a_package && held.type_name != first.type_name {
+            if let Some(name) = super::constrained_packages::left_over(
+                registry,
+                &first.type_name,
+                &constraint.modifiers,
+            ) {
+                return Err(super::scoping::not_given(
+                    &first.type_name,
+                    name,
+                    &first.name,
+                ));
+            }
         }
         if held.type_name != first.type_name && !of_a_package {
             let stands = stands.to_mut();
@@ -574,6 +601,26 @@ pub(super) fn resolve_type(
             return;
         };
         followed = true;
+        // `redeclare type extends T(start = 6) end T;` is built on the `T`
+        // of a base (7.3.1), and by its name it found itself.
+        let extended = (class.name.rsplit('.').next() == Some(base.as_str())
+            && !extended_types_unread()
+            && !modified_where_inherited(registry, class, &base))
+        .then(|| inherited_class(registry, class, &base, 0))
+        .flatten();
+        let base = match extended {
+            Some(found) => {
+                // The long form keeps its unit among the attributes.
+                if component.unit.is_none() {
+                    component.unit = attributes.iter().find_map(|(name, value)| match value {
+                        Expr::Str(unit) if name == "unit" => Some(unit.clone()),
+                        _ => None,
+                    });
+                }
+                found.name.clone()
+            }
+            None => base,
+        };
         let written = std::mem::replace(&mut component.type_name, base);
         if component.start.is_none()
             && component.start_given_by_package.is_none()
@@ -697,6 +744,34 @@ fn type_bounds_through_instance_open() -> bool {
     std::env::var("OXIDELICA_NO_TYPE_BOUND_INSTANCE").as_deref() != Ok("1")
 }
 
+/// Whether a type that extends the one it redeclares is left unread:
+/// `OXIDELICA_EXTENDED_TYPES_UNREAD=1`, the old reading.
+fn extended_types_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_EXTENDED_TYPES_UNREAD").is_some())
+}
+
+/// Whether an `extends` of the class around writes on the element a
+/// class of its body redeclares: the two may not be combined (7.3), and
+/// what the clause wrote is not dropped in silence.
+fn modified_where_inherited(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    name: &str,
+) -> bool {
+    class
+        .name
+        .rsplit_once('.')
+        .and_then(|(around, _)| registry.get(around))
+        .is_some_and(|around| {
+            around
+                .extends
+                .iter()
+                .flat_map(|extend| &extend.modifiers)
+                .any(|(path, _)| path.split('.').next() == Some(name))
+        })
+}
+
 /// The package holding a class being instantiated, for as long as it
 /// is: what [`resolve_type`] asks a bare type's bounds of.
 pub(super) struct BuildingPackage(bool);
@@ -791,7 +866,12 @@ fn start_given_to_type(
     // written with the imports in view there, and the type's own
     // start, which those decide.
     let standing = lookup::REGISTRY_STANDS.with(|stands| stands.get());
-    let key = (written.to_string(), scope.to_string(), imports.to_vec());
+    let world = super::enclosing_models::world(registry, &[scope]);
+    let key = (
+        written.to_string(),
+        scope.to_string() + &world,
+        imports.to_vec(),
+    );
     if standing {
         if let Some(known) = PACKAGE_STARTS.with(|held| held.borrow().get(&key).cloned()) {
             return known;

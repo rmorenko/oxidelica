@@ -1116,12 +1116,38 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     21 where it was 8). A class a package redeclares whole is what its
     other classes build with, and so is a constant of a package it
     redeclares (`a_package_builds_with_the_class_it_redeclares`,
-    `ch7_q.py`, 29 of 29 where it was 12). Still wrong without a word:
-    `C c(redeclare package Q = P0(k = 3))` gives the `k` of `P0`
-    itself (`handed_direct`), and so does a `replaceable package Q = P0
-constrainedby P0(k = 6)` when it is replaced (m905, `c8q`, `co18`).
-    Still refused though allowed: a package in short form in a model
-    whose value names something of the model (`in_model_named`).
+    `ch7_q.py`, 29 of 29 where it was 12). Since
+    31 December `C c(redeclare package Q = P0(k = 3))` gives its 3 and
+    not the `k` of `P0`, and so do the values of a `constrainedby` to
+    the package put there
+    (`a_package_written_short_in_a_redeclaration_keeps_its_values`,
+    `a_constraint_gives_its_values_to_the_package_put_there`); which
+    package that is must be known before the model is built, or it is
+    refused. `package P2 = P0(k = 2*k)` reads its `k` in the class
+    around it (`a_short_package_reads_its_values_in_the_class_around_it`),
+    and the classes and functions of a replaced package are those of
+    the replacement
+    (`a_replaced_package_gives_its_classes_and_its_functions`).
+    A class written inside a model reads the constants of that model,
+    each instance its own (`a_constant_of_a_model_is_read_inside_it`,
+    `each_instance_reads_its_own_constants`); a body left to the run is
+    refused where two instances differ. Of the same day: a package
+    inside an inherited package reads the constants of the heir
+    (`an_inherited_package_reads_the_constants_of_its_heir`), a field an
+    heir writes on an inherited record constant is laid over it
+    (`an_heir_writes_a_field_of_an_inherited_record_constant`), a default
+    of a record field is read in the record and not where the record is
+    built (`a_default_of_a_field_is_read_in_the_record`), a package that
+    redeclares what is not `replaceable` is refused
+    (`a_package_redeclares_only_what_is_replaceable`), and so is a base
+    that comes by two ways with two values (7.1,
+    `a_base_inherited_twice_brings_the_same_both_times`). Still wrong
+    without a word: `package S = P0(k = 2*c)` where an heir changed `c`
+    reads the old one (m907 `S_probes_q.py`, 5 probes). Still accepted: a
+    package or a function that extends what is replaceable (7.1.4, m907
+    `S_probes_k.py`), and a class that declares what it inherits over
+    again, without `redeclare` and with another type or value (7.1; m906
+    `ch7_u.py`, `v9`, `v10`, `v11`).
     Mended later on 30 December, most of it wrong without a word before:
     what a class is given after `constrainedby` reaches the default and
     every replacement, that of a redeclaration as well as that of a

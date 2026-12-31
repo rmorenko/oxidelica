@@ -1303,6 +1303,26 @@ impl AskedAs {
         if found.name == named.name {
             return None;
         }
+        let path = path_through(head, named, registry, scope, imports);
+        if let Some((package, _)) = path.as_ref().and_then(|path| path.rsplit_once('.')) {
+            return AskedAs::under(package);
+        }
+        // `S.A` written in `L` beside `S`, and asked under a package
+        // that extends `L`: that package goes on being the one asked.
+        // Not so where `S` only inherits `A`, as `package S = P0(k = 6)`
+        // does: the values `A` reads are those of `S`.
+        if !inherited_packages_forget()
+            && named.kind == ClassKind::Package
+            && !(super::constrained_packages::is_made(&named.name)
+                || !AskedAs::head_is_own_path(&found.name, &named.name)
+                    && !super::components::replaced_packages_keep_classes())
+            && named
+                .name
+                .rsplit_once('.')
+                .is_some_and(|(home, _)| asked_as_package(registry, home).is_some())
+        {
+            return None;
+        }
         // A class found *inside* the head is not a reason to forget
         // the head. Resolution dropped nothing, true - but what comes
         // one step later does: `MoistAir.BaseProperties` extends the
@@ -1328,7 +1348,26 @@ impl AskedAs {
             return None;
         }
         let path = reached_through(written, found, registry, scope, imports)?;
-        AskedAs::under(path.rsplit_once('.')?.0)
+        let (head, _) = path.rsplit_once('.')?;
+        match registry.contains_key(head) {
+            true => AskedAs::under(head),
+            // `P1.S.A`, where `P1` inherits the package `S`.
+            false => AskedAs::under(head.rsplit_once('.')?.0),
+        }
+    }
+
+    /// The package a body named through `head` is asked under.
+    pub(super) fn through(
+        head: &str,
+        package: &ClassDef,
+        registry: &HashMap<&str, &ClassDef>,
+        scope: &str,
+        imports: &[(String, String)],
+    ) -> Option<AskedAs> {
+        match path_through(head, package, registry, scope, imports) {
+            Some(path) => AskedAs::under(path.rsplit_once('.')?.0),
+            None => AskedAs::under(&package.name),
+        }
     }
 
     /// The package an `extends` named, where the class it found is one
@@ -1358,6 +1397,9 @@ impl AskedAs {
             return None;
         }
         let named = super::lookup::lookup(registry, head, scope, imports)?;
+        if let Some(path) = path_through(head, named, registry, scope, imports) {
+            return AskedAs::under(path.rsplit_once('.')?.0);
+        }
         (!AskedAs::head_is_own_path(&found.name, &named.name))
             .then(|| AskedAs::under(&named.name))
             .flatten()
@@ -1422,6 +1464,43 @@ pub(super) fn other_names_forget() -> bool {
     *FORGET.get_or_init(|| std::env::var_os("OXIDELICA_OTHER_NAMES_FORGET").is_some())
 }
 
+/// Whether a package inside an inherited package forgets the package it
+/// was named through: `OXIDELICA_INHERITED_PACKAGES_FORGET=1`, the old
+/// reading.
+pub(super) fn inherited_packages_forget() -> bool {
+    static FORGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORGET.get_or_init(|| std::env::var_os("OXIDELICA_INHERITED_PACKAGES_FORGET").is_some())
+}
+
+/// The path to a package through the one that inherits it: `P1.S`, where
+/// `package P1 extends L(k = 6)` and `S` is written in `L`. Nothing
+/// where the package stands under the path it was named by. What is
+/// read in `S` is read with the constants of `P1`.
+pub(super) fn path_through(
+    written: &str,
+    found: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    if found.name == written || found.kind != ClassKind::Package || inherited_packages_forget() {
+        return None;
+    }
+    // `package Z = P1.S` and `import P1.S` say where `S` was reached.
+    let Some((head, tail)) = written.rsplit_once('.') else {
+        return reached_through(written, found, registry, scope, imports);
+    };
+    let (home, own) = found.name.rsplit_once('.')?;
+    if own != tail {
+        return None;
+    }
+    let owner = lookup(registry, head, scope, imports)?;
+    (owner.kind == ClassKind::Package
+        && owner.name != home
+        && descends_from(registry, &owner.name, home))
+    .then(|| format!("{}.{tail}", owner.name))
+}
+
 /// The path to a class through the package that was named on the way and
 /// only inherits it, or nothing where the class stands under its own
 /// path. `found` is what the name came to.
@@ -1453,10 +1532,17 @@ pub(super) fn reached_through(
                 .map(|a| a.target.clone())
         };
         if let Some((head, tail)) = written.rsplit_once('.') {
+            // `model Q = S.A`, where the package asked for has another `S`.
+            if let Some(path) = super::components::class_asked_under(registry, &written, &scope) {
+                return (path != found.name).then_some(path);
+            }
             let named = lookup(registry, head, &scope, &imports)?;
             if let Some(target) = alias(named, tail) {
                 (written, scope, imports) = (target, named.name.clone(), named.imports.clone());
                 continue;
+            }
+            if let Some(path) = path_through(head, named, registry, &scope, &imports) {
+                return Some(format!("{path}.{tail}"));
             }
             return (named.kind == ClassKind::Package
                 && !AskedAs::head_is_own_path(&found.name, &named.name))
