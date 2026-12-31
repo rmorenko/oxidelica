@@ -103909,3 +103909,38 @@ Jacobians (`/tmp/m904/h15ox10.txt`).
 
 The note parked with the patches said the centres need not move. They do: the names go up by 0.48% and their band is
 0.2%. No floor moves, since no model is won. What is won is that five kinds of wrong number are now the right one.
+
+## Shift m907: a stack stopped at the door, and what a replaced package brings
+
+### The ten parked patches of chapters 6 and 7 did not land
+
+They were green on the whole suite and four faults were found in them, each by a probe and none by a
+test. The stack stays parked, repaired.
+
+- **A default read from outside.** A record component `c(x = 3)` in a package that also holds a constant `c(x = 50)`
+  took the defaults of its fields from the constant: 100 where `main` gives 6. The cause is older than the patch. The
+  nearer name is the component's, and `main` itself gives 9 for 6 in one shape of it.
+- **A value kept that was correct before.** With `package S = P0(k = 6)` in `L` and `package X extends L`, a component
+  of `X.T` declared `S.A a` gave 1 for the 6 `main` gives. The mark of the package asked for stayed on `X`, and `A`
+  reads what `S` was given (`/tmp/m907/r.py`: `main` 28 of 28, the stack 22, repaired 28).
+- **A part of a record inside a record.** `main` refuses `A.u2.i.w`. The stack answered 7 for 6.
+- **A constant given to one instance.** With `N b(c = 4)`, what is written inside `N` and left to the run, and a call
+  `b.f(x)` from outside, read the default of `c`. `main` refuses them. The tables of answers did not know the instance.
+
+The patch of records inside records was also dear: the heavy fifteen looked up 5.7% more names, and 13.0% fewer than
+before the stack once the first fault and the price were mended (`/tmp/m907/Z_h15.txt` against `/tmp/m906/h15.txt`), with
+points, Newton iterations and Jacobians equal. That binary still held the other three faults, so the count is of it alone.
+
+### What `main` still answers wrongly without a word
+
+Each of these is in `main` at 2ca59d01 and mended only in patches that are parked.
+
+- `package P2 = P1(redeclare package S = N)`: the constants of `S` come from `N`, while a component `S.A`, a call
+  `S.f`, and the short `model Q = S.A` and `package X = S` in the classes of `P1` come from the old package.
+- `replaceable package Q = P0 constrainedby P0(k = 6)` written in a package: the 6 is forgotten by whatever replaces
+  `Q`, and `W.Q.k` is the replacement's own.
+- `package P2 = P0(k = 2*k)`: the `k` on the right was read as the one being given, 98304 for 6.
+
+Two more have no patch. In `package S = P0(k = 2*c)` a package that inherits `S` and gives `c` another value goes on
+reading the old one. And `package Z extends S`, or a function that does, is accepted where `S` is replaceable, although
+7.1.4 wants a base that is not: the check is asked of the classes that are instantiated and of no others.
