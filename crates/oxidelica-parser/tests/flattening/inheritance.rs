@@ -52,7 +52,7 @@ fn imports_type_aliases_and_partial_classes() {
 
 #[test]
 fn a_replaceable_package_swaps_constants_and_functions() {
-    let media = "package Media              partial package PartialMedium constant Real rho = 0;                function f input Real x; output Real y; algorithm y := 0; end f;              end PartialMedium;              package Water extends PartialMedium; constant Real rho = 1000;                function f input Real x; output Real y; algorithm y := 2 * x; end f;              end Water;              package Oil extends PartialMedium; constant Real rho = 900;                function f input Real x; output Real y; algorithm y := 3 * x; end f;              end Oil;              package Rogue constant Real rho = 1; end Rogue;            end Media;            model Tank              replaceable package Medium = Media.Water constrainedby Media.PartialMedium;              Real a; Real b; equation a = Medium.rho; b = Medium.f(4); end Tank; ";
+    let media = "package Media              partial package PartialMedium constant Real rho = 0;                replaceable function f input Real x; output Real y; algorithm y := 0; end f;              end PartialMedium;              package Water extends PartialMedium(rho = 1000);                redeclare function f input Real x; output Real y; algorithm y := 2 * x; end f;              end Water;              package Oil extends PartialMedium(rho = 900);                redeclare function f input Real x; output Real y; algorithm y := 3 * x; end f;              end Oil;              package Rogue constant Real rho = 1; end Rogue;            end Media;            model Tank              replaceable package Medium = Media.Water constrainedby Media.PartialMedium;              Real a; Real b; equation a = Medium.rho; b = Medium.f(4); end Tank; ";
 
     // The default alias: water's constant and water's function.
     let plain = parse_model(&format!("{media} model M Tank tank; end M;")).unwrap();
@@ -189,7 +189,7 @@ fn alias_and_redeclare_spellings_with_all_the_trimmings() {
     // modifier list, a class redeclaration carrying both, and a
     // string description - every optional trailing piece at once.
     let m = parse_model(
-        "package Media                partial package Base constant Real rho = 0; end Base;                package Water extends Base; constant Real rho = 1000; end Water;                package Oil extends Base; constant Real rho = 900; end Oil;              end Media;              model Tank                replaceable package Medium = Media.Water(rho = 1)                  constrainedby Media.Base(rho = 2);                Real a; equation a = Medium.rho; end Tank;              model M extends Tank(redeclare package Medium =                Media.Oil(rho = 3) constrainedby Media.Base); end M;",
+        "package Media                partial package Base constant Real rho = 0; end Base;                package Water extends Base(rho = 1000); end Water;                package Oil extends Base(rho = 900); end Oil;              end Media;              model Tank                replaceable package Medium = Media.Water(rho = 1)                  constrainedby Media.Base(rho = 2);                Real a; equation a = Medium.rho; end Tank;              model M extends Tank(redeclare package Medium =                Media.Oil(rho = 3) constrainedby Media.Base); end M;",
     )
     .unwrap();
     // What the redeclaration writes on its target is what counts (4.5.1),
@@ -243,10 +243,10 @@ fn a_package_inherits_the_constants_of_its_base() {
         ),
         "Number(10.0)"
     );
-    // A derived constant overrides the inherited one of the same name.
+    // What `extends` writes on a base constant is the derived one's value.
     assert_eq!(
         rhs("package Base constant Real k = 2; end Base; \
-             package Derived extends Base; constant Real k = 9; end Derived; \
+             package Derived extends Base(k = 9); end Derived; \
              model M Real y; equation y = Derived.k; \
              annotation(experiment(StopTime = 1, Interval = 1)); end M;"),
         "Number(9.0)"
@@ -1717,8 +1717,8 @@ fn a_package_alias_gives_the_package_it_names_a_constant() {
     // the class that took its place.
     let m = parse_model(
         "package Media partial package Base constant Real rho = 0; end Base; \
-           package Water extends Base; constant Real rho = 1000; end Water; \
-           package Oil extends Base; constant Real rho = 900; end Oil; end Media; \
+           package Water extends Base(rho = 1000); end Water; \
+           package Oil extends Base(rho = 900); end Oil; end Media; \
          model Tank replaceable package Medium = Media.Water(rho = 1) \
            constrainedby Media.Base; \
            Real a; equation a = Medium.rho; end Tank; \
@@ -1733,8 +1733,8 @@ fn a_package_alias_gives_the_package_it_names_a_constant() {
     // What the constraining clause gives is said about it (7.3.2).
     let m = parse_model(
         "package Media partial package Base constant Real rho = 0; end Base; \
-           package Water extends Base; constant Real rho = 1000; end Water; \
-           package Oil extends Base; constant Real rho = 900; end Oil; end Media; \
+           package Water extends Base(rho = 1000); end Water; \
+           package Oil extends Base(rho = 900); end Oil; end Media; \
          model Tank replaceable package Medium = Media.Water(rho = 1) \
            constrainedby Media.Base(rho = 2); \
            Real a; equation a = Medium.rho; end Tank; \

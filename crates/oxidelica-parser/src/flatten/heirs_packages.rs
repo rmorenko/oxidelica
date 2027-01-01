@@ -47,7 +47,12 @@ pub(super) fn changed_by_an_heir(package: &str) -> bool {
 
 /// Whether a package was made here for an heir, and is written nowhere.
 pub(super) fn made_for_an_heir(package: &str) -> bool {
-    !one_storey() && MADE.with(|held| held.borrow().contains(package))
+    !one_storey() && written_nowhere(package)
+}
+
+/// The same, whichever way the packages are read.
+pub(super) fn written_nowhere(package: &str) -> bool {
+    MADE.with(|held| held.borrow().contains(package))
 }
 
 /// What a short name written in `holder` stands for, where it is not the

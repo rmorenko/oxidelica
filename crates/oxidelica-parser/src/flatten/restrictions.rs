@@ -1024,6 +1024,9 @@ fn no_package_is_misbuilt(
     if misbuilt.is_empty() {
         return Ok(());
     }
+    if let Some((_, why)) = misbuilt.iter().find(|(name, _)| *name == class.name) {
+        return Err(why.clone());
+    }
     let mut named: Vec<String> = Vec::new();
     for component in &class.components {
         named.push(component.type_name.clone());
@@ -1066,7 +1069,8 @@ fn no_package_is_misbuilt(
 }
 
 /// Every package whose `extends` reaches for what its base has not, or
-/// has given for good.
+/// has given for good, and every class that holds a class beside the one
+/// it inherits by the same name.
 fn misbuilt_packages(registry: &HashMap<&str, &ClassDef>) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for package in registry.values().filter(|c| c.kind == ClassKind::Package) {
@@ -1114,9 +1118,260 @@ fn misbuilt_packages(registry: &HashMap<&str, &ClassDef>) -> Vec<(String, String
             );
         }
     }
+    if !package_repeats_open() || !class_repeats_open() {
+        // The classes of every class, told in one pass.
+        let mut classes: HashMap<&str, Vec<&str>> = HashMap::new();
+        for name in registry.keys() {
+            // What the compiler gave an heir is nobody's declaration.
+            if super::heirs_packages::written_nowhere(name) {
+                continue;
+            }
+            if let Some((holder, name)) = name.rsplit_once('.') {
+                classes.entry(holder).or_default().push(name);
+            }
+        }
+        for own in classes.values_mut() {
+            own.sort_unstable();
+        }
+        for class in registry.values() {
+            let package = class.kind == ClassKind::Package;
+            let open = match package {
+                true => package_repeats_open(),
+                false => class_repeats_open(),
+            };
+            if open {
+                continue;
+            }
+            // The elements of a class that is built are judged there.
+            let why = class_said_otherwise(registry, class, &classes).or_else(|| match package {
+                true => element_said_otherwise(registry, class),
+                false => None,
+            });
+            out.extend(why.map(|why| (class.name.clone(), why)));
+        }
+    }
     // The registry gives them in no order of its own.
     out.sort();
     out
+}
+
+/// Whether a package may declare anew, in other words, what it inherits:
+/// `OXIDELICA_PACKAGE_REPEATS_OPEN=1`, the old reading.
+fn package_repeats_open() -> bool {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OPEN.get_or_init(|| std::env::var_os("OXIDELICA_PACKAGE_REPEATS_OPEN").is_some())
+}
+
+/// The same of a class that is built: `OXIDELICA_CLASS_REPEATS_OPEN=1`.
+/// Apart from the packages, which are judged in another place and at
+/// another price.
+fn class_repeats_open() -> bool {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OPEN.get_or_init(|| std::env::var_os("OXIDELICA_CLASS_REPEATS_OPEN").is_some())
+}
+
+/// Refuse a class that declares over again, in other words, what it
+/// inherits (7.1).
+pub(super) fn every_repeat_is_identical(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+) -> Result<(), String> {
+    if class_repeats_open() || class.kind == ClassKind::Package {
+        return Ok(());
+    }
+    // As the registry holds it: the class being built may have been given
+    // an `inner` nobody wrote, beside the `outer` it inherits.
+    let written = registry.get(class.name.as_str()).copied();
+    element_said_otherwise(registry, written.unwrap_or(class)).map_or(Ok(()), Err)
+}
+
+/// A class that is inherited from, with what the way to it leaves out
+/// and what the way writes on it, the nearest first.
+struct Ancestor<'c> {
+    class: &'c ClassDef,
+    left_out: Vec<String>,
+    given: Vec<(String, Expr)>,
+}
+
+/// Everything a class inherits from, the nearest first on every way.
+fn ancestors<'c>(
+    registry: &HashMap<&'c str, &'c ClassDef>,
+    class: &ClassDef,
+    on_the_way: (&[String], &[(String, Expr)]),
+    depth: usize,
+    out: &mut Vec<Ancestor<'c>>,
+) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for extend in &class.extends {
+        let Some(base) = base_of(registry, class, extend).filter(|b| b.name != class.name) else {
+            continue;
+        };
+        let mut left_out = on_the_way.0.to_vec();
+        left_out.extend(extend.broken.iter().filter_map(|broken| match broken {
+            Deselect::Component(name) => Some(name.clone()),
+            Deselect::Connection(..) => None,
+        }));
+        let mut given = on_the_way.1.to_vec();
+        given.extend(extend.modifiers.iter().cloned());
+        out.push(Ancestor {
+            class: base,
+            left_out: left_out.clone(),
+            given: given.clone(),
+        });
+        ancestors(registry, base, (&left_out, &given), depth + 1, out);
+    }
+}
+
+/// A component or a short class that a class declares beside one it
+/// inherits by the same name, and not in the same words (7.1). One that
+/// says `redeclare` is another matter. An attribute the way to the
+/// inherited one modifies is not followed, and there nothing is said.
+fn element_said_otherwise(registry: &HashMap<&str, &ClassDef>, class: &ClassDef) -> Option<String> {
+    if class.extends.is_empty() || (class.components.is_empty() && class.class_aliases.is_empty()) {
+        return None;
+    }
+    let mut above = Vec::new();
+    ancestors(registry, class, (&[], &[]), 0, &mut above);
+    let named = |holder: &ClassDef, name: &str| {
+        lookup(registry, name, &holder.name, &holder.imports).map(|found| found.name.as_str())
+    };
+    let one_class = |mine: &str, of: &ClassDef, theirs: &str| {
+        mine == theirs || {
+            let found = named(class, mine);
+            found.is_some() && found == named(of, theirs)
+        }
+    };
+    for own in class.components.iter().filter(|c| !c.redeclaration) {
+        let twin = above
+            .iter()
+            .filter(|held| !held.left_out.contains(&own.name))
+            .find_map(|held| {
+                let mut theirs = held.class.components.iter();
+                Some((held, theirs.find(|c| c.name == own.name)?))
+            });
+        let Some((held, twin)) = twin else { continue };
+        let mut twin = twin.clone();
+        let mut given = held.given.iter().filter(|(path, _)| head(path) == own.name);
+        if let Some((path, value)) = given.next() {
+            if *path != own.name {
+                continue;
+            }
+            twin.binding = Some(value.clone());
+        }
+        if !one_class(&own.type_name, held.class, &twin.type_name)
+            || words_of(own) != words_of(&twin)
+        {
+            return Some(format!(
+                "`{}` declares `{}`, which it inherits from `{}` in other words",
+                class.name, own.name, held.class.name
+            ));
+        }
+    }
+    for own in class.class_aliases.iter().filter(|a| !a.redeclaration) {
+        let twin = above.iter().find_map(|held| {
+            let mut aliases = held.class.class_aliases.iter();
+            Some((held, aliases.find(|a| a.name == own.name)?))
+        });
+        let Some((held, twin)) = twin else { continue };
+        let words = |alias: &ClassAlias| {
+            let mut bare = alias.clone();
+            bare.target.clear();
+            format!("{bare:?}")
+        };
+        if !one_class(&own.target, held.class, &twin.target) || words(own) != words(twin) {
+            return Some(format!(
+                "`{}` declares a class `{}` beside the one it inherits from `{}`, \
+                 and does not say `redeclare`",
+                class.name, own.name, held.class.name
+            ));
+        }
+    }
+    None
+}
+
+/// What a declaration says, its type aside: a description and an
+/// annotation are no part of it.
+fn words_of(component: &Component) -> String {
+    let mut bare = component.clone();
+    bare.type_name.clear();
+    bare.description = None;
+    bare.annotations.clear();
+    format!("{bare:?}")
+}
+
+/// A class that one declares beside one it inherits by the same name,
+/// neither the same nor said to `redeclare` it (7.1). A package's own was
+/// taken without a word, and a model's own was passed over as quietly.
+fn class_said_otherwise(
+    registry: &HashMap<&str, &ClassDef>,
+    package: &ClassDef,
+    classes: &HashMap<&str, Vec<&str>>,
+) -> Option<String> {
+    let own = classes.get(package.name.as_str())?;
+    if package.extends.is_empty() {
+        return None;
+    }
+    let mut above = Vec::new();
+    ancestors(registry, package, (&[], &[]), 0, &mut above);
+    for name in own {
+        if package.class_extensions.iter().any(|said| said == name) {
+            continue;
+        }
+        let mine = format!("{}.{name}", package.name);
+        let twin = above.iter().find_map(|held| {
+            let theirs = format!("{}.{name}", held.class.name);
+            registry
+                .contains_key(theirs.as_str())
+                .then_some((held, theirs))
+        });
+        let Some((held, theirs)) = twin else { continue };
+        if !one_text(registry, classes, (&mine, &mine), (&theirs, &theirs), 0) {
+            return Some(format!(
+                "`{}` declares a class `{name}` beside the one it inherits from `{}`, \
+                 and does not say `redeclare`",
+                package.name, held.class.name
+            ));
+        }
+    }
+    None
+}
+
+/// Whether two classes are written word for word the same, with every
+/// class they hold. Each is told with the class the comparison began at,
+/// whose name is no part of what is written.
+fn one_text(
+    registry: &HashMap<&str, &ClassDef>,
+    classes: &HashMap<&str, Vec<&str>>,
+    (one, one_top): (&str, &str),
+    (other, other_top): (&str, &str),
+    depth: usize,
+) -> bool {
+    let text = |name: &str, top: &str| {
+        let mut bare = (*registry.get(name)?).clone();
+        bare.description = None;
+        bare.annotations.clear();
+        bare.experiment = Default::default();
+        for component in &mut bare.components {
+            component.description = None;
+            component.annotations.clear();
+        }
+        Some(format!("{bare:?}").replace(top, "$"))
+    };
+    let inside = |name: &str| classes.get(name).map_or(&[][..], Vec::as_slice);
+    text(one, one_top) == text(other, other_top)
+        && inside(one) == inside(other)
+        && depth <= MAX_DEPTH
+        && inside(one).iter().all(|name| {
+            one_text(
+                registry,
+                classes,
+                (&format!("{one}.{name}"), one_top),
+                (&format!("{other}.{name}"), other_top),
+                depth + 1,
+            )
+        })
 }
 
 /// Whether a package may redeclare what its base did not declare

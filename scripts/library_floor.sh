@@ -4187,7 +4187,16 @@ fi
 # to 1849502988 (R_off.txt, R_on.txt). Points, newtons and jacobians are
 # the same to the digit in all six halves, and the run lists line for
 # line. The band is not moved.
-WORK_NAMES=1849502988
+#
+# Moved to 1851424218 on 2027-01-01 for the rule that what a class
+# inherits and declares again is the same both times (7.1), which looks
+# the bases of every class up: 1921230 more, 0.10% up, inside the band
+# and under the standing rule of 5%. One binary, its two switches thrown
+# and not (/tmp/m911/c_off.txt, c_on.txt), printed 1849502988, the centre
+# before to the digit, and 1851424218. Every other count of both halves
+# is the same to the digit, and the run lists line for line. The band is
+# not moved.
+WORK_NAMES=1851424218
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

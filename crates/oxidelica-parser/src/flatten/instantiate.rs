@@ -517,6 +517,7 @@ fn settle_naming<'a>(
         restrictions::every_redeclaration_has_its_element(registry, class, &imports)?;
         restrictions::every_modifier_has_its_element(registry, class, &imports)?;
         restrictions::every_each_has_an_array(registry, class, &imports)?;
+        restrictions::every_repeat_is_identical(registry, class)?;
         super::stands_in::every_replacement_is_connected(registry, class, &imports)?;
         super::stands_in::every_default_meets_its_constraint(registry, class, &imports)?;
         restrictions::no_class_kept_back_is_named_from_outside(registry, class, &imports)?;

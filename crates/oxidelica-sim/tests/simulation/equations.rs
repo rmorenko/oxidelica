@@ -4906,6 +4906,66 @@ fn a_package_redeclares_only_what_is_replaceable() {
     );
 }
 
+/// Section 7.1: what a package declares beside an inherited element of
+/// the same name has to be identical to it.
+#[test]
+fn a_package_repeats_only_what_is_identical() {
+    let classes = "package A constant Real k = 6; model N Real z = k + 0*time; end N; end A; \
+         package S extends A; constant Real k = 6; model N Real z = k + 0*time; end N; end S; \
+         package D1 extends A; constant Real k = 5; end D1; \
+         package D2 extends A; model N Real z = 5 + 0*time; end N; end D2;";
+    for body in ["Real y = S.k + 0*time;", "S.N q; Real y = q.z;"] {
+        assert_eq!(y_of(classes, body), 6.0, "{body}");
+    }
+    refused_for(
+        classes,
+        &[
+            ("Real y = D1.k + 0*time;", "in other words"),
+            ("D2.N q; Real y = q.z;", "does not say `redeclare`"),
+        ],
+    );
+}
+
+/// Section 7.1: and so has what any class declares beside what it
+/// inherits, its attributes and its prefixes included.
+#[test]
+fn a_class_repeats_only_what_is_identical() {
+    let classes = "model A parameter Real x = 6; end A; \
+         model S extends A; parameter Real x = 6 \"said\"; end S; \
+         model G extends A(x = 5); parameter Real x = 5; end G; \
+         model L extends A(break x); parameter Real x = 4; end L; \
+         model D1 extends A; parameter Real x = 5; end D1; \
+         model D2 extends A; parameter Integer x = 6; end D2; \
+         model D3 extends A; parameter Real x(min = 0) = 6; end D3; \
+         model D4 extends A; constant Real x = 6; end D4; \
+         model C model Q Real z = 1; end Q; Q q; end C; \
+         model D5 extends C; model Q Real z = 6; end Q; end D5; \
+         model V Real x(start = 1); end V; \
+         model D6 extends V; Real x(start = 6, fixed = true); equation der(x) = 0; end D6;";
+    for (body, want) in [("S d;", 6.0), ("G d;", 5.0), ("L d;", 4.0)] {
+        assert_eq!(
+            y_of(classes, &format!("{body} Real y = d.x + 0*time;")),
+            want,
+            "{body}"
+        );
+    }
+    // An `inner` nobody wrote is given to the top of the model beside the
+    // `outer` it inherits, and a package an heir is given is no repeat.
+    let shared = "model W parameter Real g = 6; end W; partial model B outer W w; end B;";
+    assert_eq!(y_of(shared, "extends B; Real y = w.g + 0*time;"), 6.0);
+    refused_for(
+        classes,
+        &[
+            ("D1 d; Real y = d.x + 0*time;", "in other words"),
+            ("D2 d; Real y = d.x + 0*time;", "in other words"),
+            ("D3 d; Real y = d.x + 0*time;", "in other words"),
+            ("D4 d; Real y = d.x + 0*time;", "in other words"),
+            ("D5 d; Real y = d.q.z;", "does not say `redeclare`"),
+            ("D6 d; Real y = d.x;", "in other words"),
+        ],
+    );
+}
+
 /// Section 7.1: an element inherited by two paths is one element only
 /// where both bring the same. The first path was kept and the second
 /// dropped without a word.

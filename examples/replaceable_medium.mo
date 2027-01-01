@@ -2,7 +2,7 @@ package Media
   partial package PartialMedium "What a tank needs to know about a fluid"
     constant Real rho = 0 "density, kg/m3";
     constant Real cp = 0 "specific heat, J/(kg.K)";
-    function viscosity
+    replaceable function viscosity
       input Real T;
       output Real mu;
     algorithm
@@ -11,10 +11,8 @@ package Media
   end PartialMedium;
 
   package Water
-    extends PartialMedium;
-    constant Real rho = 1000.0;
-    constant Real cp = 4186.0;
-    function viscosity
+    extends PartialMedium(rho = 1000.0, cp = 4186.0);
+    redeclare function viscosity
       input Real T;
       output Real mu;
     algorithm
@@ -23,10 +21,8 @@ package Media
   end Water;
 
   package Oil
-    extends PartialMedium;
-    constant Real rho = 900.0;
-    constant Real cp = 1900.0;
-    function viscosity
+    extends PartialMedium(rho = 900.0, cp = 1900.0);
+    redeclare function viscosity
       input Real T;
       output Real mu;
     algorithm

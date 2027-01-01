@@ -104091,3 +104091,68 @@ switches thrown and then none (`/tmp/m910/h15_off.txt`, `h15_on.txt`). Fifteen f
 the same names, and the refusals agree. Points 341059, Newton steps 2431737, Jacobians 10043 and damped 16324072 are the
 same to the digit. Names go from 260394048 to 260459738, 0.03% up, and the run half took 1298 s and then 1296 s. The
 three giants that `scripts/heavy_models.txt` names beside them were not read here and are left to the nightly run.
+
+## What is inherited and declared once more
+
+An element a class declares and also inherits is one element only where the two are identical (MLS 7.1). Anything else
+needs `redeclare`, and a base that allows it. Here the compiler asked nothing. With `constant Real k = 1` in `A`,
+`package D extends A; constant Real k = 6; end D;` gave `D.k` as 6, a model that declared its `Real x` again as an
+`Integer` took one of the two, and a model that wrote its own `Q` beside an inherited `Q` ran with the inherited one, 1
+where its author had written 6. Each was a number without a word.
+
+Roman's word of 31 December settles it: what is repeated in the same words is passed over, and what is not and does not
+say `redeclare` is refused. The same words means the type, the dimensions, the prefixes, the section, the attributes and
+the value. The description and the annotation are not part of it. A value that the `extends` itself writes counts as the
+inherited one, so `extends A(k = 6); constant Real k = 6;` is a repeat and passes. A class is compared with every class it
+holds.
+
+There are two switches, since the two halves are judged in two places. Packages are never built and are judged once for a
+library, and `OXIDELICA_PACKAGE_REPEATS_OPEN=1` gives their old reading. Every other class is judged where it is built, and
+`OXIDELICA_CLASS_REPEATS_OPEN=1` gives that one. Each of the two new tests, `a_package_repeats_only_what_is_identical` and
+`a_class_repeats_only_what_is_identical`, is red under its own switch and green under the other (`/tmp/m911/keys.txt`).
+
+### Two repeats that nobody had written
+
+The first build refused a model of the library and turned two tests red, and all three were the compiler reading its own
+hand. `EquilibriumDrumBoiler` inherits `outer System system`, and a class checked with nothing above it is given an
+`inner system` at its top, which the rule took for a second declaration in other words. The two tests build a package
+`X.S` for an heir `X` that changes a constant of its base, and the rule took that for a class declared beside the
+inherited one. So a class is now judged as the registry holds it, and a package made for an heir is left out. Both are
+cases of one question these notes ask elsewhere: who wrote the entry.
+
+### Five tests that stood on the old reading
+
+None of them lost an expectation. What changed is the source each one compiles.
+
+| test                                                    | what its source did that 7.1 forbids                    |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| `a_package_inherits_the_constants_of_its_base`          | `Derived` declared `k = 9` beside the `k = 2` of `Base` |
+| `a_package_alias_gives_the_package_it_names_a_constant` | `Water` and `Oil` declared `rho` beside that of `Base`  |
+| `alias_and_redeclare_spellings_with_all_the_trimmings`  | the same two, the same `rho`                            |
+| `a_replaceable_package_swaps_constants_and_functions`   | `rho` again, and `f` without `redeclare`                |
+| `a_replaceable_medium_changes_what_the_tank_holds`      | `rho`, `cp`, and `viscosity` without `redeclare`        |
+
+A constant is now given by the `extends`, `extends Base(rho = 900)`. A function is `replaceable` in the base and
+`redeclare function` in the heir. The last test reads `examples/replaceable_medium.mo`, and what `simulate` prints for the
+example is byte for byte what it printed for the old text under the old reading.
+
+### What the repeats cost
+
+On the 1411 probes of the park 1310 come out as they ask, where `main` has 1306, and none is lost
+(`/tmp/m911/grids_on.txt`).
+
+One binary read the corpus with both switches thrown and then with none, one half after the other (`/tmp/m911/c_off.txt`,
+`/tmp/m911/c_on.txt`). Both halves flatten 1002 and run 878, by the same names, and refuse the rest in the same words. No
+model of the library writes such a repeat, so there is no victim and no model won. Names go from 1849502988, which is the
+centre to the digit, to 1851424218, 0.10% up, and the centre follows. Every other count is the same to the digit, points
+24382538, Newton steps 36053805, Jacobians 797 and 143 apart, damped 1392886 among them. The run half took 1856 s and then
+1829 s, and since its work is equal, the 27 s are drift and not a gain.
+
+The fifteen heavy models a desk can read went the same way (`/tmp/m911/h15_off.txt`, `/tmp/m911/h15_on.txt`). Fifteen
+flatten and two run in both halves, with the same refusals. Points 341059, Newton steps 2431737, Jacobians 10043 and
+damped 16324072 do not move, names go from 260459738 to 260487826, 0.01% up, and the run half took 1292 s and then 1281 s.
+The three giants were not read here and are left to the nightly run.
+
+Two things are still let through. A function that declares an input of its base again with another type is not judged,
+because a function is not built the way a model is. And where the `extends` modifies an attribute of the inherited element,
+as in `extends A(x(start = 2))`, nothing is said of a declaration beside it.

@@ -1150,10 +1150,15 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     that comes by two ways with two values (7.1,
     `a_base_inherited_twice_brings_the_same_both_times`). Still wrong
     without a word: `package S = P0(k = 2*c)` where an heir changed `c`
-    reads the old one (m907 `S_probes_q.py`, 5 probes). Still accepted: a
-    class that declares what it inherits over again, without `redeclare`
-    and with another type or value (7.1; m906 `ch7_u.py`, `v9`, `v10`,
-    `v11`). Refused since 31 December, each wrong or too lenient without
+    reads the old one (m907 `S_probes_q.py`, 5 probes). Refused since
+    1 January: a package, a model or a record that declares what it
+    inherits over again, without `redeclare` and not in the same words
+    (7.1, `a_package_repeats_only_what_is_identical`,
+    `a_class_repeats_only_what_is_identical`); word for word the same, the
+    two are one. Still accepted there: a function that does so with an
+    input of its base (m911 `pr.py`, `d2`), and a declaration beside an
+    inherited one whose attribute the `extends` modifies. Refused since
+    31 December, each wrong or too lenient without
     a word before: a package or a function that extends what is
     replaceable (7.1.4,
     `a_package_and_a_function_extend_nothing_replaceable`), a value for
