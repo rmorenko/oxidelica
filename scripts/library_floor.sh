@@ -2965,8 +2965,19 @@ UNREAD_CEILING=0
 # is not a band, so the last one the runner itself made stands. If the
 # quotient holds, the level is 1.010 x 1.131 = 1.14, inside and nearer
 # the top, and the centre is to be taken again from the runner's prints.
-RATIO_LOW="${RATIO_LOW:-0.83}"
-RATIO_HIGH="${RATIO_HIGH:-1.22}"
+#
+# On 2027-01-01 the centre was taken again from them, as that note asked.
+# Five green judge prints since 80b320b8 - 0.914 (2ca59d01, run
+# 52780732700), 0.877 (b9316140, run 52970334942), 0.887 (90f46102, run
+# 52999139037), 0.893 (1931a44e, run 53052092743) and 0.883 (0c4a26ed,
+# run 53071232121, second attempt) - sum to 4.454 and put the centre at
+# 0.891. The level of 1.14 guessed above did not come. The first attempt
+# of 0c4a26ed printed 0.823 and was red under 0.83 on a commit its second
+# attempt found green: the old floor stood 7% under the row. The room is
+# the same 21% either way: 0.891 / 1.21 = 0.736, written 0.74, and
+# 0.891 x 1.21 = 1.078, written 1.08. Floors untouched.
+RATIO_LOW="${RATIO_LOW:-0.74}"
+RATIO_HIGH="${RATIO_HIGH:-1.08}"
 
 # The band itself, as a function, so that it can be seen red without a
 # library pass: `library_floor.sh --ratio-check <flatten ms> <run ms>`

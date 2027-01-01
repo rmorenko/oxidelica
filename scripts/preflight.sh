@@ -354,6 +354,8 @@ time_band_judges() {
   # 1.045 is still past it.
   # Since 2026-11-27 the band is 0.83..1.22 round the judge's centre of
   # 1.010: 0.700 under it, 1.300 past it, and 1.010 inside.
+  # Since 2027-01-01 it is 0.74..1.08 round 0.891, and the same three
+  # points still stand under it, past it and inside.
   ./scripts/library_floor.sh --ratio-check 1000 700 > /dev/null && return 1
   ./scripts/library_floor.sh --ratio-check 1000 1300 > /dev/null && return 1
   ./scripts/library_floor.sh --ratio-check 1000 1010 || return 1
