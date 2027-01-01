@@ -3226,8 +3226,16 @@ WORK_CLASSES=279797
 #
 # Followed to 108031373 and 1619668 on 2026-12-30 with the names, 0.01%
 # and 0.02% up (/tmp/m904/on.txt, on6.txt), as said at WORK_NAMES.
-WORK_EXPANSIONS=108031373
-WORK_BODIES=1619668
+#
+# Moved to 89458133 and 1406364 on 2027-01-01 with the names, 17.2% and
+# 13.2% down (/tmp/m914/c_on.txt), for the same five rules. This is past
+# the 5% a clean pair may move a centre by, so it moves on Roman's word
+# of 2027-01-01 (question 154), put into English: "(a) on No. 154: merge
+# P7, move the centres of expansions to 89458133 and of bodies to 1406364
+# by the print of the clean pair m914 (-17.2% and -13.2%), as with No.
+# 149; do not move the bands."
+WORK_EXPANSIONS=89458133
+WORK_BODIES=1406364
 #
 # Refreshed from /tmp/m328/new.txt, the warm start restored on a
 # rejected step; its off side, /tmp/m328/old.txt
@@ -4225,7 +4233,16 @@ fi
 # 375504 of it (/tmp/m913/fam.txt), and who the rest are was not found.
 # Points, newtons and jacobians of both halves are the same to the digit,
 # and the run lists line for line. The band is not moved.
-WORK_NAMES=1860724185
+#
+# Moved to 1826064685 on 2027-01-01 for five rules about the package a
+# tuple is asked through, functions handed over and answers nothing
+# assigned. 34659500 fewer, 1.86% down, past the band and under the
+# standing rule of 5%. One binary, its five switches thrown and not
+# (/tmp/m914/c_off.txt, c_on.txt), printed 1860708440 and 1826064685.
+# Expansions fall by 17% and bodies by 13%; points, newtons and
+# jacobians of both halves are the same to the digit, and the run lists
+# line for line. The band is not moved.
+WORK_NAMES=1826064685
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

@@ -700,9 +700,10 @@ pub(super) fn resolve(
         Expr::Call(name, args)
             if crate::outside::written_here(name)
                 || (args.iter().any(|arg| matches!(arg, Expr::Array(_)))
-                    && lookup(registry, name, scope, imports)
-                        .is_some_and(|class| class.kind == ClassKind::Function)
-                    && stands_for_the_run_here(name, scope)) =>
+                    && stands_for_the_run_here(name, scope)
+                    && (super::carried::carried_pair(name).is_some()
+                        || lookup(registry, name, scope, imports)
+                            .is_some_and(|class| class.kind == ClassKind::Function))) =>
         {
             fn whole(
                 expr: &Expr,

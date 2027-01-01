@@ -103,6 +103,7 @@ pub(super) fn execute(
                     .into_iter()
                     .map(|value| substitute_refs(&value.into_expr(), bindings))
                     .collect();
+                let asked = inlining::AskedAs::of_a_tuple(name, function, registry, scope, imports);
                 let attempt = inlining::inline_function_outputs(
                     function,
                     &arguments,
@@ -142,13 +143,14 @@ pub(super) fn execute(
                         // By the name the registry knows it: the run looks a
                         // body up by its full path, and what was written here
                         // is whatever the call site spelled.
-                        let standing = Expr::Call(function.name.clone(), arguments.clone());
+                        let standing = inlining::standing_for_a_tuple(function, &arguments, registry, scope)?;
                         inlining::walked_outputs(function, registry, &standing)
                     }
                     Err(why) => {
-                        inlining::outputs_of_the_road_taken(why, function, &arguments, registry)?
+                        inlining::outputs_of_the_road_taken(why, function, &arguments, registry, scope)?
                     }
                 };
+                drop(asked);
                 if targets.len() > outputs.len() {
                     return Err(format!(
                         "`{name}` has {} output(s) for {} target(s)",
@@ -2560,6 +2562,30 @@ pub(super) fn nothing_written_on(alias: &str, target: &str) -> bool {
         }
 }
 
+/// Whether only a plain number goes along with a function put in place of
+/// another, and neither `-4` nor `2*3`: `OXIDELICA_HANDED_NUMBERS_PLAIN=1`.
+fn handed_numbers_plain() -> bool {
+    static PLAIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PLAIN.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_NUMBERS_PLAIN").is_some())
+}
+
+fn is_a_literal(value: &Expr) -> bool {
+    matches!(value, Expr::Number(_) | Expr::Bool(_))
+}
+
+/// Whether a value is worked out of numbers alone, and so means the same
+/// wherever it is read.
+fn reads_no_name(value: &Expr) -> bool {
+    !handed_numbers_plain()
+        && match value {
+            Expr::Neg(inner) => is_a_literal(inner) || reads_no_name(inner),
+            Expr::Bin(_, a, b) => [a, b]
+                .iter()
+                .all(|side| is_a_literal(side) || reads_no_name(side)),
+            _ => false,
+        }
+}
+
 /// The numbers and the like the alias `alias` of the instance being built
 /// gives the inputs of the function it stands for, where it writes nothing
 /// else beside them. A value that reads a name is not one of them: the name
@@ -2571,7 +2597,7 @@ pub(super) fn literals_written_on(alias: &str) -> Option<Vec<(String, Expr)>> {
         .filter(|filled| !filled.is_empty() && alias_redeclares_at(alias, &here).is_empty())
         .filter(|filled| {
             filled.iter().all(|(name, value)| {
-                !name.contains('.') && matches!(value, Expr::Number(_) | Expr::Bool(_))
+                !name.contains('.') && (is_a_literal(value) || reads_no_name(value))
             })
         })
 }

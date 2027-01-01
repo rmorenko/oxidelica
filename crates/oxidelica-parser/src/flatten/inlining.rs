@@ -30,6 +30,34 @@ pub(super) fn left_standing(
     ))
 }
 
+/// The call a tuple leaves to the walk: of the body as the package it was
+/// asked through has it, as [`left_standing`] leaves one of an expression.
+pub(super) fn standing_for_a_tuple(
+    class: &ClassDef,
+    arguments: &[Expr],
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+) -> Result<Expr, String> {
+    match tuples_past_their_package() {
+        true => Ok(Expr::Call(class.name.clone(), arguments.to_vec())),
+        false => {
+            let standing = left_standing(class, arguments, registry)?;
+            // A list it is handed goes to the walk whole.
+            if let Expr::Call(called, _) = &standing {
+                super::names::stands_for_the_run(called, scope);
+            }
+            Ok(standing)
+        }
+    }
+}
+
+/// Whether a tuple reads the values of the package behind the one it names:
+/// `OXIDELICA_TUPLES_PAST_THEIR_PACKAGE=1`.
+fn tuples_past_their_package() -> bool {
+    static PAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PAST.get_or_init(|| std::env::var_os("OXIDELICA_TUPLES_PAST_THEIR_PACKAGE").is_some())
+}
+
 /// What a tuple takes from a body that leaves an output unset on some road:
 /// the answers of the walk, which knows the road. `why` is what writing the
 /// body out came to, and stays the answer where the run cannot carry it.
@@ -38,6 +66,7 @@ pub(super) fn outputs_of_the_road_taken(
     class: &ClassDef,
     arguments: &[Expr],
     registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
 ) -> Result<Vec<(String, Expr)>, String> {
     if !why.contains(super::statements::UNSET_ON_A_ROAD)
         || walkable(class, registry).is_err()
@@ -45,7 +74,7 @@ pub(super) fn outputs_of_the_road_taken(
     {
         return Err(why);
     }
-    let standing = left_standing(class, arguments, registry)?;
+    let standing = standing_for_a_tuple(class, arguments, registry, scope)?;
     Ok(walked_outputs(class, registry, &standing))
 }
 
@@ -1377,6 +1406,29 @@ impl AskedAs {
         }
     }
 
+    /// The package the function of a tuple is asked through, `(y, b) =
+    /// K.o(x)` or an `o` that an import brought, held while it is written
+    /// out.
+    pub(super) fn of_a_tuple(
+        written: &str,
+        found: &ClassDef,
+        registry: &HashMap<&str, &ClassDef>,
+        scope: &str,
+        imports: &[(String, String)],
+    ) -> Option<AskedAs> {
+        if tuples_past_their_package() {
+            return None;
+        }
+        let Some((head, _)) = written.rsplit_once('.') else {
+            return AskedAs::by_another_name(written, found, registry, scope, imports);
+        };
+        if AskedAs::head_is_own_path(&found.name, head) {
+            return None;
+        }
+        let package = super::lookup::lookup(registry, head, scope, imports)?;
+        AskedAs::through(head, package, registry, scope, imports)
+    }
+
     /// The package a body named through `head` is asked under.
     pub(super) fn through(
         head: &str,
@@ -2649,7 +2701,17 @@ fn worked_body(
                             // assigning eight fields of a record of
                             // forty and leaving the rest at the zero
                             // their declarations name.
-                            .or_else(|| record_fields::starts_at(&member, registry, &class.name))
+                            .or_else(|| {
+                                // A field whose declaration names no start
+                                // has none to keep: the answer came back
+                                // without it (12.4.4).
+                                match record_fields::unset_field(&member, registry, class) {
+                                    true => None,
+                                    false => {
+                                        record_fields::starts_at(&member, registry, &class.name)
+                                    }
+                                }
+                            })
                             .ok_or_else(|| {
                                 format!(
                                     "function `{}` never assigns `{member}` of its output, and \

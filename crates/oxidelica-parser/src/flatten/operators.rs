@@ -197,7 +197,7 @@ pub(super) fn apply_operator(
         registry,
         depth + 1,
     )
-    .or_else(|why| inlining::outputs_of_the_road_taken(why, function, &arguments, registry))?
+    .or_else(|why| inlining::outputs_of_the_road_taken(why, function, &arguments, registry, scope))?
     .remove(0)
     .1;
     expand(&result, shapes, registry, scope, imports, depth + 1)

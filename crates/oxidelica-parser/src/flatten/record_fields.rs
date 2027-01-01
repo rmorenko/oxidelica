@@ -319,6 +319,13 @@ fn inlined_output_zero() -> bool {
     *ZERO.get_or_init(|| std::env::var_os("OXIDELICA_INLINED_OUTPUT_ZERO").is_some())
 }
 
+/// Whether a `Boolean` output no branch assigned is `false`:
+/// `OXIDELICA_UNSET_BOOLEAN_FALSE=1`, the old reading.
+fn unset_boolean_false() -> bool {
+    static FALSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FALSE.get_or_init(|| std::env::var_os("OXIDELICA_UNSET_BOOLEAN_FALSE").is_some())
+}
+
 /// Whether `name` is a number the function `scope` answers with and gives
 /// no value before its body runs (12.4.4).
 pub(super) fn unset_output(name: &str, registry: &HashMap<&str, &ClassDef>, scope: &str) -> bool {
@@ -332,12 +339,40 @@ pub(super) fn unset_output(name: &str, registry: &HashMap<&str, &ClassDef>, scop
                         && held.causality == Causality::Output
                         && held.dimensions.is_empty()
                         && held.binding.is_none()
-                        && matches!(
-                            started_by(&held.type_name, registry, class, 0),
-                            Some(Started::Number)
-                        )
+                        && match started_by(&held.type_name, registry, class, 0) {
+                            Some(Started::Number) => true,
+                            Some(Started::Boolean) => !unset_boolean_false(),
+                            _ => false,
+                        }
                 })
             })
+}
+
+/// Whether `name` is a field of the record `class` answers with that has
+/// no start written on it. Asked only where no statement assigned it.
+///
+/// A body that says `assert(false, ...)` outright never answers at all, so
+/// nothing is missing from its answer: a medium that cannot be set from a
+/// density is written so.
+pub(super) fn unset_field(
+    name: &str,
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+) -> bool {
+    static ZERO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let zero = *ZERO.get_or_init(|| std::env::var_os("OXIDELICA_UNSET_FIELD_ZERO").is_some());
+    let root = name.split('.').next().unwrap_or(name);
+    !zero
+        && class.kind == ClassKind::Function
+        && !class
+            .algorithm
+            .iter()
+            .any(|held| matches!(held, Statement::Assert(Expr::Bool(false), _)))
+        && class
+            .components
+            .iter()
+            .find(|held| held.name == root && held.causality == Causality::Output)
+            .is_some_and(|held| written_start(name, held, registry, class).is_none())
 }
 
 /// What a name of a function body holds before anything assigns it.

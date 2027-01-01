@@ -104328,3 +104328,61 @@ of its input, `to(u = u, g = nr)` (`b4`). None of these is new.
 A tuple is a road of its own in one more way, and this one is wrong without a word on `main` and here. With `package K =
 L(c = 3)` the equation `(y, b) = K.o(x)` reads the `c` of `L`, in an algorithm and at an event as well, and so does an
 imported `o`; `y = K.o(x)` reads the right one (`m913_tp.py`, 2 of 8). A repair stands in the park with its probes.
+
+## A tuple out of a package, and three answers nobody gave
+
+Five repairs parked by m913 go in, over chapters 7 and 12. Three of them end a number that was wrong without a word, and
+two let through what was refused.
+
+### Three more quiet numbers
+
+- With `package K = L(c = 3)`, where `L` writes `c = 1`, the equation `(y, b) = K.o(x)` read the `c` of `L`, while
+  `y = K.o(x)` read the one of `K` (7.3). Of `w := 2*a*c` it made 2 for 6. An algorithm, an event and an imported `o`
+  did the same (`m913_tp.py`, 2 of 8 before and 8 of 8 now). The tuple had a road of its own to the function, and the
+  package it was asked through was not told on it.
+- `if a > 5 then w := true; end if;` left a `Boolean` output at `false` where the branch was not taken (12.4.4). The
+  numbers were mended one commit before this, and the flags were left.
+- A field of a record output that no statement assigns and no declaration starts read 0. It is refused by its name. A
+  body that says `assert(false, ...)` outright is left alone, since it never answers: `setState_dTX` of two media is
+  written so, and they are the only two functions of the library with such a field (`/tmp/m913/zero.txt`).
+
+Two forms run that were refused. A function that receives another may call it where a protected variable is declared,
+`protected Real q = g(x)`, and may be given it by the name of the input, `ap(x = x, g = s)`. And `redeclare function s2 =
+k2(k = -4)` brings its number along as `k2(k = 4)` did, and so does `2*3`.
+
+### Asked before the pair
+
+The last chapter tells of a fault the patch had made and the pair could not see, so this patch was asked first. Of 53
+small models at the edges of the five rules (`m914_ed.py`) 41 come out as they ask, where `main` had 26, and none that
+was right on `main` is wrong now. One that read 0 is refused with a sentence that is not true of it: `output E e = E(1,
+5)` is told that its declaration says nothing (`f12`).
+
+### The price of the five
+
+Each rule has a switch that gives the old reading, and each new test is red under its own switch and no other
+(`/tmp/m914/keys.txt`).
+
+One binary read the corpus with the five switches thrown and then with none, one half after the other
+(`/tmp/m914/c_off.txt`, `/tmp/m914/c_on.txt`). Both halves flatten 1002 and run 878, by the same names, and refuse the
+rest in the same words: no victim, and no model won. Points 24382538, Newton steps 36053805, Jacobians 797 and 143 apart
+and damped 1392886 are the same to the digit. The run half took 1853 s and then 1840 s, the flatten half 3816 s and then
+3340 s. Names go from 1860708440 to 1826064685, 1.86% down, expansions from 107830334 to 89458133, 17.0% down, and bodies
+from 1619281 to 1406364, 13.1% down.
+
+The fifteen heavy models a desk can read went the same way (`/tmp/m914/h15_off.txt`, `/tmp/m914/h15_on.txt`): fifteen
+flatten and two run in both halves, points 341059, Newton steps 2431737, Jacobians 10043 and damped 16324072 to the
+digit, names 262480836 and 257475698. The run half took 1301 s and then 1285 s. The three giants are left to the nightly
+run.
+
+On the 1411 probes of the park 1339 come out as they ask, line for line as before (`/tmp/m914/grids.txt`).
+
+### What a protected variable reads
+
+What was written here as open, that a protected variable nothing was assigned to reads 0, is only the half of it. Where
+one branch assigns it and another was taken it reads 0. Where no statement assigns it at all its bare name is carried out
+of the body, and a variable of the caller with the same name answers: `w := h` with a local `h` gives 5 in a model that
+says `Real h = 5` (`m914_cap.py`, 8 of 10 come out with a number). Such a function is wrong by 12.4.4 and owed a refusal.
+A field of a record output that only the branch not taken assigns reads 0 too (`m914_fb.py`).
+
+Refused, aloud, as before: a tuple among the initial equations, in a `for` and in an `if` the run decides, and a tuple
+that takes the answers of a function handed another, `(y, b) = K.g(K.s, x)`.

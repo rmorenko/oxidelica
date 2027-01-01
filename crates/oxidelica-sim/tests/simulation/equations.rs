@@ -6075,6 +6075,99 @@ fn an_output_left_unassigned_is_not_zero() {
     assert!(said.contains("the output `w`"), "{said}");
 }
 
+/// Section 7.3: and a value worked out of numbers alone goes along as a
+/// number does. It was refused as no function.
+#[test]
+fn a_function_handed_over_brings_what_numbers_come_to() {
+    let around = format!(
+        "{HANDED} function k2 input Real u; input Real k = 2; output Real w; \
+         algorithm w := k*u; end k2; \
+         model N replaceable function s2 = s; Real z = ap(s2, 1 + 0*time); end N;"
+    );
+    for (given, wanted) in [("-4", -8.0), ("2*3", 12.0), ("-(1 + 2)/3", -2.0)] {
+        let body = format!("N b(redeclare function s2 = k2(k = {given})); Real y = b.z;");
+        assert_eq!(y_of(&around, &body), wanted, "{given}");
+    }
+}
+
+/// Section 12.4.4: a `Boolean` output no road assigned is not `false`.
+#[test]
+fn a_boolean_output_left_unassigned_is_not_false() {
+    let model = "package N function f input Real a; output Boolean w; \
+                 algorithm if a > 5 then w := true; end if; end f; \
+                 model M Real y = if f(A + 0*time) then 1 else 2; \
+                 annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;";
+    let said = |a: &str| {
+        compile(&parse_model(&model.replace('A', a)).unwrap()).and_then(|model| model.simulate())
+    };
+    assert!(said("6").is_ok());
+    let refused = said("1").unwrap_err().to_string();
+    assert!(refused.contains("the output `w`"), "{refused}");
+}
+
+/// Section 12.4.4 again, for a field of a record: one that no statement
+/// assigns and no declaration starts is missing from the answer, not zero.
+#[test]
+fn a_field_of_an_answer_left_unassigned_is_not_zero() {
+    let model = "package N record E Real a; Real b START; end E; \
+                 function f input Real u; output E e; algorithm e.a := u; end f; \
+                 model M E e = f(1 + 0*time); Real y = e.b; \
+                 annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;";
+    let said = |start: &str| parse_model(&model.replace("START", start));
+    assert!(said("(start = 7)").is_ok());
+    let refused = said("").unwrap_err().to_string();
+    assert!(refused.contains("never assigns `e.b`"), "{refused}");
+}
+
+/// Section 7.3: a function out of a package written short reads the values
+/// of that package where a tuple takes its answers too. Each of these read
+/// those of the package behind it.
+#[test]
+fn a_tuple_takes_the_values_of_the_package_named() {
+    let around = "package L constant Real c = 1; \
+                  function o input Real a; output Real w; output Real z; \
+                  algorithm z := c*a; w := 2*a*c; end o; \
+                  function t input Real a; input Real v[2]; output Real w; output Real z; \
+                  algorithm w := 0; z := c; while w < a loop w := w + c*v[1]; end while; end t; \
+                  end L; package K = L(c = 3);";
+    for (body, wanted) in [
+        ("Real b; Real y; equation (y, b) = K.o(1 + 0*time);", 6.0),
+        ("Real b; Real y; equation (y, b) = L.o(1 + 0*time);", 2.0),
+        ("Real b; Real y; algorithm (b, y) := K.o(1 + 0*time);", 3.0),
+        (
+            "discrete Real b; discrete Real y; equation \
+             when time > 0.3 then (y, b) = K.o(1); end when;",
+            6.0,
+        ),
+        (
+            "import N.K.o; Real b; Real y; equation (y, b) = o(1 + 0*time);",
+            6.0,
+        ),
+    ] {
+        assert_eq!(y_of(around, body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.2: a function handed over is called where a variable of the
+/// body is declared with its value as well, and goes to the input it is
+/// named for. Both were refused.
+#[test]
+fn a_function_handed_over_is_called_in_a_declaration() {
+    for (inside, wanted) in [
+        ("protected Real q = g(x); algorithm w := q + 1;", 4.0),
+        ("protected Real q = ap(g, x); algorithm w := q + 1;", 7.0),
+        ("algorithm w := ap(x = x, g = s) + g(x);", 9.0),
+    ] {
+        let around =
+            format!("{HANDED} function r input p g; input Real x; output Real w; {inside} end r;");
+        assert_eq!(
+            y_of(&around, "Real y = r(s, 1 + 0*time);"),
+            wanted,
+            "{inside}"
+        );
+    }
+}
+
 /// Section 12.4.4: and one of two outputs is answered by the road that was
 /// taken, in a tuple equation, a tuple statement, at an event and under an
 /// overloaded operator.

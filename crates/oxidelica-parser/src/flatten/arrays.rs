@@ -3612,10 +3612,16 @@ pub(super) fn handed_over_in_walked_body(
     calls_rewritten(body, &|head, args| {
         let named = named_functions_handed(head, args, registry, scope, imports, &[]);
         let args = named.as_deref().unwrap_or(args);
-        if !args
-            .iter()
-            .any(|arg| matches!(arg, Expr::Call(held, _) if held == PARTIAL_CALL))
-        {
+        let hands = |arg: &Expr| matches!(arg, Expr::Call(held, _) if held == PARTIAL_CALL);
+        // One given by the name of its input goes to its place first.
+        let in_order = (!handed_bindings_left()
+            && args
+                .iter()
+                .any(|arg| matches!(arg, Expr::NamedArg(_, value) if hands(value))))
+        .then(|| named_in_order(lookup(registry, head, scope, imports)?, registry, args))
+        .flatten();
+        let args = in_order.as_deref().unwrap_or(args);
+        if !args.iter().any(hands) {
             return None;
         }
         let class = lookup(registry, head, scope, imports)?;
@@ -4504,7 +4510,7 @@ fn specialized_as(
     }
     copy.components.retain(|held| held.name != replaced);
     copy.components.extend(extra);
-    copy.algorithm = calls_rewritten(&class.algorithm, &|head, written| {
+    let of_the_target = |head: &str, written: &[Expr]| {
         if head == replaced {
             return Some(rewritten(written));
         }
@@ -4512,7 +4518,9 @@ fn specialized_as(
         let inside = format!("{}.{head}", class.name);
         (!one_free_input() && registry.contains_key(inside.as_str()))
             .then(|| Expr::Call(inside, written.to_vec()))
-    });
+    };
+    copy.algorithm = calls_rewritten(&class.algorithm, &of_the_target);
+    bindings_rewritten(&mut copy, &of_the_target);
     if let Some(fault) = unfilled.into_inner() {
         return Err(fault);
     }
@@ -4618,6 +4626,7 @@ fn specialized_as(
         };
         MAKING.with(|making| making.borrow_mut().insert(copy.name.clone()));
         copy.algorithm = calls_rewritten(&copy.algorithm, &handed_on);
+        bindings_rewritten(&mut copy, &handed_on);
         MAKING.with(|making| making.borrow_mut().remove(&copy.name));
     }
     // An input the call left out stands at its own default, and it
@@ -4673,6 +4682,25 @@ fn calls_rewritten(
     into: &impl Fn(&str, &[Expr]) -> Option<Expr>,
 ) -> Vec<Statement> {
     body_rewritten(body, &|e| call_rewritten(e, into), into)
+}
+
+/// Whether a function handed over is called only by statements, and by no
+/// `protected Real q = g(u)`: `OXIDELICA_HANDED_BINDINGS_LEFT=1`.
+fn handed_bindings_left() -> bool {
+    static LEFT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LEFT.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_BINDINGS_LEFT").is_some())
+}
+
+/// The same calls in what the variables of a body are declared with.
+fn bindings_rewritten(class: &mut ClassDef, into: &impl Fn(&str, &[Expr]) -> Option<Expr>) {
+    if handed_bindings_left() {
+        return;
+    }
+    for held in &mut class.components {
+        for value in [&mut held.binding, &mut held.start].into_iter().flatten() {
+            *value = call_rewritten(value, into);
+        }
+    }
 }
 
 /// A body with every expression of it put through `expr`, and every call

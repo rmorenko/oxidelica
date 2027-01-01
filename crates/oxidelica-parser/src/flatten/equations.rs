@@ -486,6 +486,7 @@ fn one_tuple_equation(
         .collect::<Result<Vec<_>, String>>()?;
     let argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
     let arguments: Vec<Expr> = values.into_iter().map(|value| value.into_expr()).collect();
+    let asked = inlining::AskedAs::of_a_tuple(name, function, registry, scope, imports);
     let attempt = inlining::inline_function_outputs(
         function,
         &arguments,
@@ -515,11 +516,14 @@ fn one_tuple_equation(
         {
             super::names::stands_for_the_run(name, scope);
             super::names::stands_for_the_run(&function.name, scope);
-            let standing = Expr::Call(function.name.clone(), arguments.clone());
+            let standing = inlining::standing_for_a_tuple(function, &arguments, registry, scope)?;
             inlining::walked_outputs(function, registry, &standing)
         }
-        Err(why) => inlining::outputs_of_the_road_taken(why, function, &arguments, registry)?,
+        Err(why) => {
+            inlining::outputs_of_the_road_taken(why, function, &arguments, registry, scope)?
+        }
     };
+    drop(asked);
     if targets.len() > outputs.len() {
         return Err(format!(
             "`{name}` has {} output(s) for {} target(s)",
@@ -1154,6 +1158,8 @@ fn flatten_when_clauses(
                         let argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
                         let arguments: Vec<Expr> =
                             values.into_iter().map(|value| value.into_expr()).collect();
+                        let asked =
+                            inlining::AskedAs::of_a_tuple(name, function, registry, scope, imports);
                         let attempt = inlining::inline_function_outputs(
                             function,
                             &arguments,
@@ -1184,13 +1190,16 @@ fn flatten_when_clauses(
                                 // By the name the registry knows it: the run looks a
                                 // body up by its full path, and what was written here
                                 // is whatever the call site spelled.
-                                let standing = Expr::Call(function.name.clone(), arguments.clone());
+                                let standing = inlining::standing_for_a_tuple(
+                                    function, &arguments, registry, scope,
+                                )?;
                                 inlining::walked_outputs(function, registry, &standing)
                             }
                             Err(why) => inlining::outputs_of_the_road_taken(
-                                why, function, &arguments, registry,
+                                why, function, &arguments, registry, scope,
                             )?,
                         };
+                        drop(asked);
                         if outputs.len() < targets.len() {
                             return Err(format!(
                                 "`{name}` has {} output(s) and the tuple asks for {}",

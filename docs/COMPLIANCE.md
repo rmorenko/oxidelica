@@ -1288,14 +1288,32 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     output no road through the body assigned is refused where it read 0
     (12.4.4, `an_output_left_unassigned_is_not_zero`), and so is `time`
     read by a function (3.6.7, `a_function_does_not_read_time`).
-    Refused though allowed: a value that is not a plain number beside
-    the name, `k2(k = g)` and `k2(k = -4)` (m913 `J_probes.py`, `v2`,
-    `v3`), and a function out of a package an instance had replaced,
-    `ap(b.L.v, x)` (m912 `E_probes.py`, `q3`). Still wrong: a `Boolean`
-    output, a field of a record output and a protected variable that
-    nothing was assigned to read `false` and 0 (m913 `J_probes.py`,
-    `o10`, `o19`, `o12`), and with `package K = L(c = 3)` a tuple,
-    `(y, b) = K.o(x)`, reads the `c` of `L` (m913 `tp.py`).
+    Since the same day a tuple, `(y, b) = K.o(x)` with
+    `package K = L(c = 3)`, reads the `c` of `K`, among equations, in an
+    algorithm, at an event and through an import
+    (`a_tuple_takes_the_values_of_the_package_named`), where it read the
+    one of `L` without a word. A `Boolean` output and a field of a record
+    output that nothing was assigned to are refused where they read
+    `false` and 0
+    (`a_boolean_output_left_unassigned_is_not_false`,
+    `a_field_of_an_answer_left_unassigned_is_not_zero`). A function
+    received is called where a protected variable is declared, and goes
+    to the input it is named for, `ap(x = x, g = s)`
+    (`a_function_handed_over_is_called_in_a_declaration`), and `k2(k = -4)`
+    or `k2(k = 2*3)` brings its number along
+    (`a_function_handed_over_brings_what_numbers_come_to`).
+    Refused though allowed: a value that reads a name beside the
+    function, `k2(k = g)` (m913 `J_probes.py`, `v2`), a function out of a
+    package an instance had replaced, `ap(b.L.v, x)` (m912
+    `E_probes.py`, `q3`), a function handed over in a call whose answers
+    a tuple takes, `(y, b) = K.g(K.s, x)` (m914 `ed.py`, `t4`), and a
+    tuple inside an `initial equation`, an `if` or a `for` (m913 `tw.py`,
+    `w13`, `w14`, `w15`). Still wrong: a protected variable that nothing
+    was assigned to reads 0 where one branch assigns it and another was
+    taken (m913 `J_probes.py`, `o12`), and the variable of the caller that
+    has the same name where no statement assigns it at all (m914 `cap.py`,
+    `a1`), and a field of a record output that only the branch not taken
+    assigns reads 0 (m914 `fb.py`, `q1`).
     Still accepted: a matrix given to `a[:]`
     (`dim_mat`), an assignment to a constant of the body
     (`x_param_write`), a component of a `model` (`x_model_in`) and a pure
