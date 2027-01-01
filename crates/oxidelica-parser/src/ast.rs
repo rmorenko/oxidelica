@@ -468,6 +468,8 @@ pub struct ClassDef {
     pub name: String,
     /// `partial` classes are bases only: they cannot be instantiated.
     pub partial: bool,
+    /// Whether a function was written `impure` (12.3).
+    pub impure: bool,
     /// `encapsulated` — a class that does not see its enclosing scope:
     /// a simple name inside it is looked up in the class and its
     /// imports and nowhere further out.
@@ -615,6 +617,7 @@ impl ClassDef {
             alias_causality: Causality::None,
             name: String::new(),
             partial: false,
+            impure: false,
             encapsulated: false,
             expandable: false,
             alias_of: None,

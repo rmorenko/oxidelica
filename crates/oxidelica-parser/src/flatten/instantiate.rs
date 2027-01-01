@@ -522,6 +522,8 @@ fn settle_naming<'a>(
         super::stands_in::every_default_meets_its_constraint(registry, class, &imports)?;
         restrictions::no_class_kept_back_is_named_from_outside(registry, class, &imports)?;
         restrictions::every_value_is_of_its_kind(registry, class, &imports)?;
+        restrictions::no_constant_is_given_a_size(registry, class, &imports)?;
+        super::function_rules::every_call_is_lawful(registry, class, &imports)?;
     }
     // Names a wildcard-imported constant may not quietly stand in for:
     // a component of this class outranks anything `import A.*;` opened.

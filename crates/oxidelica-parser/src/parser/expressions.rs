@@ -356,6 +356,18 @@ impl Parser {
                 }
                 Ok(Expr::Call(PARTIAL_CALL.to_string(), args))
             }
+            // `pure(f(x))` lets an `impure` function be called where only
+            // a pure one may (12.3), and answers what the call does.
+            Token::Pure if self.peek_at(1) == &Token::LParen => {
+                self.bump();
+                self.bump();
+                let called = self.expr()?;
+                self.expect(&Token::RParen, "closing parenthesis of `pure`")?;
+                match called {
+                    Expr::Call(..) => Ok(Expr::Call("pure".to_string(), vec![called])),
+                    _ => Err(self.err("`pure` holds a call of a function".to_string())),
+                }
+            }
             Token::Der | Token::Initial => {
                 let name = self.bump().to_string();
                 self.expect(&Token::LParen, "`(` after the operator")?;

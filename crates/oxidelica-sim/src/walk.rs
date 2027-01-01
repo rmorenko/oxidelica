@@ -1957,6 +1957,12 @@ fn run(
                 }
             }
             Statement::For(variable, range, inner) => {
+                // An outer variable of that name is hidden while the loop
+                // runs and stands as it was after it (11.2.2).
+                let hidden = match loops_take_the_name() {
+                    true => None,
+                    false => Some(frame.numbers.get(variable).copied()),
+                };
                 for value in loop_over(range.as_ref(), frame, programs, time, depth)? {
                     frame.numbers.insert(variable.clone(), value);
                     match run(inner, frame, programs, time, depth)? {
@@ -1964,6 +1970,15 @@ fn run(
                         Flow::Broke => break,
                         Flow::Returned => return Ok(Flow::Returned),
                     }
+                }
+                match hidden {
+                    Some(Some(outer)) => {
+                        frame.numbers.insert(variable.clone(), outer);
+                    }
+                    Some(None) => {
+                        frame.numbers.remove(variable);
+                    }
+                    None => {}
                 }
             }
             Statement::Break => return Ok(Flow::Broke),
@@ -2151,6 +2166,14 @@ fn loop_over(
             "a `for` in a walked body runs over a range or a set written out, not {other:?}"
         )),
     }
+}
+
+/// Whether a loop leaves its own number behind in an outer variable that goes by
+/// the name it counts with: `OXIDELICA_LOOPS_TAKE_THE_NAME=1`, the old
+/// reading.
+fn loops_take_the_name() -> bool {
+    static TAKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TAKE.get_or_init(|| std::env::var_os("OXIDELICA_LOOPS_TAKE_THE_NAME").is_some())
 }
 
 /// Whether a tuple assignment inside a walked body hands an array

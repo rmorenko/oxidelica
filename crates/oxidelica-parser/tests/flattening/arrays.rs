@@ -70,8 +70,10 @@ fn array_and_function_error_paths() {
          model M Real y; equation y = f(1, 2); end M;"
     )
     .contains("expects 1 argument"));
-    assert!(err("function f input Real a; algorithm a := 1; end f;\
-         model M Real y; equation y = f(1); end M;")
+    assert!(err(
+        "function f input Real a; protected Real b; algorithm b := a; end f;\
+         model M Real y; equation y = f(1); end M;"
+    )
     .contains("declares no output"));
     // Every output must be assigned, even one the caller ignores.
     assert!(err(

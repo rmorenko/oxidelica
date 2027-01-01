@@ -681,6 +681,7 @@ impl StandingNames {
         super::restrictions::MISBUILT.with(|held| *held.borrow_mut() = None);
         super::stands_in::CONSTRAINED.with(|held| *held.borrow_mut() = None);
         super::enclosing_models::forget();
+        super::function_rules::forget();
         super::constants::RECORD_CONSTANTS.with(|held| *held.borrow_mut() = None);
         REGISTRY_STANDS.with(|stands| stands.set(true));
         StandingNames

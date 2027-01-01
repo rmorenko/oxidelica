@@ -131,9 +131,11 @@ other 59 reserved words are reserved, quoted
 identifiers, the escape sequences, numbers with the digits missing on
 either side of the point (`13.`, `.13E2`), non-nesting block comments,
 Unicode in strings and comments and 7-bit ASCII in names all follow
-the specification. Two of the words are accepted and then ignored -
-`pure` and `impure` say how a function behaves, and nothing here acts
-on the difference. `external` is read so that a file holding one such
+the specification. An `impure` function called from a model outside a
+`when`, the start and `pure(...)` is refused since 1 January (12.3,
+`an_impure_function_is_called_where_it_may_be`); called from a pure
+function, or as an equation that gives no answer, it is let by, since
+the standard library writes both. `external` is read so that a file holding one such
 function alongside others still loads, and refused where such a
 function is called; the exception is `external "builtin" y = asin(u)`,
 which says the function is the operator the language already has, and
@@ -408,9 +410,9 @@ Boolean _expression_ - `x[a > b]` - is read correctly; the dimension
 argument, `solve(function f(a = 2), 0, 1)`, which is how the standard
 library asks for a root; the receiver is specialized into a copy that
 calls the target directly rather than carrying a function value
-(`a_function_may_be_handed_over_with_its_inputs_filled_in`). Handed over
-by its bare name, `solve(f, 0, 1)`, it is refused, which is in item 20
-of the list below. A body written
+(`a_function_may_be_handed_over_with_its_inputs_filled_in`). Since 1
+January it is handed over by its bare name as well, `solve(f, 0, 1)`
+(`a_function_is_handed_over_by_its_name`). A body written
 outside Modelica is answered where this compiler has an answer of its
 own - the strings, the tables, the generators, the files, and of
 LAPACK `dgesv`, `dgelsy`, `dgesvd`, `dgetrf`, `dgetri`, `dgglse` and
@@ -990,7 +992,10 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
    `parameter Real m = sin(time)` - is accepted and holds its value at
    the start time for
    the whole run, where 3.8 says a binding may be no more variable than
-   the name it binds and a refusal is owed. One bound to a plain
+   the name it binds and a refusal is owed. A constant given the
+   `size` of a variable or a parameter is refused since 1 January
+   (3.8.3, `a_constant_is_not_given_the_size_of_a_variable`). One bound
+   to a plain
    variable is refused, naming it. Parameters are settled with the
    evaluator's time at the start (`crates/oxidelica-sim/src/code.rs`),
    and the type check reads `time` as a `Real` with no variability.
@@ -1157,7 +1162,9 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `a_class_repeats_only_what_is_identical`); word for word the same, the
     two are one. Still accepted there: a function that does so with an
     input of its base (m911 `pr.py`, `d2`), and a declaration beside an
-    inherited one whose attribute the `extends` modifies. Refused since
+    inherited one whose attribute the `extends` modifies. Refused of the
+    same day: a package that redeclares a constant (7.3.3,
+    `a_package_redeclares_no_constant`). Refused since
     31 December, each wrong or too lenient without
     a word before: a package or a function that extends what is
     replaceable (7.1.4,
@@ -1237,30 +1244,49 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `1 - a` of a vector, which the chapter leaves to `.+` and `.-`
     (`x_add_s`, `x_sub_s`), an array over an enumeration or `Boolean`
     indexed by a number (`x_enumidx`, `x_boolidx`) and an empty `{}`
-    (`x_empty_ctor`). Refused where it should run: `ndims`
-    (`ndims_int`), `array` over an iterator (`ct_arr`), `for e in E` and
+    (`x_empty_ctor`). `ndims` is read since 1 January
+    (`ndims_counts_the_dimensions`). Refused where it should run:
+    `array` over an iterator (`ct_arr`), `for e in E` and
     `for b in Boolean` in a loop and in a reduction (`loop_enum`,
     `loop_bool`, `enum_for`), a reduction whose range is left to be
     inferred (`for_infer`) and `max` over nothing (`max_empty_for`).
     Chapter 10 stays at Mostly.
-20. Ch. 12: a function handed to another by its bare name, `ap(sx, 3)`,
-    is refused as "unknown function `g`", the name of the input that
-    receives it, whether or not `sx` extends the partial function the
-    input is declared by (probes m898 `fa_ext`, `fa_plain`, `fa_named`).
-    With `function sx()` in its place it runs (`fa_plain_partial`). And a
-    call is not held to the declaration of what it calls. An input
-    `Real a[3]` takes two elements or four, an `a[:]` takes a matrix, and
-    two inputs tied by `size(a, 1)` take two lengths (`dim_less`,
-    `dim_more`, `dim_mat`, `x_sizes`). An `Integer` input takes 1.5 and
-    carries it on as 1.5, and an `Integer` output does the same
-    (`int_var`, `int_local`). A body may assign to its own input, to its
-    constant and to the variable of its loop (`x_assign_in`,
-    `x_param_write`, `x_loopvar`), hold a component of a `model`
-    (`x_model_in`) and declare a public variable that is neither input
-    nor output (`x_public`), each of which the chapter forbids. The
-    order of arguments, defaults that read other inputs, several outputs
-    and their skipped places, `return`, `break`, recursion and calls
-    spread over arrays all came out right. Chapter 12 stays at Mostly.
+20. Ch. 12: most of what stood here is mended since 1 January. A
+    function is handed over by its bare name
+    (`a_function_is_handed_over_by_its_name`), with any of its inputs
+    filled in and the rest left free
+    (`a_function_handed_over_keeps_all_its_free_inputs`), two at a time
+    (`two_functions_are_handed_on_together`), from inside a component
+    where a redeclaration put it
+    (`a_function_put_in_place_of_another_is_handed_over`), and with the
+    constants of the instance it is handed over from
+    (`a_function_handed_over_keeps_the_constants_of_its_instance`). Until
+    then a second argument was dropped and a filled input could land in
+    the place of another, each a wrong number without a word. One whose
+    free inputs are not those it is called with is refused (12.4.2, 6.8,
+    `a_function_that_does_not_fit_is_not_handed_over`), which takes in
+    `sin` for an input called `u`. A call is held to the declaration of
+    what it calls: a length another input settles
+    (`an_array_is_as_long_as_the_input_that_settles_it`), a `Real` given
+    to an `Integer` input or output
+    (`a_real_is_not_put_into_an_integer_by_a_statement_or_a_call`), an
+    assignment to an input or to the variable of a loop
+    (`a_loop_variable_and_an_input_are_not_assigned`) and a public
+    variable that is neither input nor output
+    (`a_function_shows_its_inputs_and_outputs_and_nothing_else`) are
+    refused. Refused though allowed: a function handed over that reads a
+    constant of its model only through another function it calls, where
+    two instances differ, and one put in place of another with values of
+    its own, `redeclare function s2 = k2(k = 4)` (m911 `H2_edge.py`,
+    `e10`, `e5`, `e8`). Still wrong: with `package L1 = L2(c = 2)` the
+    call `L1.to(s, x)` of a function that receives another reads the
+    `c` of `L2`, and so does a handed-over `import T.L1.v`.
+    Still accepted: a matrix given to `a[:]`
+    (`dim_mat`), an assignment to a constant of the body
+    (`x_param_write`), a component of a `model` (`x_model_in`), a pure
+    function that calls an `impure` one, and an output nothing was
+    assigned to, which reads 0 where 12.4.4 calls it an error (m910
+    `F_probes.py`, `a11`). Chapter 12 stays at Mostly.
 21. Ch. 9: a component whose port is wired inside it and left open
     outside is refused as soon as the class above reads that port. With
     `W` holding `connect(a, s.p)`, a model `W w; Real y = w.a.v;` is
@@ -1290,9 +1316,15 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     outside a `when` gives an infinite `n` where 1 is owed; with `pre(n)` it is
     right (`e_if_edge`, `e_if_edge_pre`). Accepted where a refusal is
     owed: a variable assigned in two sections, `algorithm y := 1;
-algorithm y := 2;` (`two_algs`), and an assignment to a loop's
-    variable, to an input of a function and to a constant of one
-    (`for_assign_var`, `assign_input_fn`, `f_const`). Refused though
+algorithm y := 2;` (`two_algs`), and an assignment to a constant of a
+    function (`f_const`). One to a loop's variable or to an input is
+    refused since 1 January, and a loop gives the name it counts with
+    back: an outer `i` was left at the last count, and a `sum` over
+    its own `i` inside `for i` read the outer one (11.2.2, 10.4.1,
+    `a_loop_gives_the_name_it_counts_with_back`). The sections of one
+    class are read as one list, so a variable read above its assignment
+    answers with the value below it, 4 where its start makes it 10 (m910
+    `A_probes.py`, `a8`). Refused though
     allowed: a loop over `Boolean` or over an enumeration by its name,
     an array assigned whole and then by element in a model's section
     (in a function it is read), a loop whose count is known only in the
@@ -1314,8 +1346,7 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     (`enum_index_wrong`), an equation or a `protected` part in a record
     or a connector (`record_eq`, `connector_eq`, `record_protected`), a
     component added to a type that extends `Real` (`type_ext_comp`), a
-    public local of a function (`function_public`), a class declared
-    twice in a package (`dup_class`), `flow` outside a connector
+    class declared twice in a package (`dup_class`), `flow` outside a connector
     (`flow_outside`), and an unbalanced component made good by the class
     above it (`balance_local`). Refused though allowed: `E(3)` and
     `E.max` of an enumeration (`enum_ctor`, `enum_min`). Mended since: a name
@@ -1348,7 +1379,10 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     still drops the 6 (`b_const_s`, `b_short_comp`, `b_short_ext`). A component
     `d` with a member `k` is nearer than the constant `d.k` of a package
     of that name outside, since 29 December
-    (`a_component_is_nearer_than_a_package_of_its_name`).
+    (`a_component_is_nearer_than_a_package_of_its_name`). A function
+    named as a built-in, `sum` or `max`, is nearer than the built-in
+    since 1 January, where the built-in answered in its place without a
+    word (5.3.1, `a_function_in_view_is_nearer_than_a_built_in`).
     And a class that is `inner outer` reads its own instance, 5, where
     5.4 gives it the outer one, 3 (`io_both_up`): the parser keeps the
     `inner` half of such a declaration and drops the other
@@ -1400,8 +1434,10 @@ equation i = time;`, holds 0.25 at a quarter of a second (probe m899
     enumeration redeclared as another
     (`a_replacement_brings_no_input_of_its_own`); an input under a
     condition, one of unknown length and one a `redeclare model` brings
-    are not judged. An enumeration is judged where it
-    is declared and not in an equation or a modifier, and an index that
+    are not judged. A `Real` put into an `Integer` by a statement or a
+    call is refused since 1 January, and a function handed over is held
+    to the one asked for (6.7, 6.8, item 20). An enumeration is judged
+    where it is declared and not in an equation or a modifier, and an index that
     moves is read as it stands. Chapter 6 stays at Minimal.
 27. Ch. 7: five ways of losing a redeclaration without a word, found by
     probe on 29 December and mended the same day. One written among the

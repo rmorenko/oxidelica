@@ -35,6 +35,7 @@ mod equations;
 mod extents;
 mod external;
 mod files;
+mod function_rules;
 mod heirs_packages;
 
 /// The file a `modelica://` URI names, for the library tests: they ask
@@ -660,6 +661,12 @@ fn what_a_class_may_hold(
     }
 
     restrictions::no_package_extends_a_replaceable(classes, registry)?;
+
+    if !restrictions::assignments_unheld() {
+        for class in classes {
+            restrictions::only_what_may_be_assigned_is(registry, class)?;
+        }
+    }
 
     // A `block` is a model whose connectors all have a direction.
     for class in classes.iter().filter(|c| c.kind == ClassKind::Block) {

@@ -1231,6 +1231,13 @@ fn length_handed_in(call: &Expr, of: &[Expr], components: &[Component]) -> Optio
     }
 }
 
+/// Whether `ndims(A)` (10.3.1) is left as it stands, as it was:
+/// `OXIDELICA_NDIMS_UNREAD=1`.
+fn ndims_unread() -> bool {
+    static UNREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNREAD.get_or_init(|| std::env::var_os("OXIDELICA_NDIMS_UNREAD").is_some())
+}
+
 /// The array built-ins, and the ordinary ones applied to every element.
 pub(super) fn expand_call(
     name: &str,
@@ -1258,6 +1265,10 @@ pub(super) fn expand_call(
         Ok(value as i64)
     };
 
+    // `pure(f(x))` says where the call may stand and nothing of its value.
+    if let ("pure", [called]) = (name, args) {
+        return expand(called, shapes, registry, scope, imports, depth);
+    }
     // A name an import gives is that import's, whatever built-in shares
     // it: `import Modelica.ComplexMath.sum` is how a battery's impedance
     // adds its phasors, and the arms below took the bare `sum` for the
@@ -1269,6 +1280,10 @@ pub(super) fn expand_call(
     // under another name, and the arms below are what it means.
     if let Some(imported) = imported_function(name, registry, scope, imports) {
         return expand_call(&imported, args, shapes, registry, scope, imports, depth);
+    }
+    // One declared in a class around is nearer than any built-in as well.
+    if let Some(own) = function_in_view(name, registry, scope, imports) {
+        return expand_call(&own, args, shapes, registry, scope, imports, depth);
     }
     // And the other way round: `.sum` is the compiler's own `sum`, its
     // path resolved away, and it is how `ComplexMath.sum` writes the
@@ -1327,6 +1342,12 @@ pub(super) fn expand_call(
                 .map(|a| Ok(recur(a)?.into_expr()))
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(Value::Scalar(Expr::Call(name.to_string(), folded)))
+        }
+        // How many dimensions it has, nought for a scalar (10.3.1), where
+        // nobody in view has a function of that name.
+        ("ndims", 1) if !ndims_unread() && lookup(registry, "ndims", scope, imports).is_none() => {
+            let shape = recur(&args[0])?.shape();
+            Ok(Value::Scalar(Expr::Number(shape.len() as f64)))
         }
         // How long an array is, which is a compile-time number.
         ("size", 1) => {
@@ -1618,6 +1639,22 @@ pub(super) fn expand_call(
                         ));
                     }
                     return record_written_out(class, args, registry, &recur);
+                }
+            }
+            if let Some(handed) = named_functions_handed(name, args, registry, scope, imports, &[])
+            {
+                return expand_call(name, &handed, shapes, registry, scope, imports, depth);
+            }
+            // One given by the name of its input goes to its place first.
+            let handed_by_name = args.iter().any(|arg| {
+                matches!(arg, Expr::NamedArg(_, value)
+                    if matches!(&**value, Expr::Call(head, _) if head == PARTIAL_CALL))
+            });
+            if handed_by_name && !bare_functions_refused() {
+                let in_order = lookup(registry, name, scope, imports)
+                    .and_then(|class| named_in_order(class, registry, args));
+                if let Some(in_order) = in_order {
+                    return expand_call(name, &in_order, shapes, registry, scope, imports, depth);
                 }
             }
             // A function handed over as an argument, with some of its
@@ -3034,6 +3071,58 @@ fn imported_function(
     )
 }
 
+/// The full name of the function a bare call finds in the classes around
+/// it, where the name is one of the array built-ins (5.3.1: the nearest
+/// declaration is the one meant, and the predefined ones stand outside
+/// all of them). `sum({1, 7})` beside a `function sum` answered with the
+/// built-in total, without a word. One at the very top has no longer name
+/// to be told by and is left. `OXIDELICA_OWN_BUILTINS_PASSED=1` passes
+/// them by, as it was.
+fn function_in_view(
+    name: &str,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<String> {
+    static PASSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let builtin = matches!(
+        name,
+        "sum"
+            | "product"
+            | "min"
+            | "max"
+            | "size"
+            | "ndims"
+            | "fill"
+            | "zeros"
+            | "ones"
+            | "vector"
+            | "matrix"
+            | "scalar"
+            | "transpose"
+            | "identity"
+            | "diagonal"
+            | "linspace"
+            | "cat"
+            | "cross"
+            | "skew"
+            | "symmetric"
+            | "outerProduct"
+    );
+    if !builtin
+        || *PASSED.get_or_init(|| std::env::var_os("OXIDELICA_OWN_BUILTINS_PASSED").is_some())
+    {
+        return None;
+    }
+    let class = lookup(registry, name, scope, imports)?;
+    (class.kind == ClassKind::Function && class.external_call.is_none() && class.name != name).then(
+        || {
+            inlining::reached_through(name, class, registry, scope, imports)
+                .unwrap_or_else(|| class.name.clone())
+        },
+    )
+}
+
 /// Whether a bare call keeps the built-in of its name even where an
 /// import gives the name to a function, as it did before:
 /// `OXIDELICA_IMPORTED_BUILTINS_KEPT`, so that one binary gives both
@@ -3484,7 +3573,16 @@ fn specialized(
     scope: &str,
     imports: &[(String, String)],
 ) -> Result<(ClassDef, Vec<Expr>), String> {
-    specialized_as(class, args, registry, scope, imports, true)
+    let (mut copy, mut rest) = specialized_as(class, args, registry, scope, imports, true)?;
+    // A call may hand over a second function beside the first.
+    while !one_free_input()
+        && rest
+            .iter()
+            .any(|arg| matches!(arg, Expr::Call(head, _) if head == PARTIAL_CALL))
+    {
+        (copy, rest) = specialized_as(&copy, &rest, registry, scope, imports, true)?;
+    }
+    Ok((copy, rest))
 }
 
 /// A body carried out to the walk with every function it hands over
@@ -3510,6 +3608,8 @@ pub(super) fn handed_over_in_walked_body(
         return body.to_vec();
     }
     calls_rewritten(body, &|head, args| {
+        let named = named_functions_handed(head, args, registry, scope, imports, &[]);
+        let args = named.as_deref().unwrap_or(args);
         if !args
             .iter()
             .any(|arg| matches!(arg, Expr::Call(held, _) if held == PARTIAL_CALL))
@@ -3525,6 +3625,207 @@ pub(super) fn handed_over_in_walked_body(
         super::statements::remember_specialization(copy);
         Some(Expr::Call(name, rest))
     })
+}
+
+/// Whether a function is handed over only as `function f()`, and there not
+/// from inside a component: `OXIDELICA_BARE_FUNCTIONS_REFUSED=1`.
+pub(super) fn bare_functions_refused() -> bool {
+    static REFUSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *REFUSED.get_or_init(|| std::env::var_os("OXIDELICA_BARE_FUNCTIONS_REFUSED").is_some())
+}
+
+/// Whether the second of two functions handed on to a third is left
+/// standing: `OXIDELICA_HANDED_TWICE_LOST=1`.
+fn handed_twice_lost() -> bool {
+    static LOST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOST.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_TWICE_LOST").is_some())
+}
+
+/// Whether a function reached by another name is not handed over from
+/// inside a component: `OXIDELICA_HANDED_ALIASES_LEFT=1`.
+fn handed_aliases_left() -> bool {
+    static LEFT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LEFT.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_ALIASES_LEFT").is_some())
+}
+
+/// Whether a function handed over reads the constants of its model as one
+/// for all instances: `OXIDELICA_HANDED_CONSTANTS_ONE=1`.
+fn handed_constants_one() -> bool {
+    static ONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONE.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_CONSTANTS_ONE").is_some())
+}
+
+/// Whether a function handed over from a package written short reads the
+/// values of the package that one stands for:
+/// `OXIDELICA_HANDED_PAST_ITS_PACKAGE=1`.
+fn handed_past_its_package() -> bool {
+    static PAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PAST.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_PAST_ITS_PACKAGE").is_some())
+}
+
+/// Whether `found` is exactly what an alias or a redeclaration put in the
+/// place of `named`, with nothing filled in on the way: its whole name then
+/// says all that the short one did.
+pub(super) fn plainly_replaced(
+    found: &ClassDef,
+    named: &str,
+    imports: &[(String, String)],
+) -> bool {
+    if handed_aliases_left() {
+        return false;
+    }
+    let (head, rest) = match named.split_once('.') {
+        Some((head, rest)) => (head, Some(rest)),
+        None => (named, None),
+    };
+    let Some((_, target)) = imports.iter().find(|(local, _)| local == head) else {
+        return false;
+    };
+    let whole = match rest {
+        Some(rest) => format!("{target}.{rest}"),
+        None => target.clone(),
+    };
+    whole == found.name && super::statements::nothing_written_on(head, target)
+}
+
+/// The name a function is handed over by from the instance being built:
+/// its own, or that of a copy holding the constants of this instance
+/// where it reads any, since another instance may have others.
+pub(super) fn handed_from_here(found: &ClassDef, registry: &HashMap<&str, &ClassDef>) -> String {
+    let path = super::enclosing_models::path_here()
+        .filter(|_| !handed_constants_one())
+        .filter(|_| super::enclosing_models::stands_in_a_model(registry, &found.name));
+    let Some(path) = path else {
+        return found.name.clone();
+    };
+    let mut copy = found.clone();
+    // The path goes behind the name, where a dot would end the scope. What
+    // stands for the dot is no letter of a name: `a.b` and `a_b` are two
+    // instances.
+    copy.name = format!("{}@{}", found.name, path.replace('.', "@"));
+    let mut own: Vec<String> = super::inlining::function_components(registry, found, 0)
+        .into_iter()
+        .map(|held| held.name)
+        .collect();
+    counters_of(&found.algorithm, &mut own);
+    let own: Vec<&str> = own.iter().map(String::as_str).collect();
+    let settled = |value: &Expr| {
+        super::constants::substitute_class_constants(
+            value,
+            registry,
+            &found.name,
+            &found.imports,
+            &own,
+        )
+    };
+    copy.algorithm = body_rewritten(&found.algorithm, &settled, &|_, _| None);
+    for held in &mut copy.components {
+        held.binding = held.binding.as_ref().map(settled);
+        held.start = held.start.as_ref().map(settled);
+    }
+    let reads_none = format!("{:?}{:?}", copy.algorithm, copy.components)
+        == format!("{:?}{:?}", found.algorithm, found.components);
+    if reads_none {
+        return found.name.clone();
+    }
+    let name = copy.name.clone();
+    super::statements::remember_specialization(copy);
+    name
+}
+
+/// The names the loops of a body count by.
+fn counters_of(body: &[Statement], found: &mut Vec<String>) {
+    for statement in body {
+        match statement {
+            Statement::For(counter, _, inside) => {
+                found.push(counter.clone());
+                counters_of(inside, found);
+            }
+            Statement::While(_, inside) => counters_of(inside, found),
+            Statement::If(branches) | Statement::When(branches) => {
+                for branch in branches {
+                    counters_of(&branch.body, found);
+                }
+            }
+            Statement::Assign(..)
+            | Statement::TupleAssign(..)
+            | Statement::Assert(..)
+            | Statement::Call(..)
+            | Statement::Break
+            | Statement::Return => {}
+        }
+    }
+}
+
+/// The arguments of a call with every function given by its bare name
+/// written as `function f()`, or `None` where there is none (12.4.2: a
+/// function name is an argument too, of an input that is declared by a
+/// function). `ap(sx, 3)` was refused by the name of the input, as an
+/// unknown function. Asked of the input first, since only one declared by
+/// a function takes a function, and any other name stays the value it is.
+pub(super) fn named_functions_handed(
+    called: &str,
+    args: &[Expr],
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+    shadow: &[&str],
+) -> Option<Vec<Expr>> {
+    let bare = |arg: &Expr| match arg {
+        Expr::Ref(_) => true,
+        Expr::NamedArg(_, value) => matches!(&**value, Expr::Ref(_)),
+        _ => false,
+    };
+    if !args.iter().any(bare) || bare_functions_refused() {
+        return None;
+    }
+    let class = lookup(registry, called, scope, imports)
+        .filter(|class| class.kind == ClassKind::Function)?;
+    let held = super::inlining::function_components(registry, class, 0);
+    let inputs: Vec<&Component> = held
+        .iter()
+        .filter(|held| held.causality == Causality::Input)
+        .collect();
+    let takes_one = |input: &Component| {
+        !is_primitive(&input.type_name)
+            && lookup(registry, &input.type_name, &class.name, &class.imports)
+                .is_some_and(|of| of.kind == ClassKind::Function)
+    };
+    let as_handed = |input: Option<&&Component>, value: &Expr| -> Option<Expr> {
+        let Expr::Ref(name) = value else {
+            return None;
+        };
+        // A component of that name is nearer than any function.
+        if shadow.contains(&name.as_str())
+            || super::constants::declared_in(
+                registry,
+                name.split('.').next().unwrap_or(name),
+                scope,
+            )
+        {
+            return None;
+        }
+        let given = lookup(registry, name, scope, imports)?;
+        (takes_one(input?) && given.kind == ClassKind::Function)
+            .then(|| Expr::Call(PARTIAL_CALL.to_string(), vec![value.clone()]))
+    };
+    let mut any = false;
+    let handed = args
+        .iter()
+        .enumerate()
+        .map(|(at, arg)| {
+            let written = match arg {
+                Expr::NamedArg(name, value) => {
+                    as_handed(inputs.iter().find(|input| input.name == *name), value)
+                        .map(|value| Expr::NamedArg(name.clone(), std::sync::Arc::new(value)))
+                }
+                _ => as_handed(inputs.get(at), arg),
+            };
+            any |= written.is_some();
+            written.unwrap_or_else(|| arg.clone())
+        })
+        .collect();
+    any.then_some(handed)
 }
 
 /// Whether a hand-over inside a walked body is left as the partial call
@@ -3547,6 +3848,138 @@ thread_local! {
     /// here and calls itself instead of being made again.
     static MAKING: std::cell::RefCell<std::collections::HashSet<String>> =
         std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// Whether a function handed over has its first input free and no other,
+/// and whatever else is written in a call to it is dropped:
+/// `OXIDELICA_ONE_FREE_INPUT=1`, the old reading.
+fn one_free_input() -> bool {
+    static ONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONE.get_or_init(|| std::env::var_os("OXIDELICA_ONE_FREE_INPUT").is_some())
+}
+
+/// Whether what is left free of `target` is what the input `asked` of
+/// `class` is called with (12.4.2, definition 6.8): the inputs of its type
+/// first, by name and in order, and nothing further without a default.
+fn fits_the_function_asked_for(
+    class: &ClassDef,
+    asked: &Component,
+    target: &ClassDef,
+    free: &[&Component],
+    filled: &[Expr],
+    registry: &HashMap<&str, &ClassDef>,
+) -> Result<(), String> {
+    for arg in filled {
+        match arg {
+            Expr::NamedArg(..) => {}
+            _ => {
+                return Err(format!(
+                    "`{}` is handed over with an argument that names no input",
+                    target.name
+                ))
+            }
+        }
+    }
+    let Some(kind) = lookup(registry, &asked.type_name, &class.name, &class.imports) else {
+        return Ok(());
+    };
+    let wanted = super::inlining::function_components(registry, kind, 0);
+    let wanted: Vec<&Component> = wanted
+        .iter()
+        .filter(|held| held.causality == Causality::Input)
+        .collect();
+    let fits = wanted.len() <= free.len()
+        && wanted
+            .iter()
+            .zip(free)
+            .all(|(one, other)| one.name == other.name);
+    if !fits {
+        return Err(format!(
+            "`{}` cannot stand for `{}` of `{}`: a `{}` is called with ({}), and what is left \
+             free of it is ({})",
+            target.name,
+            asked.name,
+            class.name,
+            kind.name,
+            listed(&wanted),
+            listed(free),
+        ));
+    }
+    match free[wanted.len()..]
+        .iter()
+        .find(|held| held.binding.is_none() && held.start.is_none())
+    {
+        Some(held) => Err(format!(
+            "`{}` handed over for `{}` of `{}` leaves its input `{}` without a value",
+            target.name, asked.name, class.name, held.name
+        )),
+        None => Ok(()),
+    }
+}
+
+/// The names of these inputs, one after another.
+fn listed(inputs: &[&Component]) -> String {
+    let names: Vec<&str> = inputs.iter().map(|held| held.name.as_str()).collect();
+    names.join(", ")
+}
+
+/// The arguments `target` is called with where a body wrote a call to the
+/// function it was handed: what was filled in keeps its place, what was
+/// written goes to the free inputs in order or by name, and an input
+/// neither gave stands at its default.
+fn with_the_free_inputs(
+    inputs: &[&Component],
+    target: &ClassDef,
+    written: &[Expr],
+    registry: &HashMap<&str, &ClassDef>,
+    filled: impl Fn(&Component) -> Option<Expr>,
+) -> Result<Vec<Expr>, String> {
+    let mut in_order = written
+        .iter()
+        .take_while(|arg| !matches!(arg, Expr::NamedArg(..)));
+    let by_name = |wanted: &str| {
+        written.iter().find_map(|arg| match arg {
+            Expr::NamedArg(name, value) if name == wanted => Some((**value).clone()),
+            _ => None,
+        })
+    };
+    let mut known: HashMap<String, Expr> = HashMap::new();
+    let mut all = Vec::with_capacity(inputs.len());
+    for held in inputs {
+        let value = filled(held)
+            .or_else(|| in_order.next().cloned())
+            .or_else(|| by_name(&held.name));
+        let value = match (value, held.binding.as_ref().or(held.start.as_ref())) {
+            (Some(value), _) => value,
+            // A default is written where the function is, and may read
+            // the inputs before it.
+            (None, Some(default)) => super::names::substitute_refs(
+                &super::constants::substitute_class_constants(
+                    default,
+                    registry,
+                    &target.name,
+                    &target.imports,
+                    &[],
+                ),
+                &known,
+            ),
+            (None, None) => {
+                return Err(format!(
+                    "`{}` is called without a value for its input `{}`",
+                    target.name, held.name
+                ))
+            }
+        };
+        known.insert(held.name.clone(), value.clone());
+        all.push(value);
+    }
+    if in_order.next().is_some() {
+        return Err(format!(
+            "`{}` is called with too many arguments",
+            target.name
+        ));
+    }
+    Ok(all)
 }
 
 /// [`specialized`], saying whether the body is to be written at all.
@@ -3579,15 +4012,39 @@ fn specialized_as(
     // The target is resolved where the call was written: the model
     // wrote that name in its own scope, and the receiving function
     // never heard of it.
-    let target = lookup(registry, target, scope, imports)
-        .ok_or_else(|| format!("`{target}` is handed over and is not a function here"))?;
+    let of_an_instance;
+    let named = target;
+    let target = match lookup(registry, target, scope, imports) {
+        Some(found) => found,
+        None => {
+            of_an_instance = super::statements::specialization(target.trim_start_matches('.'))
+                .ok_or_else(|| format!("`{target}` is handed over and is not a function here"))?;
+            &of_an_instance
+        }
+    };
     // What the copy calls the target by: the pair's name, where the
     // medium the hand-over was asked under changes what the target
     // reads, so that its body is carried under that medium. The name
     // the copy is made under carries the same pair, so two media over
     // one base make two copies, as they make two sets of numbers.
-    let called =
-        super::carried::handed_under_mark(target, registry).unwrap_or_else(|| target.name.clone());
+    // `L.v` where `package L = L2(c = 2)` is asked under `L`, as a call
+    // written so is, and only it: the receiving function is not of `L`.
+    let called = {
+        let _asked = named
+            .rsplit_once('.')
+            .filter(|(head, _)| {
+                !handed_past_its_package()
+                    && !super::inlining::AskedAs::head_is_own_path(&target.name, head)
+            })
+            .and_then(|(head, _)| {
+                let package = lookup(registry, head, scope, imports)?;
+                super::inlining::AskedAs::through(head, package, registry, scope, imports)
+            });
+        let _named = (!handed_past_its_package()).then(|| {
+            super::inlining::AskedAs::by_another_name(named, target, registry, scope, imports)
+        });
+        super::carried::handed_under_mark(target, registry).unwrap_or_else(|| target.name.clone())
+    };
     // Through the gatherer: a receiving function may be written
     // `redeclare function extends` and take its inputs from a base,
     // and the one being replaced is found by position among them.
@@ -3614,14 +4071,79 @@ fn specialized_as(
     // The target's inputs, its bases included: the standard library
     // writes `extends partialScalarFunction` and inherits the very
     // input the receiver will call it with.
-    let target_held = super::inlining::with_inherited_components(target, registry);
+    let target_held = match one_free_input() {
+        true => super::inlining::with_inherited_components(target, registry),
+        false => super::inlining::function_components(registry, target, 0),
+    };
     let target_inputs: Vec<&Component> = target_held
         .iter()
         .filter(|held| held.causality == Causality::Input)
         .collect();
-    let (free, bound) = target_inputs
-        .split_first()
-        .ok_or_else(|| format!("`{}` takes nothing to be solved for", target.name))?;
+    let (free, bound): (Vec<&Component>, Vec<&Component>) = match one_free_input() {
+        true => target_inputs.iter().copied().enumerate().fold(
+            (Vec::new(), Vec::new()),
+            |(mut free, mut bound), (seat, held)| {
+                match seat {
+                    0 => free.push(held),
+                    _ => bound.push(held),
+                }
+                (free, bound)
+            },
+        ),
+        false => target_inputs
+            .iter()
+            .partition(|held| said(&held.name).is_none()),
+    };
+    if free.is_empty() {
+        return Err(format!("`{}` takes nothing to be solved for", target.name));
+    }
+    if !one_free_input() {
+        if let Some(name) = filled.iter().find_map(|arg| match arg {
+            Expr::NamedArg(name, _) if !bound.iter().any(|held| held.name == *name) => Some(name),
+            _ => None,
+        }) {
+            return Err(format!(
+                "`{}` is handed over with `{name}` filled in and has no such input",
+                target.name
+            ));
+        }
+        fits_the_function_asked_for(class, inputs[at], target, &free, filled, registry)?;
+    }
+    // Which inputs were filled in tells two copies of one pair apart.
+    let usual = bound.len() + 1 == target_inputs.len() && free[0].name == target_inputs[0].name;
+    let filled_names = match usual || one_free_input() {
+        true => String::new(),
+        false => format!("${}", listed(&bound).replace(", ", "$")),
+    };
+    // And which input it took tells them apart where several take a
+    // function: `both(g, f)` and `both(f, g)` in one body are two copies.
+    let seat_of = |receiver: &ClassDef, seat: usize| -> String {
+        let held = super::inlining::function_components(registry, receiver, 0);
+        let takes_one: Vec<&str> = held
+            .iter()
+            .filter(|held| held.causality == Causality::Input)
+            .enumerate()
+            .filter(|(at, held)| {
+                *at == seat
+                    || !is_primitive(&held.type_name)
+                        && lookup(registry, &held.type_name, &receiver.name, &receiver.imports)
+                            .is_some_and(|of| of.kind == ClassKind::Function)
+            })
+            .map(|(at, held)| if at == seat { held.name.as_str() } else { "" })
+            .collect();
+        match takes_one.len() > 1 && !handed_twice_lost() {
+            true => format!("${}", takes_one.concat()),
+            false => String::new(),
+        }
+    };
+    let called_in = |receiver: &ClassDef, seat: usize| -> String {
+        format!(
+            "{}{}${}{filled_names}",
+            receiver.name,
+            seat_of(receiver, seat),
+            called.replace('.', "_")
+        )
+    };
     let mut copy = class.clone();
     let mut extra: Vec<Component> = Vec::new();
     let mut appended: Vec<Expr> = Vec::new();
@@ -3631,7 +4153,7 @@ fn specialized_as(
     // call is rewritten, is how a record whose value was not written
     // out came to be named as fields the copy never declared.
     let mut split: HashMap<String, Vec<String>> = HashMap::new();
-    for held in bound {
+    for held in &bound {
         let Some(value) = said(&held.name) else {
             continue;
         };
@@ -3710,13 +4232,36 @@ fn specialized_as(
     }
     // The call the body writes as `f(x)` becomes the target called
     // with everything, positionally, in the order it declares them.
+    let unfilled: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
     let rewritten = |written: &[Expr]| -> Expr {
+        if !one_free_input() {
+            return with_the_free_inputs(&target_inputs, target, written, registry, |held| {
+                said(&held.name)?;
+                let whole = format!("{replaced}.{}", held.name);
+                Some(match split.get(&held.name) {
+                    Some(fields) => Expr::Array(
+                        fields
+                            .iter()
+                            .map(|field| Expr::Ref(format!("{whole}.{field}")))
+                            .collect(),
+                    ),
+                    None => Expr::Ref(whole),
+                })
+            })
+            .map_or_else(
+                |fault| {
+                    unfilled.borrow_mut().get_or_insert(fault);
+                    Expr::Call(called.clone(), written.to_vec())
+                },
+                |all| Expr::Call(called.clone(), all),
+            );
+        }
         let mut all: Vec<Expr> = written.to_vec();
         all.truncate(1);
         if all.is_empty() {
-            all.push(Expr::Ref(free.name.clone()));
+            all.push(Expr::Ref(free[0].name.clone()));
         }
-        for held in bound {
+        for held in &bound {
             // A record handed over field by field is named field by
             // field where the body passes it on: the copy declares
             // `f.data.a` and `f.data.b`, and `f.data` is a name
@@ -3741,14 +4286,29 @@ fn specialized_as(
         }
         Expr::Call(called.clone(), all)
     };
+    if !one_free_input() && !copy.components.iter().any(|held| held.name == replaced) {
+        // The input comes from a base, and what the copy extends would bring
+        // it back.
+        copy.components.clone_from(&held);
+        copy.extends.clear();
+    }
     copy.components.retain(|held| held.name != replaced);
     copy.components.extend(extra);
     copy.algorithm = calls_rewritten(&class.algorithm, &|head, written| {
-        (head == replaced).then(|| rewritten(written))
+        if head == replaced {
+            return Some(rewritten(written));
+        }
+        // A function written inside the receiver is not inside the copy.
+        let inside = format!("{}.{head}", class.name);
+        (!one_free_input() && registry.contains_key(inside.as_str()))
+            .then(|| Expr::Call(inside, written.to_vec()))
     });
+    if let Some(fault) = unfilled.into_inner() {
+        return Err(fault);
+    }
     // A name of its own, worked out from what went into it, so the
     // same pair is specialized once however many models ask for it.
-    copy.name = format!("{}${}", class.name, called.replace('.', "_"));
+    copy.name = called_in(class, at);
     // The body may not call the function at all and hand it on
     // instead: the adaptive quadrature gives `f` to `quadStep`, which
     // calls it and hands it to itself. Left standing, `f` is a name
@@ -3785,13 +4345,27 @@ fn specialized_as(
                 .collect(),
         );
         let handed_on = |head: &str, written: &[Expr]| -> Option<Expr> {
-            if !written
-                .iter()
-                .any(|arg| matches!(arg, Expr::Ref(name) if *name == replaced))
-            {
+            if !written.iter().any(|arg| match arg {
+                Expr::Ref(name) => *name == replaced,
+                Expr::NamedArg(_, value) if !one_free_input() => {
+                    matches!(&**value, Expr::Ref(name) if *name == replaced)
+                }
+                _ => false,
+            }) {
                 return None;
             }
-            let callee = lookup(registry, head, &class.name, &class.imports)?;
+            // The function it is handed to may be a copy already: `c2(f, g)`
+            // passing `g, f` on to `comp` names, the second time round, the
+            // copy of `comp` the first one made.
+            let a_copy;
+            let callee = match lookup(registry, head, &class.name, &class.imports) {
+                Some(found) => found,
+                None if handed_twice_lost() => return None,
+                None => {
+                    a_copy = super::statements::specialization(head)?;
+                    &a_copy
+                }
+            };
             if callee.kind != ClassKind::Function {
                 return None;
             }
@@ -3799,14 +4373,26 @@ fn specialized_as(
                 .iter()
                 .map(|arg| match arg {
                     Expr::Ref(name) if *name == replaced => partial.clone(),
+                    Expr::NamedArg(at, value)
+                        if matches!(&**value, Expr::Ref(name) if *name == replaced) =>
+                    {
+                        Expr::NamedArg(at.clone(), std::sync::Arc::new(partial.clone()))
+                    }
                     other => other.clone(),
                 })
                 .collect();
+            let args = match one_free_input() {
+                true => args,
+                false => named_in_order(callee, registry, &args).unwrap_or(args),
+            };
             // A function handing itself the function it was given -
             // `quadStep` inside `quadStep` - names the copy being
             // made rather than making a second one, which would make
             // a third and never stop. One name, one copy.
-            let name = format!("{}${}", callee.name, called.replace('.', "_"));
+            let seat = args
+                .iter()
+                .position(|arg| matches!(arg, Expr::Call(head, _) if head == PARTIAL_CALL))?;
+            let name = called_in(callee, seat);
             if MAKING.with(|making| making.borrow().contains(&name)) {
                 let (_, rest) =
                     specialized_as(callee, &args, registry, scope, imports, false).ok()?;
@@ -3873,8 +4459,17 @@ fn calls_rewritten(
     body: &[Statement],
     into: &impl Fn(&str, &[Expr]) -> Option<Expr>,
 ) -> Vec<Statement> {
-    let expr = |e: &Expr| call_rewritten(e, into);
-    let inner = |body: &[Statement]| calls_rewritten(body, into);
+    body_rewritten(body, &|e| call_rewritten(e, into), into)
+}
+
+/// A body with every expression of it put through `expr`, and every call
+/// standing as a statement through `into`.
+fn body_rewritten(
+    body: &[Statement],
+    expr: &dyn Fn(&Expr) -> Expr,
+    into: &dyn Fn(&str, &[Expr]) -> Option<Expr>,
+) -> Vec<Statement> {
+    let inner = |body: &[Statement]| body_rewritten(body, expr, into);
     let rebranch = |branches: &[StatementBranch]| -> Vec<StatementBranch> {
         branches
             .iter()
@@ -3888,7 +4483,7 @@ fn calls_rewritten(
         .map(|statement| match statement {
             Statement::Assign(name, subscripts, value) => Statement::Assign(
                 name.clone(),
-                subscripts.iter().map(&expr).collect(),
+                subscripts.iter().map(expr).collect(),
                 expr(value),
             ),
             Statement::TupleAssign(targets, value) => {
@@ -3898,7 +4493,7 @@ fn calls_rewritten(
                 Statement::Assert(expr(condition), message.clone())
             }
             Statement::Call(name, args) => {
-                let args: Vec<Expr> = args.iter().map(&expr).collect();
+                let args: Vec<Expr> = args.iter().map(expr).collect();
                 // A call standing as a statement is a call like any
                 // other to whoever renames it.
                 match into(name, &args) {
@@ -3921,8 +4516,14 @@ fn calls_rewritten(
 /// The same rewrite inside one expression.
 fn call_rewritten(expr: &Expr, into: &impl Fn(&str, &[Expr]) -> Option<Expr>) -> Expr {
     if let Expr::Call(head, args) = expr {
-        if let Some(rewritten) = into(head, args) {
-            return rewritten;
+        if one_free_input() {
+            if let Some(rewritten) = into(head, args) {
+                return rewritten;
+            }
+        } else {
+            // The calls written among the arguments are calls as well.
+            let args: Vec<Expr> = args.iter().map(|arg| call_rewritten(arg, into)).collect();
+            return into(head, &args).unwrap_or_else(|| Expr::Call(head.clone(), args));
         }
     }
     expr.map_children(&mut |held| call_rewritten(held, into))

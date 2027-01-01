@@ -5,7 +5,30 @@
 use super::*;
 
 impl Parser {
+    /// A class definition, with the `impure` among its prefixes kept.
     pub(super) fn class_def(&mut self) -> Result<ClassItem, ParseError> {
+        let mut impure = false;
+        for ahead in 0.. {
+            match self.peek_ahead(ahead) {
+                Token::Impure => impure = true,
+                Token::Replaceable
+                | Token::Redeclare
+                | Token::Encapsulated
+                | Token::Final
+                | Token::Pure
+                | Token::Operator
+                | Token::Partial => {}
+                _ => break,
+            }
+        }
+        let mut read = self.class_written()?;
+        if let ClassItem::Class(class) = &mut read {
+            class.impure = impure;
+        }
+        Ok(read)
+    }
+
+    fn class_written(&mut self) -> Result<ClassItem, ParseError> {
         // The prefixes matter for a short class definition, which may be
         // replaced from outside; on a full nested class they are noted
         // and otherwise carry no meaning here.
@@ -786,6 +809,7 @@ impl Parser {
             class_extensions,
             written_short: false,
             partial,
+            impure: false,
             encapsulated,
             protected: false,
             replaceable: false,

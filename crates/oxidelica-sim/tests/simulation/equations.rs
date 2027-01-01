@@ -5790,3 +5790,249 @@ fn an_heirs_constant_reaches_a_package_inside_a_package() {
         assert_eq!(y_of(classes, body), wanted, "{body}");
     }
 }
+
+/// Section 10.3.1: `ndims(A)` is how many dimensions `A` has, nought for a
+/// scalar. It was a function nobody knew, or was asked of every element.
+#[test]
+fn ndims_counts_the_dimensions() {
+    let functions =
+        "function f input Real u[:, :]; output Real w; algorithm w := ndims(u); end f; \
+         function g input Real u; output Real w; algorithm w := ndims(u) + 6; end g;";
+    for (body, wanted) in [
+        ("Real v[2, 3] = ones(2, 3); Real y = ndims(v);", 2.0),
+        ("Real s = time; Real y = ndims(s) + 6;", 6.0),
+        (
+            "parameter Real v[2, 2, 2] = ones(2, 2, 2); parameter Integer n = ndims(v); \
+             Real w[n] = ones(n)*time; Real y = size(w, 1);",
+            3.0,
+        ),
+        ("Real y = ndims({{1, 2}, {3, 4}});", 2.0),
+        ("Real y = f(ones(2, 3)*time);", 2.0),
+        ("Real y = g(time);", 6.0),
+        (
+            "Real v[2, 3] = ones(2, 3); Real y; \
+             equation if ndims(v) == 2 then y = 6; else y = 1; end if;",
+            6.0,
+        ),
+    ] {
+        assert_eq!(y_of(functions, body), wanted, "{body}");
+    }
+    let own = "function ndims input Real x[:]; output Real w; algorithm w := x[1] + 9; end ndims;";
+    assert_eq!(y_of(own, "Real y = ndims({1 + 0*time, 1});"), 10.0);
+}
+
+/// Section 5.3.1: a name is looked for in the classes around first, and the
+/// built-ins stand outside all of them. `sum`, `max` and their neighbours
+/// answered in place of a function of the same name standing beside the
+/// model, the first four without a word.
+#[test]
+fn a_function_in_view_is_nearer_than_a_built_in() {
+    for name in [
+        "sum", "product", "min", "max", "size", "fill", "vector", "cat",
+    ] {
+        let own = format!(
+            "function {name} input Real x[:]; output Real w; algorithm w := 10*x[1] + x[2]; \
+             end {name};"
+        );
+        let body = format!("Real y = {name}({{1 + 0*time, 7}});");
+        assert_eq!(y_of(&own, &body), 17.0, "{name}");
+    }
+    let package = "package F function sum input Real x[:]; output Real w; \
+         algorithm w := 10*x[1] + x[2]; end sum; \
+         function g input Real u; output Real w; algorithm w := .sum({u, 7}); end g; \
+         model A parameter Real p = sum({1, 7}); Real z = p; end A; end F;";
+    for (body, wanted) in [
+        ("F.A a; Real y = a.z;", 17.0),
+        ("Real y = F.g(1 + 0*time);", 8.0),
+        ("Real y = sum({1 + 0*time, 7});", 8.0),
+    ] {
+        assert_eq!(y_of(package, body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.2: a function is handed over by its name as well as by
+/// `function f()`. Written bare it was refused, and written either way
+/// inside a component it was looked for under the instance path.
+#[test]
+fn a_function_is_handed_over_by_its_name() {
+    let around = "partial function p input Real u; output Real w; end p; \
+         function s extends p; algorithm w := 3*u; end s; \
+         function ap input p g; input Real x; output Real y; algorithm y := g(x) + 1; end ap; \
+         model A function s2 extends p; algorithm w := 5*u; end s2; \
+         Real a = ap(s, 1 + 0*time); Real b = ap(function s2(), 1 + 0*time); end A;";
+    for (body, wanted) in [
+        ("Real y = ap(s, 1 + 0*time);", 4.0),
+        ("Real y = ap(x = 1 + 0*time, g = s);", 4.0),
+        ("A i; Real y = i.a;", 4.0),
+        ("A i; Real y = i.b;", 6.0),
+    ] {
+        assert_eq!(y_of(around, body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.2.1: what a function is handed over with is taken out of
+/// its inputs wherever it stands, and the body calls it with all the rest.
+/// Only the first input was held to be free and every further argument was
+/// dropped, so each of these gave a number, and a wrong one.
+#[test]
+fn a_function_handed_over_keeps_all_its_free_inputs() {
+    let around = "partial function p input Real u; output Real w; end p; \
+         partial function p2 input Real u; input Real v; output Real w; end p2; \
+         function d extends p2; algorithm w := 10*u - v; end d; \
+         function line input Real a; input Real u; output Real w; algorithm w := 10*a + u; \
+         end line; \
+         function opt extends p; input Real c = 5; algorithm w := u + c; end opt; \
+         function ap input p g; input Real x; output Real y; algorithm y := g(x); end ap; \
+         function bp input p2 g; input Real x; input Real z; output Real y; \
+         algorithm y := g(x, z); end bp; \
+         function bn input p2 g; input Real x; input Real z; output Real y; \
+         algorithm y := g(v = z, u = x); end bn; \
+         function twice input p f; input p g; input Real x; output Real y; \
+         algorithm y := f(g(x)); end twice;";
+    for (body, wanted) in [
+        ("Real y = bp(function d(), 1 + 0*time, 4);", 6.0),
+        ("Real y = bn(function d(), 1 + 0*time, 4);", 6.0),
+        ("Real y = ap(function line(a = 2), 1 + 0*time);", 21.0),
+        (
+            "Real y = ap(function opt(), 1 + 0*time) + 10*ap(function opt(c = 1), 1 + 0*time);",
+            26.0,
+        ),
+        (
+            "Real y = twice(function opt(), function line(a = 2), 1 + 0*time);",
+            26.0,
+        ),
+    ] {
+        assert_eq!(y_of(around, body), wanted, "{body}");
+    }
+}
+
+/// Sections 11.2.2 and 10.4.1: the variable of a loop or a comprehension
+/// hides an outer one of its name while it counts, and only then. A loop
+/// took the outer one with it, and a comprehension read whatever had been
+/// put in its place or was given an argument that read the same name.
+#[test]
+fn a_loop_gives_the_name_it_counts_with_back() {
+    let around = "function g input Real a; output Real w; \
+         algorithm w := sum(a*i for i in 1:3); end g; \
+         function walked input Real a; output Real w; protected Integer i; \
+         algorithm i := 7; w := a; while w < 50 loop w := 2*w; end while; \
+         for i in 1:3 loop w := w + i; end for; w := 10*w + i; end walked;";
+    for (body, wanted) in [
+        (
+            "Real y; Integer i; algorithm i := 7; y := 0*time; \
+             for i in 1:3 loop y := y + i; end for; y := 10*y + i;",
+            67.0,
+        ),
+        (
+            "Real y; algorithm y := 0*time; for i in 1:2 loop \
+             for i in 1:3 loop y := y + i; end for; y := y + 100*i; end for;",
+            312.0,
+        ),
+        (
+            "Real y; Real z[2]; equation y = z[1] + z[2]; \
+             for i in 1:2 loop z[i] = sum(i for i in 1:3) + 10*i + 0*time; end for;",
+            42.0,
+        ),
+        ("Real i = 5 + 0*time; Real y = g(i);", 30.0),
+        ("Real y = walked(1 + 0*time);", 707.0),
+    ] {
+        assert_eq!(y_of(around, body), wanted, "{body}");
+    }
+}
+
+/// What is handed over and to whom, for the three tests below.
+const HANDED: &str = "partial function p input Real u; output Real w; end p; \
+     function s extends p; algorithm w := 3*u; end s; \
+     function q extends p; algorithm w := u + 5; end q; \
+     function ap input p g; input Real x; output Real y; algorithm y := g(x) + g(1); end ap; \
+     function both input p f; input p g; input Real x; output Real y; \
+     algorithm y := f(g(x)); end both; \
+     function swapped input p f; input p g; input Real x; output Real y; \
+     algorithm y := both(g, f, x) + 10*both(f, g, x); end swapped;";
+
+/// Sections 7.3 and 12.4.2: a function or a package given in place of a
+/// replaceable one is what the component hands over. It was looked for
+/// under the instance path.
+#[test]
+fn a_function_put_in_place_of_another_is_handed_over() {
+    let around = format!(
+        "{HANDED} package L1 function v extends p; algorithm w := 3*u; end v; end L1; \
+         package L2 function v extends p; algorithm w := 4*u; end v; end L2; \
+         model N replaceable function s2 = s; Real z = ap(s2, 1 + 0*time); end N; \
+         model O replaceable package L = L1; Real z = ap(function L.v(), 1 + 0*time); end O;"
+    );
+    for (body, wanted) in [
+        (
+            "N b(redeclare function s2 = q); N a; Real y = 10*b.z + a.z;",
+            126.0,
+        ),
+        (
+            "O b(redeclare package L = L2); O a; Real y = 10*b.z + a.z;",
+            86.0,
+        ),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 5.3.1: a function written inside a model reads the constants of
+/// the instance that hands it over, and two instances may differ.
+#[test]
+fn a_function_handed_over_keeps_the_constants_of_its_instance() {
+    let around = format!(
+        "{HANDED} model N constant Real c = 1; \
+         function s2 extends p; protected Real k = c; algorithm w := k*c*u; end s2; \
+         Real z = ap(s2, 1 + 0*time); end N; \
+         model K constant Integer i = 1; function s2 extends p; algorithm w := 0; \
+         for i in 1:2 loop w := w + i*u; end for; end s2; \
+         Real z = ap(s2, 1 + 0*time); end K; model O N b; end O;"
+    );
+    for (body, wanted) in [
+        ("N b(c = 4); N a; Real y = 10*a.z + b.z;", 52.0),
+        ("K b(i = 4); K a; Real y = 10*a.z + b.z;", 66.0),
+        // Two instances whose paths differ by a dot alone.
+        (
+            "O a(b(c = 4)); N a_b(c = 2); Real y = 10*a_b.z + a.b.z;",
+            112.0,
+        ),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.3: a function handed over from a package written short, `package
+/// L1 = L2(c = 2)`, reads the values that one gives, and the function that
+/// receives it keeps its own.
+#[test]
+fn a_function_handed_over_reads_the_values_of_its_package() {
+    let around = format!(
+        "{HANDED} package L2 constant Real c = 4; constant Real d = 2*c; \
+         function v extends p; algorithm w := c*u; end v; \
+         function x extends p; algorithm w := d*u; end x; \
+         function to input p g; input Real u; output Real w; \
+         algorithm w := 100*c + g(u); end to; end L2; \
+         package L1 = L2(c = 2);"
+    );
+    for (body, wanted) in [
+        ("Real y = ap(L1.v, 1 + 0*time);", 4.0),
+        ("Real y = ap(L1.x, 1 + 0*time);", 8.0),
+        (
+            "package L = L2(c = 5); package K = L2(c = 3); \
+             Real y = 10*ap(L.v, 1 + 0*time) + ap(K.v, 1 + 0*time);",
+            106.0,
+        ),
+        ("function f = L1.v; Real y = ap(f, 1 + 0*time);", 4.0),
+        ("Real y = L2.to(L1.v, 1 + 0*time);", 402.0),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.2: a function given two functions may hand both on. The
+/// second was lost, as a variable nobody gave a value.
+#[test]
+fn two_functions_are_handed_on_together() {
+    // both(q, s, 1) = 8 and both(s, q, 1) = 18.
+    let body = "Real y = swapped(s, q, 1 + 0*time);";
+    assert_eq!(y_of(HANDED, body), 188.0);
+}

@@ -2036,7 +2036,46 @@ fn substitute_at(
                 _ => expr.clone(),
             }
         }
+        // A function handed over in a model is known by its whole name from
+        // here on, written with the dot in front: the instance path goes in
+        // front of what is left short. One reached by another name than its
+        // own is left, since a short package on the way may give its
+        // constants other values, and the whole name forgets them.
+        Expr::Call(name, args)
+            if name == crate::ast::PARTIAL_CALL && !super::arrays::bare_functions_refused() =>
+        {
+            let in_a_body = registry
+                .get(scope)
+                .is_some_and(|class| class.kind == ClassKind::Function);
+            let mut args = args.iter();
+            let target = args.next().map(|target| match target {
+                Expr::Ref(named) if !in_a_body => lookup(registry, named, scope, imports)
+                    .filter(|found| {
+                        found.kind == ClassKind::Function
+                            && (found.name == *named
+                                || found.name.ends_with(&format!(".{named}"))
+                                || super::arrays::plainly_replaced(found, named, imports))
+                    })
+                    .map_or_else(
+                        || target.clone(),
+                        |found| {
+                            let name = super::arrays::handed_from_here(found, registry);
+                            Expr::Ref(format!(".{name}"))
+                        },
+                    ),
+                _ => target.clone(),
+            });
+            Expr::Call(
+                name.clone(),
+                target.into_iter().chain(args.map(recur)).collect(),
+            )
+        }
         Expr::Call(name, args) => {
+            if let Some(handed) =
+                super::arrays::named_functions_handed(name, args, registry, scope, imports, shadow)
+            {
+                return recur(&Expr::Call(name.clone(), handed));
+            }
             let args: Vec<Expr> = args.iter().map(recur).collect();
             // `S.f` in a class of a package whose `S` was replaced.
             let replaced = super::components::class_asked_under(registry, name, scope);
@@ -2267,7 +2306,7 @@ thread_local! {
 }
 
 /// Whether the class a name was written in declares it, or inherits it.
-fn declared_in(registry: &HashMap<&str, &ClassDef>, name: &str, scope: &str) -> bool {
+pub(super) fn declared_in(registry: &HashMap<&str, &ClassDef>, name: &str, scope: &str) -> bool {
     if let Some(known) = DECLARED.with(|held| {
         held.borrow()
             .get(scope)

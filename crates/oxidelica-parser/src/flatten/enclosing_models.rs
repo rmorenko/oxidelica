@@ -186,6 +186,18 @@ fn holders_around(registry: &HashMap<&str, &ClassDef>, name: &str) -> Vec<String
     })
 }
 
+/// The path of the instance being built, where one that may hold a
+/// constant is.
+pub(super) fn path_here() -> Option<String> {
+    BUILT.with(|held| held.borrow().last().map(|last| last.path.clone()))
+}
+
+/// Whether a class of this name is written inside a model that holds
+/// constants.
+pub(super) fn stands_in_a_model(registry: &HashMap<&str, &ClassDef>, name: &str) -> bool {
+    !holders_around(registry, name).is_empty()
+}
+
 /// The constants a class declares or inherits, as they are written.
 fn written_constants(
     registry: &HashMap<&str, &ClassDef>,

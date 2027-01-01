@@ -360,3 +360,227 @@ fn an_integer_is_not_given_a_function_that_answers_with_a_real() {
     }
     assert!(parse_model(&model("Real", "Integer i = integer(f(j)); Real y = i;")).is_ok());
 }
+
+/// Sections 3.8.2 and 3.8.3: the size of a variable or a parameter is a
+/// parameter expression, and a constant is given none. It was a number by
+/// the time anybody asked.
+#[test]
+fn a_constant_is_not_given_the_size_of_a_variable() {
+    let model = |body: &str| {
+        format!(
+            "package Q model B constant Integer m = 1; Real z = m + 0*time; end B; \
+             model M {body} end M; end Q;"
+        )
+    };
+    for body in [
+        "parameter Integer n = 6; Real v[n] = ones(n); constant Integer m = size(v, 1); Real y = m;",
+        "parameter Real p[2] = {1, 2}; constant Integer m = size(p, 1) + 1; Real y = m;",
+        "Real v[3] = ones(3); B b(m = size(v, 1)); Real y = b.z;",
+        "Real v[3] = ones(3); extends B(m = size(v, 1)); Real y = z;",
+        "record E Real v[3] = ones(3); end E; E e; constant Integer m = size(e.v, 1); Real y = m;",
+    ] {
+        let why = parse_model(&model(body)).expect_err(body).message;
+        assert!(
+            why.contains("is a constant but is given the size of"),
+            "{why}"
+        );
+    }
+    for kept in [
+        "constant Real c[2] = {1, 2}; constant Integer m = size(c, 1); Real y = m;",
+        "Real v[3] = ones(3); parameter Integer m = size(v, 1); Real y = m;",
+        "constant Real c[2] = {1, 2}; B b(m = size(c, 1)); Real y = b.z;",
+    ] {
+        assert!(parse_model(&model(kept)).is_ok(), "{kept}");
+    }
+}
+
+/// Section 7.3.3: an element declared as constant is not redeclared. A
+/// model was refused for it, and a package, which is never built, was not.
+#[test]
+fn a_package_redeclares_no_constant() {
+    let model = |held: &str, package: &str| {
+        format!(
+            "package Q package L {held} constant Real c = 3; model T Real z = c + 0*time; end T; \
+             end L; package X {package} end X; model M X.T t; Real y = t.z; end M; end Q;"
+        )
+    };
+    for held in ["", "replaceable"] {
+        for package in [
+            "extends L; redeclare constant Real c = 5;",
+            "extends L(redeclare constant Real c = 5);",
+        ] {
+            let why = parse_model(&model(held, package))
+                .expect_err(package)
+                .message;
+            assert!(why.contains("a constant is not redeclared"), "{why}");
+        }
+        assert!(parse_model(&model(held, "extends L(c = 5);")).is_ok());
+    }
+}
+
+/// Definition 6.8: what is left free of a function handed over is what the
+/// input it stands for is called with, by name and in order, and any more
+/// has a default. Each of these was called with a zero or one input short.
+#[test]
+fn a_function_that_does_not_fit_is_not_handed_over() {
+    for (handed, why) in [
+        ("need()", "leaves its input `c` without a value"),
+        ("need(c = 1, k = 2)", "has no such input"),
+        ("need(1)", "names no input"),
+        ("need(u = 1)", "cannot stand for `g`"),
+    ] {
+        let source = format!(
+            "package Q partial function p input Real u; output Real w; end p; \
+             function need extends p; input Real c; algorithm w := u + c; end need; \
+             function ap input p g; input Real x; output Real y; algorithm y := g(x); end ap; \
+             model M Real y = ap(function {handed}, 1 + 0*time); end M; end Q;"
+        );
+        let said = parse_model(&source).expect_err(handed).message;
+        assert!(said.contains(why), "{handed}: {said}");
+    }
+}
+
+/// Sections 11.2.2 and 12.2: the variable of a loop and the inputs of a
+/// function are read and not assigned.
+#[test]
+fn a_loop_variable_and_an_input_are_not_assigned() {
+    let base = "partial function b input Real u; output Real w; end b; ";
+    for (source, why) in [
+        (
+            "model M Real y; algorithm y := 0; for i in 1:3 loop i := 5; y := i; end for; end M;",
+            "the variable of the loop",
+        ),
+        (
+            "function f input Real u; output Real w; algorithm u := 5; w := u; end f; \
+             model M Real y = f(time); end M;",
+            "its input `u`",
+        ),
+        (
+            "function f extends b; algorithm u := 5; w := u; end f; \
+             model M Real y = f(time); end M;",
+            "its input `u`",
+        ),
+    ] {
+        let said = parse_model(&format!("{base}{source}"))
+            .expect_err(source)
+            .message;
+        assert!(said.contains(why), "{said}");
+    }
+    let hidden = "function f input Real i; output Real w; algorithm w := i; \
+         for i in 1:3 loop w := w + i; end for; end f; model M Real y = f(time); end M;";
+    assert!(parse_model(hidden).is_ok());
+}
+
+/// What a model says of the functions beside it, and the answer.
+fn with_functions(functions: &str, body: &str) -> Result<oxidelica_parser::ast::Model, String> {
+    parse_model(&format!(
+        "package N {functions} model M {body} end M; end N;"
+    ))
+    .map_err(|error| error.message)
+}
+
+fn refused_among(functions: &str, cases: &[(&str, &str)]) {
+    for (body, why) in cases {
+        let said = with_functions(functions, body).expect_err(body);
+        assert!(said.contains(why), "{body}: {said}");
+    }
+}
+
+/// Section 12.2: the public part of a function is its inputs and outputs.
+#[test]
+fn a_function_shows_its_inputs_and_outputs_and_nothing_else() {
+    let functions =
+        "function f input Real u; Real t; output Real w; algorithm t := u; w := t; end f; \
+         function h input Real u; output Real w; algorithm w := f(u); end h; \
+         function g input Real u; protected Real t; public output Real w; \
+         algorithm t := u; w := t; end g;";
+    with_functions(functions, "Real y = g(time);").expect("its own variable is protected");
+    refused_among(
+        functions,
+        &[
+            ("Real y = f(time);", "neither an input nor an output"),
+            ("Real y = h(time);", "neither an input nor an output"),
+        ],
+    );
+}
+
+/// Section 12.3: where an `impure` function may be called from.
+#[test]
+fn an_impure_function_is_called_where_it_may_be() {
+    let functions = "impure function g input Real u; output Real w; algorithm w := u; end g; \
+         pure function h input Real u; output Real w; algorithm w := g(u); end h; \
+         impure function k input Real u; output Real w; algorithm w := g(u); end k;";
+    for body in [
+        "Real y = pure(g(1)) + time;",
+        "parameter Real p = g(1); Real y = p + time;",
+        "discrete Real y; algorithm when initial() then y := k(1); end when;",
+        // Unlawful by the letter and let by: the standard library calls
+        // impure functions from pure ones.
+        "Real y = h(time);",
+    ] {
+        with_functions(functions, body).expect(body);
+    }
+    refused_among(
+        functions,
+        &[
+            ("Real y = g(time);", "calls the impure function"),
+            (
+                "Real y; algorithm y := g(time);",
+                "calls the impure function",
+            ),
+            ("Real y = pure(g(g(time)));", "calls the impure function"),
+        ],
+    );
+}
+
+/// Section 6.7: a `Real` is not an `Integer`, in a statement and in a call.
+#[test]
+fn a_real_is_not_put_into_an_integer_by_a_statement_or_a_call() {
+    let functions = "function f input Real u; output Integer w; algorithm w := 1.5*u; end f; \
+         function g input Integer u; output Real w; algorithm w := u; end g;";
+    with_functions(
+        functions,
+        "Integer i; Real y; algorithm i := integer(2*time); y := i;",
+    )
+    .expect("integer() makes one");
+    with_functions(functions, "Real y = g(3) + time;").expect("a whole one is whole");
+    refused_among(
+        functions,
+        &[
+            (
+                "Integer i; Real y; algorithm i := 2*time; y := i;",
+                "is an Integer and is assigned",
+            ),
+            ("Real y = f(time);", "is an Integer and is assigned"),
+            (
+                "Real v = time; Real y = g(v);",
+                "is an Integer and is given",
+            ),
+            (
+                "Real v = time; Real y = g(u = v);",
+                "is an Integer and is given",
+            ),
+        ],
+    );
+}
+
+/// Section 12.4.5: `y[size(x, 1)]` is as long as `x`.
+#[test]
+fn an_array_is_as_long_as_the_input_that_settles_it() {
+    let functions = "function f input Real x[:]; input Real y[size(x, 1)]; output Real w; \
+         algorithm w := x*y; end f;";
+    with_functions(functions, "Real y = f({1, 2}, {3, time});").expect("two and two");
+    refused_among(
+        functions,
+        &[
+            (
+                "Real y = f({1, 2}, {3, 4, time});",
+                "has the 2 elements of `x` and is given 3",
+            ),
+            (
+                "Real y = f(y = {3}, x = {1, time});",
+                "has the 2 elements of `x` and is given 1",
+            ),
+        ],
+    );
+}

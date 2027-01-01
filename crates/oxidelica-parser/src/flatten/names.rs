@@ -164,6 +164,21 @@ pub(super) fn prefix_expr_under(
             name.clone(),
             vec![Expr::Str(prefix.trim_end_matches('.').to_string())],
         ),
+        // The function handed over is a class, and no part of the instance.
+        Expr::Call(name, args)
+            if name == crate::ast::PARTIAL_CALL
+                && matches!(args.first(), Some(Expr::Ref(target)) if target.starts_with('.')) =>
+        {
+            let (target, filled) = args.split_at(args.len().min(1));
+            Expr::Call(
+                name.clone(),
+                target
+                    .iter()
+                    .cloned()
+                    .chain(filled.iter().map(recur))
+                    .collect(),
+            )
+        }
         Expr::Ref(name) if bound.contains(&name.as_str()) => expr.clone(),
         Expr::Ref(name) => Expr::Ref(flat_name(name, prefix, outers)),
         // The iterator variable names the iteration, not a component
@@ -404,8 +419,62 @@ pub(super) fn substitute_refs(expr: &Expr, map: &HashMap<String, Expr>) -> Expr 
         // becomes what the map says, and everything else is the same
         // expression with its children substituted.
         Expr::Ref(name) => map.get(name).cloned().unwrap_or_else(|| expr.clone()),
+        Expr::Comprehension(body, by, over) if !loops_take_the_name() => {
+            under_its_own_name(body, by, map, substitute_refs(over, map), &substitute_refs)
+        }
         _ => expr.map_children(&mut |child| substitute_refs(child, map)),
     }
+}
+
+/// A comprehension with `put` made in its body. The name it counts by is
+/// its own there: nothing stands in for it, and a value that reads an
+/// outer variable of the same name does not come to read the counter - the
+/// counter takes another name (11.2.2, 10.4.1).
+pub(super) fn under_its_own_name(
+    body: &Expr,
+    by: &str,
+    map: &HashMap<String, Expr>,
+    over: Expr,
+    put: &dyn Fn(&Expr, &HashMap<String, Expr>) -> Expr,
+) -> Expr {
+    let mut caught = false;
+    body.for_each(&mut |inside| {
+        if let Expr::Ref(name) = inside {
+            caught = caught
+                || (name != by
+                    && map
+                        .get(name)
+                        .is_some_and(|value| super::algorithms::reads_name(value, by)));
+        }
+    });
+    let counter = match caught {
+        true => format!("{by}$inner"),
+        false => by.to_string(),
+    };
+    let body = if caught {
+        let mut inside = map.clone();
+        inside.insert(by.to_string(), Expr::Ref(counter.clone()));
+        put(body, &inside)
+    } else if map.contains_key(by) {
+        let mut inside = map.clone();
+        inside.remove(by);
+        put(body, &inside)
+    } else {
+        put(body, map)
+    };
+    Expr::Comprehension(
+        std::sync::Arc::new(body),
+        counter,
+        std::sync::Arc::new(over),
+    )
+}
+
+/// Whether a loop leaves nothing behind of an outer variable that goes by
+/// the name it counts with: `OXIDELICA_LOOPS_TAKE_THE_NAME=1`, the old
+/// reading.
+pub(super) fn loops_take_the_name() -> bool {
+    static TAKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TAKE.get_or_init(|| std::env::var_os("OXIDELICA_LOOPS_TAKE_THE_NAME").is_some())
 }
 
 /// Whether an expression is Boolean, so a subscript of it indexes a
@@ -943,7 +1012,10 @@ pub(super) fn resolve(
                 }
                 // `noEvent(x)` and `smooth(n, x)` are hints about event
                 // generation and continuity; the value is the argument.
-                _ if name == "noEvent" && args.len() == 1 => args[0].clone(),
+                // And `pure(f(x))` says where the call may stand.
+                _ if matches!(name.as_str(), "noEvent" | "pure") && args.len() == 1 => {
+                    args[0].clone()
+                }
                 _ if name == "smooth"
                     && args.len() == 2
                     && !(crate::ast::smooth_eventless()

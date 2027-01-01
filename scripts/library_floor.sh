@@ -4207,7 +4207,16 @@ fi
 # before to the digit, and 1851424218. Every other count of both halves
 # is the same to the digit, and the run lists line for line. The band is
 # not moved.
-WORK_NAMES=1851424218
+#
+# Moved to 1866004652 on 2027-01-01 for the fifteen rules about functions
+# handed over, names nearer than the built-ins and what a call is held
+# to: a function given by its name is looked for, and so is every name a
+# built-in would have answered to. 14580434 more, 0.79% up, past the band
+# and under the standing rule of 5%. One binary, its fifteen switches
+# thrown and not (/tmp/m912/c_off.txt, c_on.txt), printed 1851530586 and
+# 1866004652. Every other count of both halves is the same to the digit,
+# and the run lists line for line. The band is not moved.
+WORK_NAMES=1866004652
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

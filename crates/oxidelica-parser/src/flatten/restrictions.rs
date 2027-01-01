@@ -785,6 +785,100 @@ fn settled<'c>(
     }
 }
 
+/// Refuse a constant that is given the size of a variable or a parameter.
+///
+/// `size(v, 1)` is a parameter expression where `v` is declared in a class
+/// that is no function (3.8.3), and a constant is given none (3.8). By the
+/// time the model is flat the size is a number, so it is asked here. The
+/// size of a constant is a constant expression (3.8.2) and stays.
+/// `OXIDELICA_CONSTANTS_FROM_SIZES=1` lets it by.
+pub(super) fn no_constant_is_given_a_size(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    imports: &[(String, String)],
+) -> Result<(), String> {
+    if class.kind == ClassKind::Function
+        || std::env::var_os("OXIDELICA_CONSTANTS_FROM_SIZES").is_some()
+    {
+        return Ok(());
+    }
+    let measured = |value: &Expr| {
+        let mut found = None;
+        value.for_each(&mut |inner| match inner {
+            Expr::Call(called, of) if called == "size" => {
+                if let (None, Some(Expr::Ref(name))) = (&found, of.first()) {
+                    let varies = declared_as(registry, class, name)
+                        .is_some_and(|held| held != Variability::Constant);
+                    found = varies.then(|| name.clone());
+                }
+            }
+            _ => {}
+        });
+        found
+    };
+    let refuse = |constant: &str, name: String| {
+        Err(format!(
+            "`{constant}` of `{}` is a constant but is given the size of `{name}`, which is \
+             a parameter expression",
+            class.name
+        ))
+    };
+    for component in &class.components {
+        if component.variability == Variability::Constant {
+            if let Some(name) = component.binding.as_ref().and_then(measured) {
+                return refuse(&component.name, name);
+            }
+        }
+        for (path, value) in &component.modifiers {
+            let Some(name) = measured(value) else {
+                continue;
+            };
+            let of = settled(registry, class, class, &component.type_name, imports);
+            if of.and_then(|of| declared_as(registry, of, path)) == Some(Variability::Constant) {
+                return refuse(&format!("{}.{path}", component.name), name);
+            }
+        }
+    }
+    for extend in &class.extends {
+        for (path, value) in &extend.modifiers {
+            let Some(name) = measured(value) else {
+                continue;
+            };
+            let of = base_of(registry, class, extend);
+            if of.and_then(|of| declared_as(registry, of, path)) == Some(Variability::Constant) {
+                return refuse(path, name);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The variability a class or a base of it declares a component with, the
+/// declaration nearest to the class first. `e.v` is the `v` of what `e` is
+/// of, and all of a constant `e` is constant.
+fn declared_as(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    path: &str,
+) -> Option<Variability> {
+    let (name, below) = match path.split_once('.') {
+        Some((name, below)) => (name, Some(below)),
+        None => (path, None),
+    };
+    let mut found = None;
+    with_bases(registry, class, 0, &mut |step| {
+        if let (None, Some(held)) = (&found, step.components.iter().find(|c| c.name == name)) {
+            let of = settled(registry, class, step, &held.type_name, &step.imports);
+            found = Some((held.variability, of));
+        }
+    });
+    match (found?, below) {
+        ((Variability::Constant, _), _) => Some(Variability::Constant),
+        ((held, _), None) => Some(held),
+        ((_, of), Some(below)) => declared_as(registry, of?, below),
+    }
+}
+
 /// Refuse a value for one field of a record that has a value whole
 /// (7.2.3): `B b(a(x = 4))` over `parameter A a = A(2, 3)`. The field was
 /// changed and the rest of the record kept, without a word. An attribute
@@ -1150,6 +1244,11 @@ fn misbuilt_packages(registry: &HashMap<&str, &ClassDef>) -> Vec<(String, String
             out.extend(why.map(|why| (class.name.clone(), why)));
         }
     }
+    if std::env::var_os("OXIDELICA_CONSTANTS_REDECLARED").is_none() {
+        for package in registry.values().filter(|c| c.kind == ClassKind::Package) {
+            out.extend(constant_replaced(registry, package).map(|why| (package.name.clone(), why)));
+        }
+    }
     // The registry gives them in no order of its own.
     out.sort();
     out
@@ -1374,6 +1473,41 @@ fn one_text(
         })
 }
 
+/// A constant of its base that a package redeclares, in its `extends` or
+/// in its body (7.3.3: an element declared as constant cannot be
+/// redeclared, `replaceable` or not). It is given its value by a
+/// modifier. `OXIDELICA_CONSTANTS_REDECLARED=1` lets it by.
+fn constant_replaced(registry: &HashMap<&str, &ClassDef>, package: &ClassDef) -> Option<String> {
+    let in_the_body = package.components.iter().filter(|c| c.redeclaration);
+    let in_the_body: Vec<&str> = in_the_body.map(|c| c.name.as_str()).collect();
+    package.extends.iter().find_map(|extend| {
+        let clause = extend.redeclares.iter().filter(|r| !r.class_level);
+        let mut names = in_the_body
+            .iter()
+            .copied()
+            .chain(clause.map(|r| r.name.as_str()))
+            .peekable();
+        names.peek()?;
+        let base = base_of(registry, package, extend)?;
+        names.find_map(|name| {
+            let mut constant = None;
+            with_bases(registry, base, 0, &mut |step| {
+                let held = step.components.iter().find(|c| c.name == name);
+                if held.is_some_and(|c| c.variability == Variability::Constant) {
+                    constant = Some(step.name.clone());
+                }
+            });
+            constant.map(|of| {
+                format!(
+                    "`{}` redeclares `{name}` of `{of}`, which is a constant, and a constant \
+                     is not redeclared",
+                    package.name
+                )
+            })
+        })
+    })
+}
+
 /// Whether a package may redeclare what its base did not declare
 /// `replaceable`: `OXIDELICA_PACKAGE_REDECLARES_OPEN=1`, the old reading.
 fn package_redeclares_open() -> bool {
@@ -1568,7 +1702,7 @@ pub(super) fn with_bases(
 /// One walk answers both questions here. What may not be reached needs
 /// every place a name can be written; what settles an output is
 /// forgiving by design, and a wider walk only makes it more so.
-fn every_value(class: &ClassDef, look: &mut impl FnMut(&Expr)) {
+pub(super) fn every_value(class: &ClassDef, look: &mut impl FnMut(&Expr)) {
     for equation in class.equations.iter().chain(class.initial_equations.iter()) {
         look(&equation.lhs);
         look(&equation.rhs);
@@ -1735,6 +1869,106 @@ fn written(statement: &Statement, look: &mut impl FnMut(&Expr)) {
         Statement::Assert(condition, _) => look(condition),
         Statement::Call(_, args) => args.iter().for_each(&mut *look),
         Statement::Break | Statement::Return => {}
+    }
+}
+
+/// Whether the variable of a loop and an input of a function may be
+/// assigned to: `OXIDELICA_ASSIGNMENTS_UNHELD=1`, as before.
+pub(super) fn assignments_unheld() -> bool {
+    static UNHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNHELD.get_or_init(|| std::env::var_os("OXIDELICA_ASSIGNMENTS_UNHELD").is_some())
+}
+
+/// Refuse an algorithm that assigns the variable of the loop it stands in
+/// (11.2.2), or an input of the function it is the body of: those are
+/// read-only once bound (12.2). Both were let through with the number the
+/// assignment made.
+pub(super) fn only_what_may_be_assigned_is(
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+) -> Result<(), String> {
+    fn of_body<'s>(
+        body: &'s [Statement],
+        counting: &mut Vec<&'s str>,
+        assigned: &mut impl FnMut(&'s str, &[&'s str]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        for statement in body {
+            match statement {
+                Statement::Assign(name, _, _) => assigned(name, counting)?,
+                Statement::TupleAssign(targets, _) => {
+                    for (name, _) in targets.iter().flatten() {
+                        assigned(name, counting)?;
+                    }
+                }
+                Statement::If(branches) | Statement::When(branches) => {
+                    for branch in branches {
+                        of_body(&branch.body, counting, assigned)?;
+                    }
+                }
+                Statement::For(variable, _, inside) => {
+                    counting.push(variable);
+                    of_body(inside, counting, assigned)?;
+                    counting.pop();
+                }
+                Statement::While(_, inside) => of_body(inside, counting, assigned)?,
+                Statement::Assert(..)
+                | Statement::Call(..)
+                | Statement::Break
+                | Statement::Return => {}
+            }
+        }
+        Ok(())
+    }
+    let inherited = std::cell::OnceCell::new();
+    let is_an_input = |name: &str| {
+        let head = name.split('.').next().unwrap_or(name);
+        match class.components.iter().find(|held| held.name == head) {
+            Some(held) => held.causality == Causality::Input,
+            None if class.extends.is_empty() => false,
+            None => inherited
+                .get_or_init(|| super::inlining::function_components(registry, class, 0))
+                .iter()
+                .any(|held| held.name == head && held.causality == Causality::Input),
+        }
+    };
+    let mut assigned = |name: &str, counting: &[&str]| {
+        if counting.contains(&name) {
+            return Err(format!(
+                "`{}` assigns `{name}`, the variable of the loop around the assignment",
+                class.name
+            ));
+        }
+        if class.kind == ClassKind::Function && is_an_input(name) {
+            return Err(format!(
+                "`{}` assigns its input `{name}`, which may only be read",
+                class.name
+            ));
+        }
+        Ok(())
+    };
+    of_body(&class.algorithm, &mut Vec::new(), &mut assigned)?;
+    of_body(&class.initial_algorithm, &mut Vec::new(), &mut assigned)
+}
+
+/// Every statement of a body, those inside others too. What a `when`
+/// holds is left out where it is not asked for.
+pub(super) fn statements_of(
+    body: &[Statement],
+    with_whens: bool,
+    look: &mut impl FnMut(&Statement),
+) {
+    for statement in body {
+        look(statement);
+        match statement {
+            Statement::When(_) if !with_whens => {}
+            Statement::If(taken) | Statement::When(taken) => taken
+                .iter()
+                .for_each(|branch| statements_of(&branch.body, with_whens, look)),
+            Statement::For(_, _, body) | Statement::While(_, body) => {
+                statements_of(body, with_whens, look)
+            }
+            _ => {}
+        }
     }
 }
 

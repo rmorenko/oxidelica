@@ -104156,3 +104156,94 @@ The three giants were not read here and are left to the nightly run.
 Two things are still let through. A function that declares an input of its base again with another type is not judged,
 because a function is not built the way a model is. And where the `extends` modifies an attribute of the inherited element,
 as in `extends A(x(start = 2))`, nothing is said of a declaration beside it.
+
+## Functions handed over, and names nearer than the built-ins
+
+Fifteen repairs parked by m910 and m911 over chapters 3, 5, 6, 7, 10, 11 and 12 go in as one tree. They were built one
+by one on small models and never read by the whole library together. Most of the rules are about a function given to
+another function, which is how the standard library asks for a root or an integral.
+
+### Numbers that were wrong without a word
+
+- `g(x, z)`, where `g` is a function handed over, lost everything behind its first argument. Of `function line(a = 2)`
+  the first input is the filled one, and the call put its argument in that place and read the free input elsewhere. An
+  input that neither side filled and that has no default was read as zero (12.4.2.1).
+- `both(g, f, x) + 10*both(f, g, x)` in one body made one copy for the two calls, and answered 198 for 188. A copy was
+  named by what it was handed and not by the place it was handed to. This one was made by the parked patches themselves
+  and found while the next of them was built.
+- Two instances whose paths differ by a dot alone, `a.b` and `a_b`, shared one copy of a function that reads a constant of
+  its model, and `10*a_b.z + a.b.z` answered 88 for 112. The path was written into the name of the copy with an underscore
+  for the dot. `main` had refused the same model. This one too was made by the parked patches, and a probe found it after
+  the pair below and before the push.
+- `g(i)` inside a loop, where the body of `g` is `sum(a*i for i in 1:3)`, gave 14 for 30: the outer `i` came in under the
+  name the inner one counts by. `sum(i for i in 1:3)` inside `for i` read the outer `i`, and after a loop in a walked body
+  an outer `i` stood at the last count, 703 for 707 (11.2.2, 10.4.1).
+- A function of the model's own called `sum`, `max`, `min` or `product` was passed by for the built-in of that name. The
+  nearest declaration is the one meant (5.3.1).
+- An assignment to the variable of a loop or to an input of a function gave whatever number the assignment made (11.2.2,
+  12.2). A public variable that is neither input nor output (12.2), a `Real` put into an `Integer` by a statement or
+  a call (6.7), an array whose length another input settles otherwise (12.4.5), and an `impure` function called from a
+  model at any time (12.3) were let through too. A constant given the `size` of a parameter (3.8.3) and a package that
+  redeclares a constant (7.3.3) are refused with them.
+
+### What runs that was refused
+
+`ap(s, x)` hands `s` over by its name, and `function s()` is no longer the only way to say it (12.4.2). It may be done
+from inside a component, of a function that a redeclaration put there, and of two functions that are handed on together.
+A function that reads the constants of its model is handed over with those of the instance it came from. `ndims(A)`
+answers (10.3.1), and `pure(f(x))` is read.
+
+A function is now held to the one the input asks for, by the names and the order of its free inputs (6.8). That refuses
+`ap(sin, x)` where the input is declared with a `u`, since the input of `sin` is called `x`.
+
+### Where the library is further than the letter
+
+Two forms that 12.3 forbids are let by, because the library writes them. A pure function that calls an `impure` one is
+not judged: the first form judged it and cost four models, `NormalNoiseProperties`, `UniformNoise`,
+`TestMatricesExamplesSolveLinearEquations` and `TestPolynomials`. Neither is a call that stands as an equation and gives
+no answer, which cost `Inverse_sine`, a model that prints its result. Judging both by the letter has a price of five
+models, and it was not paid here.
+
+### What the fifteen cost
+
+Each rule has a switch that gives the old reading, and each new test is red under its own (`/tmp/m912/keys.txt`). Two
+switches turn others red as well. `OXIDELICA_BARE_FUNCTIONS_REFUSED` takes away the bare name that the three later tests
+of handing over are written with, and `OXIDELICA_ONE_FREE_INPUT` the several inputs that two of them need.
+
+On the 1411 probes of the park 1339 come out as they ask, where `main` before the change of the day had 1306
+(`/tmp/m912/grids.txt`). One line reads as a loss and is none: `h2` of `m907_A_probes.py` asked for a refusal, because
+nothing could hand that function over, and it answers 28 now, which is 10*2 + 8.
+
+One binary read the corpus with the fifteen switches thrown and then with none, one half after the other
+(`/tmp/m912/c_off.txt`, `/tmp/m912/c_on.txt`). Both halves flatten 1002 and run 878, by the same names, and refuse the
+rest in the same words, so there is no victim and no model won. Names go from 1851530586 to 1866004652, 0.78% up, since a
+function given by its name has to be looked for, and the centre follows. Every other count is the same to the digit:
+points 24382538, Newton steps 36053805, Jacobians 797 and 143 apart, damped 1392886. The run half took 1896 s and then
+1862 s on equal work, which is drift.
+
+The flatten half took 5012 s and then 3657 s, and that is no gain either. The classes, expansions and bodies are equal,
+the names are more in the second half and not fewer, and the tree before this one took 3553 s over the same library the
+same night (`/tmp/m911/c_on.txt`). The first half is the one out of line, and the dearest models of it are dearer nearly
+all alike, which is the desk and not a rule.
+
+Two repairs came after the pair, for numbers the new forms themselves gave wrong. Instances `a.b` and `a_b` shared one
+copy of a function. And a function handed over from a package written short, `ap(L1.v, x)` with `package L1 = L2(c = 2)`,
+read the `c` of `L2` and answered 8 for 4, where the same call had been refused. It has a switch of its own,
+`OXIDELICA_HANDED_PAST_ITS_PACKAGE`, and a test that is red under it. The tree as it went in was therefore read once more
+with no switch thrown, by the library step of the preflight (`/tmp/m912/preflight3.txt`). It flattens the same 1002 and
+runs the same number, 878. Every count is the pair's to the digit except the names, which are five more, 1866004657. The
+centre stays at what the pair printed.
+
+What is still wrong there is the function that receives. `L1.to(s, x)` reads the constants of `L2` and not the ones of
+`L1`, as it did before this change when `s` was written `function s()`. A function imported from such a package,
+`import T.L1.v`, is handed over with those of `L2` too.
+
+The fifteen heavy models a desk can read in ten minutes went the same way (`/tmp/m912/h15_off.txt`,
+`/tmp/m912/h15_on.txt`). Fifteen flatten and two run in both halves, by the same names and with the same refusals. Points
+341059, Newton steps 2431737, Jacobians 10043 and damped 16324072 are the same to the digit, names go from 260493291 to
+262481128, 0.76% up, and the run half took 1304 s and then 1296 s. The three giants beside them in
+`scripts/heavy_models.txt` are left to the nightly run.
+
+The sections of one class are still read as one list. A variable read above its assignment answers with the value below
+it, and two sections may assign one variable (11.1.2). That is a change of what a class holds, and is left for a pass of
+its own.

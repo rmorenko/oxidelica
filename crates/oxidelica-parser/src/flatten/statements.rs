@@ -407,6 +407,13 @@ pub(super) fn execute(
                     }
                     None => implied_statement_range(body, variable, sizes)?,
                 };
+                // What stood under the loop's name outside of it: hidden
+                // while the loop runs, and there again after (11.2.2).
+                let hidden = match super::names::loops_take_the_name() {
+                    true => None,
+                    false => bindings.get(variable).cloned(),
+                };
+                let was_assigned = assigned.contains(variable);
                 // A loop left by a `break` the compiler cannot decide is
                 // run a second time with a flag that remembers the
                 // leaving - but only where the plain run refused, so a
@@ -446,8 +453,18 @@ pub(super) fn execute(
                     }
                     (plain, _) => plain?,
                 };
-                bindings.remove(variable);
-                assigned.retain(|name| name != variable);
+                match hidden {
+                    Some(outer) => {
+                        bindings.insert(variable.clone(), outer);
+                        if !was_assigned {
+                            assigned.retain(|name| name != variable);
+                        }
+                    }
+                    None => {
+                        bindings.remove(variable);
+                        assigned.retain(|name| name != variable);
+                    }
+                }
                 if flow == Flow::Return {
                     return Ok(Flow::Return);
                 }
@@ -2517,6 +2534,17 @@ pub(super) fn filled_by_alias_at(alias: &str, prefix: &str) -> Option<Vec<(Strin
     })
 }
 
+/// Whether the alias `alias` of the instance being built, standing for
+/// `target`, was given nothing beside the name.
+pub(super) fn nothing_written_on(alias: &str, target: &str) -> bool {
+    let here = INSTANCE.with(|held| held.borrow().last().cloned());
+    let here = here.unwrap_or_default();
+    filled_by_alias_at(alias, &here).is_none_or(|filled| filled.is_empty())
+        && alias_redeclares_at(alias, &here).is_empty()
+        && alias_modifiers(target).is_none_or(|written| written.is_empty())
+        && filled_inputs(target).is_none_or(|filled| filled.is_empty())
+}
+
 /// Whether filled inputs are answered by the class alone, as before
 /// they were filed under the instance that wrote them.
 fn filled_by_class() -> bool {
@@ -2662,6 +2690,15 @@ fn substitute_refs_but(
     match expr {
         Expr::Ref(name) if settled.contains(name) => expr.clone(),
         Expr::Ref(name) => map.get(name).cloned().unwrap_or_else(|| expr.clone()),
+        Expr::Comprehension(body, by, over) if !super::names::loops_take_the_name() => {
+            super::names::under_its_own_name(
+                body,
+                by,
+                map,
+                substitute_refs_but(over, map, settled),
+                &|body, map| substitute_refs_but(body, map, settled),
+            )
+        }
         _ => expr.map_children(&mut |child| substitute_refs_but(child, map, settled)),
     }
 }

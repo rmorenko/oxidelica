@@ -342,7 +342,7 @@ fn flow_control_error_paths() {
 fn functions_reach_through_expressions_and_defaults() {
     // Local variables with bindings act as defaults inside a body.
     let m = parse_model(
-        "function offset input Real a; output Real b; Real bias = 10; \
+        "function offset input Real a; output Real b; protected Real bias = 10; \
          algorithm b := a + bias; end offset;\
          model M Real y; equation y = offset(5) + offset(1); end M;",
     )
@@ -1202,10 +1202,10 @@ fn the_reserved_words_are_reserved() {
     ok("model M Real x(start = 0); equation der(x) = 1 - x; \
         initial equation der(x) = 0; \
         annotation(experiment(StopTime = 1, Interval = 1)); end M;");
-    for prefix in ["pure", "impure"] {
+    for (prefix, call) in [("pure", "twice(3)"), ("impure", "pure(twice(3))")] {
         ok(&format!(
             "model M {prefix} function twice input Real a; output Real b; \
-             algorithm b := 2 * a; end twice; Real y; equation y = twice(3); \
+             algorithm b := 2 * a; end twice; Real y; equation y = {call}; \
              annotation(experiment(StopTime = 1, Interval = 1)); end M;"
         ));
     }
@@ -1938,7 +1938,7 @@ fn a_call_that_only_acts_outside_the_model_does_nothing_here() {
     // here and no value to miss, so the call does nothing and the run
     // is the same run.
     let m = parse_model(
-        "model M impure function print input String s; \
+        "model M pure function print input String s; \
            external \"C\" ModelicaInternal_print(s); end print; \
          Real y; equation print(\"working\"); y = time; \
          annotation(experiment(StopTime = 1, Interval = 1)); end M;",
@@ -3736,7 +3736,7 @@ fn an_impure_draw_is_held_to_the_order_a_when_gives_it() {
     // moves the generator on, and nothing says when this one does.
     let loose = parse_model(&format!(
         "model M {IMPURE} parameter Integer id = init(7, 1); Real y; \
-         equation y = draw(id) * time; end M;"
+         equation y = pure(draw(id)) * time; end M;"
     ))
     .unwrap_err()
     .to_string();
