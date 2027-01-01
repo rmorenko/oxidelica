@@ -104487,3 +104487,21 @@ the `h.k.b` of the model that called it, where it has one, and is refused for an
 (`/tmp/m916/rec2.py`, `n2`, 5 for 2). The record inside is bound whole under `h.k`, and nothing answers for `h.k.b`. So
 it is with `h.k := g(u)`, with a declaration `N h(k(b = 8))`, and with a write to `h.k.b` after the whole was given. It
 is not repaired in this commit.
+
+### What was built for records, and what it waits for
+
+Two repairs are built on top of this commit and neither is in the compiler. Both are parked with their probes and their
+numbers, and no corpus pair has been taken for either.
+
+The first binds a record inside a record by its own fields, wherever it comes from: an answer, a copy, an argument or a
+declaration. The `n2` above gives its 2. On the small courts of the park, 313 models and 290, it takes no model and wins
+none, and the counts of the run are equal to the digit.
+
+The second refuses a field of a record that is read or returned with nothing assigned to it, as an output is refused. It
+costs 23 running models on the same two courts, all of them on water, steam or R134a. The library returns such records
+itself: `boilingcurve_p` gives `bpro.cv` a value only in region 3, and `derivsOf_ph` of R134a leaves `dpT` alone outside
+two phases.
+
+Refusing the reading of the hole and not the return of it is a third rule. Tried roughly, with a NaN returned for the
+hole, all 23 run again (`/tmp/m916/v23_c.txt`), their answers not compared. It is an experiment and not a repair: a NaN
+in a condition is false without a word, so the hole has to carry a mark of its own to the place that reads it.
