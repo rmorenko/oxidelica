@@ -6211,6 +6211,36 @@ fn a_local_read_unassigned_is_refused() {
     }
 }
 
+/// Section 12.4.4 again, for an output: `w := w + u` with nothing assigned
+/// to `w` read the variable of the caller that has its name.
+#[test]
+fn an_output_read_unassigned_is_refused() {
+    let model = "package N function f input Real u; output Real w; algorithm BODY end f; \
+                 model M Real w = 5 + 0*time; Real y = f(1 + 0*time); \
+                 annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;";
+    let said = |body: &str| {
+        parse_model(&model.replace("BODY", body))
+            .map_err(|why| why.to_string())
+            .and_then(|flat| compile(&flat).map_err(|why| why.to_string()))
+            .and_then(|model| model.simulate().map_err(|why| why.to_string()))
+    };
+    for body in [
+        "w := w + u;",
+        "for i in 1:3 loop w := w + i; end for;",
+        "if w > 0 then w := 1; else w := 2; end if;",
+    ] {
+        let refused = said(body).unwrap_err();
+        assert!(refused.contains('w'), "{body}: {refused}");
+    }
+    for body in [
+        "w := 1; w := w + u;",
+        "if u > 5 then w := w + 1; else w := 2; end if;",
+        "if u > 0 then w := 1; end if; if u > 0 then w := w + 1; end if;",
+    ] {
+        assert!(said(body).is_ok(), "{body}: {:?}", said(body).err());
+    }
+}
+
 /// Section 12.4.2: a function handed over is called where a variable of the
 /// body is declared with its value as well, and goes to the input it is
 /// named for. Both were refused.

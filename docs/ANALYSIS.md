@@ -104448,7 +104448,42 @@ of that name (`a10`), an output read before its assignment, `w := w + u`, reads 
 a record output that only the branch not taken assigns reads 0 (`m914_fb.py`, `q1`, `q2`, `q4`). Refused, aloud: a tuple
 that takes the answers of a function handed another, `(y, b) = K.g(K.s, x)`.
 
-A repair of the second of these, `a8`, is built and parked (`m915_P9.md`) and not in the tree. Under it an output read
-before anything assigned it is refused by name. 603 readings of models in two small courts gave the same lists, the same
-refusals and the same counts of the run with its switch thrown and not (`/tmp/m915/p9court_on.txt`,
-`/tmp/m915/p9wide_on.txt`). The corpus pair and the heavy models were not read for it.
+The second of these, `a8`, is closed in the next chapter.
+
+## An output read before it is assigned
+
+`function f input Real u; output Real w; algorithm w := w + u; end f;` gave 6 in a model that says `Real w = 5`. The
+bare name went out of the body and the variable of the caller answered to it, without a word. By 12.4.4 an output with
+no binding is uninitialized, and to use it or to return it is an error. It is refused now by its name.
+
+While the body is written out, a single output with no value has a name of its own that no caller can have, as a local
+has since the last chapter. Two branches are never joined over it: a body that leaves its output alone on some road was
+already left to the walk, and still is. In the walk such an output is not in the frame until a statement puts it there,
+so a reading of it is refused, and its absence at the end gives the sentence it gave before.
+
+Of 22 small models (`m915_out.py`) 14 came out and 22 do. Two of the expectations, `b7` and `b9`, were corrected after
+the first run: they asked for a number where an output nobody takes is read unassigned, and the specification calls the
+reading the error, whoever takes the answer.
+
+### What the output rule cost
+
+`OXIDELICA_OUTPUTS_READ_UNSET` gives the old reading, and `an_output_read_unassigned_is_refused` is the one test red
+under it. One binary read the corpus with the switch thrown and then not (`/tmp/m916/c_off.txt`,
+`/tmp/m916/c_on.txt`). Both halves flatten 1002 and run 878 by the same names, and refuse the rest in the same words: no
+victim, and no model won. Points 24382538, Newton steps 36053805, Jacobians 797 and 143 apart and damped 1392886 are
+the same to the digit, and so are classes, expansions and bodies. The run half took 1846 s and then 1840 s, and none of
+the 58 models dearest in both is over 2.0 s apart. Names go from 1833399295 to 1834740352, 0.07% up.
+
+The fifteen heavy models a desk can read flatten 15 and run 2 in both halves (`/tmp/m916/h15_off.txt`,
+`/tmp/m916/h15_on.txt`), with every count of the run equal to the digit, names 258511121 and 258744612, and 1306 s and then
+1293 s in the run half. The three giants are left to the nightly run. On the 1411 probes of the park 1339 come out as
+they ask, line for line as before (`/tmp/m916/grids.txt`).
+
+### A record inside a record reads the caller
+
+Looking at what is left, the fields of records, found a wrong number in a body that breaks no rule. With
+`record N E k; Real c; end N;`, a local `N h` and a function `n` that answers with an `N`, `h := n(u); w := h.k.b;` gives
+the `h.k.b` of the model that called it, where it has one, and is refused for an unknown variable where it has not
+(`/tmp/m916/rec2.py`, `n2`, 5 for 2). The record inside is bound whole under `h.k`, and nothing answers for `h.k.b`. So
+it is with `h.k := g(u)`, with a declaration `N h(k(b = 8))`, and with a write to `h.k.b` after the whole was given. It
+is not repaired in this commit.

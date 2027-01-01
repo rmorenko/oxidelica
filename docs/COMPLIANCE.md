@@ -1312,12 +1312,15 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     `a_tuple_stands_wherever_an_equation_does`), and a single protected
     variable read before anything assigned it is refused, where it read 0
     or the variable of the caller that has its name (12.4.4,
-    `a_local_read_unassigned_is_refused`). Still wrong without a word: a
-    field of a protected record that nothing assigned reads the field of
-    the caller's record of that name (m914 `cap.py`, `a10`), an output
-    read before its assignment, `w := w + u`, reads the variable of the
-    caller (`a8`), and a field of a record output that only the branch
-    not taken assigns reads 0 (m914 `fb.py`, `q1`).
+    `a_local_read_unassigned_is_refused`), and so is a single output read
+    before its assignment, `w := w + u`, which read the variable of the
+    caller (`an_output_read_unassigned_is_refused`). Still wrong without
+    a word: a field of a protected record that nothing assigned reads the
+    field of the caller's record of that name (m914 `cap.py`, `a10`), a
+    field of a record output that only the branch not taken assigns reads
+    0 (m914 `fb.py`, `q1`), and a field of a record inside a record of
+    the body, `h := n(u); w := h.k.b`, reads the caller's as well (m916
+    `rec2.py`, `n2`).
     Still accepted: a matrix given to `a[:]`
     (`dim_mat`), an assignment to a constant of the body
     (`x_param_write`), a component of a `model` (`x_model_in`) and a pure

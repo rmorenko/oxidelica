@@ -2583,6 +2583,15 @@ fn worked_body(
             class.name
         ));
     }
+    // An output still unassigned at the end has no value to answer with.
+    if !unset.is_empty() {
+        for output in &outputs {
+            let own = Expr::Ref(format!("{UNSET_OUTPUT}{}.{}", class.name, output.name));
+            if bindings.get(&output.name) == Some(&own) {
+                bindings.remove(&output.name);
+            }
+        }
+    }
     for (condition, _) in checks.iter_mut().skip(before_the_body) {
         *condition = substitute_refs(condition, &bindings);
     }
@@ -2757,6 +2766,21 @@ fn left_unset(why: &str) -> bool {
 /// written out.
 const UNSET: &str = "$unset.";
 
+/// The same for an output, which two roads are never joined over.
+const UNSET_OUTPUT: &str = "$unset.$out.";
+
+/// Whether a value is the one of an output nothing has assigned.
+pub(super) fn is_unset_output(value: &Expr) -> bool {
+    matches!(value, Expr::Ref(name) if name.starts_with(UNSET_OUTPUT))
+}
+
+/// Whether an output read before anything assigned it is the variable of
+/// the caller that has its name: `OXIDELICA_OUTPUTS_READ_UNSET=1`.
+fn outputs_read_unset() -> bool {
+    static READ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *READ.get_or_init(|| std::env::var_os("OXIDELICA_OUTPUTS_READ_UNSET").is_some())
+}
+
 /// Whether a value is the one of a local nothing has assigned.
 pub(super) fn is_unset(value: &Expr) -> bool {
     matches!(value, Expr::Ref(name) if name.starts_with(UNSET))
@@ -2782,8 +2806,12 @@ fn unset_locals(
         return unset;
     }
     for held in &class.components {
-        if held.causality != Causality::None
-            || !held.dimensions.is_empty()
+        let prefix = match held.causality {
+            Causality::None => UNSET,
+            Causality::Output if !outputs_read_unset() => UNSET_OUTPUT,
+            _ => continue,
+        };
+        if !held.dimensions.is_empty()
             || held.binding.is_some()
             || held.start.is_some()
             || bindings.contains_key(&held.name)
@@ -2792,10 +2820,16 @@ fn unset_locals(
         {
             continue;
         }
-        let Some(start) = record_fields::starts_at(&held.name, registry, &class.name) else {
+        // An output has no start to fall back on, and needs none: no joining
+        // of two roads holds it, so what reaches an answer is read.
+        let start = match held.causality {
+            Causality::Output => Some(Expr::Number(0.0)),
+            _ => record_fields::starts_at(&held.name, registry, &class.name),
+        };
+        let Some(start) = start else {
             continue;
         };
-        let name = format!("{UNSET}{}.{}", class.name, held.name);
+        let name = format!("{prefix}{}.{}", class.name, held.name);
         bindings.insert(held.name.clone(), Expr::Ref(name.clone()));
         unset.insert(name, start);
     }

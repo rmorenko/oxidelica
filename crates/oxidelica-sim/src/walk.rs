@@ -159,6 +159,7 @@ pub(crate) fn walk(
     // stand at NaN for it: an answer that comes out NaN with any of
     // these in the frame is refused naming them.
     let mut unlaid: Vec<String> = Vec::new();
+    let mut unset: Vec<&str> = Vec::new();
     let mut taken = 0;
     for (input, shape) in inputs.iter().zip(shapes) {
         match shape.as_slice() {
@@ -306,6 +307,18 @@ pub(crate) fn walk(
         {
             continue;
         }
+        // Nor is a single output, whose absence is asked about at the end.
+        if component.causality == Causality::Output
+            && component.binding.is_none()
+            && component.start.is_none()
+            && component.dimensions.is_empty()
+            && !component.name.contains('.')
+            && !unassigned_is_zero()
+            && !switch_set("OXIDELICA_OUTPUTS_READ_UNSET")
+        {
+            unset.push(component.name.as_str());
+            continue;
+        }
         let silent = if component.causality == Causality::Output && !unassigned_is_zero() {
             f64::from_bits(UNASSIGNED)
         } else {
@@ -350,7 +363,11 @@ pub(crate) fn walk(
     for output in outputs {
         match frame.lengths.get(&output.name).copied() {
             None => {
-                let value = want(&output.name);
+                let value = match unset.contains(&output.name.as_str()) {
+                    true => (frame.numbers.get(&output.name).copied())
+                        .unwrap_or(f64::from_bits(UNASSIGNED)),
+                    false => want(&output.name),
+                };
                 if value.to_bits() == UNASSIGNED {
                     return err(format!(
                         "the output `{}` of the walked body `{name}` was not assigned \

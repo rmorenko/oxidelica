@@ -2145,7 +2145,9 @@ fn one_if_statement(
         });
         // A local nothing has assigned is no value to fall back on where
         // a start would be none either.
-        let held = |value: &&Expr| !(writes_arrays && inlining::is_unset(value));
+        let held = |value: &&Expr| {
+            !(writes_arrays && inlining::is_unset(value) || inlining::is_unset_output(value))
+        };
         let fallback = before.get(&name).filter(held).cloned().or_else(|| {
             // Inside the body of a `when` of a model, a variable a
             // branch leaves alone keeps the value it had - which at

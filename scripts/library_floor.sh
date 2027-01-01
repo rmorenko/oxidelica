@@ -4253,7 +4253,14 @@ fi
 # c_on.txt), printed 1826064685 and 1833399295. Points, newtons and
 # jacobians of both halves are the same to the digit, and the run lists
 # line for line. The band is not moved.
-WORK_NAMES=1833399295
+#
+# Moved to 1834740352 on 2027-01-01 for an output of a function read where
+# nothing assigned it. 1341057 more, 0.07% up, inside the band and under the
+# standing rule of 5%. One binary, its switch thrown and not
+# (/tmp/m916/c_off.txt, c_on.txt), printed 1833399295 and 1834740352, with
+# classes, expansions, bodies and every count of the run the same to the
+# digit, and the run lists line for line. The band is not moved.
+WORK_NAMES=1834740352
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library
