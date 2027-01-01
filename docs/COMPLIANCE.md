@@ -1318,9 +1318,11 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     a word: a field of a protected record that nothing assigned reads the
     field of the caller's record of that name (m914 `cap.py`, `a10`), a
     field of a record output that only the branch not taken assigns reads
-    0 (m914 `fb.py`, `q1`), and a field of a record inside a record of
-    the body, `h := n(u); w := h.k.b`, reads the caller's as well (m916
-    `rec2.py`, `n2`).
+    0 (m914 `fb.py`, `q1`), and an element of an array of the body that
+    nothing assigned, `v[1] := u; w := v[2]`, reads the element of the
+    caller's array of that name (m917 `arr.py`, `c1`). A field of a record
+    inside a record of the body is the body's own
+    (`a_record_inside_a_record_is_the_bodys_own`).
     Still accepted: a matrix given to `a[:]`
     (`dim_mat`), an assignment to a constant of the body
     (`x_param_write`), a component of a `model` (`x_model_in`) and a pure

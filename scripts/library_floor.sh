@@ -4260,7 +4260,14 @@ fi
 # (/tmp/m916/c_off.txt, c_on.txt), printed 1833399295 and 1834740352, with
 # classes, expansions, bodies and every count of the run the same to the
 # digit, and the run lists line for line. The band is not moved.
-WORK_NAMES=1834740352
+#
+# Moved to 1848291803 on 2027-01-01 for a record inside a record of a
+# function bound by its own fields. 13551451 more, 0.74% up, under the
+# standing rule of 5%. One binary, its switch thrown and not
+# (/tmp/m917/c_off.txt, c_on.txt), printed 1835361378 and 1848291803, with
+# every count of the run the same to the digit and the run lists line for
+# line. The band is not moved.
+WORK_NAMES=1848291803
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

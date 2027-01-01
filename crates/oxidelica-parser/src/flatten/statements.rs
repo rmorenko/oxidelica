@@ -198,10 +198,7 @@ pub(super) fn execute(
                                 bindings.remove(target);
                                 for (field, item) in fields.into_iter().zip(items.iter()) {
                                     let member = format!("{target}.{field}");
-                                    if !assigned.contains(&member) {
-                                        assigned.push(member.clone());
-                                    }
-                                    bindings.insert(member, item.clone());
+                                    bind_member(member, item, bindings, assigned, registry, scope, imports);
                                 }
                                 continue;
                             }
@@ -924,6 +921,11 @@ fn one_assignment(
     // What the statement says before anything is put into it, for the
     // statements an assignment may be written out as.
     let as_written = value;
+    // `l := h`, where a record inside the local `h` holds nothing yet.
+    let hollow = match as_written {
+        Expr::Ref(from) => holds_a_hollow_record(from, bindings, registry, scope, imports),
+        _ => false,
+    };
     // A body may name a constant of a package the way an
     // equation may, and it is resolved where it was
     // written - in this class, not at the call site.
@@ -969,7 +971,7 @@ fn one_assignment(
     // no longer says whose they are.
     let places = subscripts
         .is_empty()
-        .then(|| record_named(target, registry, scope, imports))
+        .then(|| record_at(target, registry, scope, imports))
         .flatten()
         .and_then(|to| {
             let from = given_record_of(&value, &shapes, registry, scope, imports)?;
@@ -1243,10 +1245,14 @@ fn one_assignment(
                     for (at, field) in fields.into_iter().enumerate() {
                         let item = &items[places.as_ref().map_or(at, |places| places[at])];
                         let member = format!("{target}.{field}");
-                        if !assigned.contains(&member) {
-                            assigned.push(member.clone());
+                        if hollow {
+                            if !assigned.contains(&member) {
+                                assigned.push(member.clone());
+                            }
+                            bindings.insert(member, item.clone());
+                            continue;
                         }
-                        bindings.insert(member, item.clone());
+                        bind_member(member, item, bindings, assigned, registry, scope, imports);
                     }
                     return Ok(());
                 }
@@ -1404,11 +1410,95 @@ fn record_fields_named(
     scope: &str,
     imports: &[(String, String)],
 ) -> Option<Vec<String>> {
-    let fields = record_fields_of(registry, record_named(name, registry, scope, imports)?, 0);
+    let fields = record_fields_of(registry, record_at(name, registry, scope, imports)?, 0);
     match fields.is_empty() {
         true => None,
         false => Some(fields),
     }
+}
+
+/// The record a name of this class stands for, where the name may be the
+/// path of a record inside another: `h.k` of a local `h`.
+pub(super) fn record_at<'a>(
+    name: &str,
+    registry: &HashMap<&'a str, &'a ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<&'a ClassDef> {
+    let Some((root, below)) = name.split_once('.') else {
+        return record_named(name, registry, scope, imports);
+    };
+    if super::record_fields::nested_records_whole() || name.contains('[') {
+        return None;
+    }
+    let of = record_named(root, registry, scope, imports)?;
+    super::record_fields::nested(registry, of)
+        .iter()
+        .find(|(path, _)| path == below)
+        .and_then(|(_, held)| registry.get(held.as_str()).copied())
+}
+
+/// Whether the record `name` of this body has a record inside it with a
+/// field nothing has given a value. Copied field by field, that field
+/// would be read under its bare path, which is the caller's to answer.
+fn holds_a_hollow_record(
+    name: &str,
+    bindings: &HashMap<String, Expr>,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> bool {
+    let Some(of) = record_at(name, registry, scope, imports) else {
+        return false;
+    };
+    if bindings.contains_key(name) {
+        return false;
+    }
+    let nested = super::record_fields::nested(registry, of);
+    nested.iter().any(|(path, held)| {
+        let under = format!("{name}.{path}");
+        let Some(held) = registry.get(held.as_str()) else {
+            return false;
+        };
+        !bindings.contains_key(&under)
+            && super::record_fields::record_components(registry, held, 0)
+                .iter()
+                .filter(|field| {
+                    let inside = format!("{path}.{}", field.name);
+                    field.dimensions.is_empty() && !nested.iter().any(|(path, _)| *path == inside)
+                })
+                .any(|field| !bindings.contains_key(&format!("{under}.{}", field.name)))
+    })
+}
+
+/// Bind one field of a record given whole. A field that is a record itself
+/// is bound by its own fields, which is how the body reads it.
+fn bind_member(
+    member: String,
+    item: &Expr,
+    bindings: &mut HashMap<String, Expr>,
+    assigned: &mut Vec<String>,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) {
+    if let Expr::Array(items) = item {
+        if let Some(fields) = record_at(&member, registry, scope, imports)
+            .map(|of| record_fields_of(registry, of, 0))
+            .filter(|fields| !fields.is_empty() && fields.len() == items.len())
+        {
+            bindings.remove(&member);
+            for (field, item) in fields.into_iter().zip(items) {
+                let below = format!("{member}.{field}");
+                bind_member(below, item, bindings, assigned, registry, scope, imports);
+            }
+            return;
+        }
+    }
+    if !assigned.contains(&member) {
+        assigned.push(member.clone());
+    }
+    bindings.insert(member, item.clone());
 }
 
 /// The record class one name of this class is declared with.
@@ -2180,7 +2270,17 @@ fn one_if_statement(
             {
                 return Some(Expr::Call("pre".to_string(), vec![Expr::Ref(name.clone())]));
             }
-            let Some(start) = record_fields::starts_at(&name, registry, scope) else {
+            // A field of a record inside a record is no value to invent: the
+            // record written whole in one branch was refused before its
+            // fields had names of their own, and still is.
+            let inside_a_record = name.rsplit_once('.').is_some_and(|(held, _)| {
+                held.contains('.') && record_at(held, registry, scope, imports).is_some()
+            });
+            let start = match inside_a_record && in_function_body() {
+                true => None,
+                false => record_fields::starts_at(&name, registry, scope),
+            };
+            let Some(start) = start else {
                 // An element of a discrete array in the algorithm of a
                 // model, outside any function: it enters the section
                 // holding `pre` of itself, which is what the language

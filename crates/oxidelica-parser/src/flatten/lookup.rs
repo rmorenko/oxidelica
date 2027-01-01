@@ -675,6 +675,7 @@ impl StandingNames {
         super::operators::FUNCTION_RECORDS.with(|held| held.borrow_mut().clear());
         super::algorithms::RECURSIVE.with(|held| held.borrow_mut().clear());
         super::inlining::LOCAL_RECORDS.with(|held| held.borrow_mut().clear());
+        super::record_fields::NESTED.with(|held| held.borrow_mut().clear());
         super::inheritance::STARTS_WRITTEN.with(|held| *held.borrow_mut() = None);
         super::inheritance::PACKAGE_STARTS.with(|held| held.borrow_mut().clear());
         super::carried::forget_pairs();
@@ -700,6 +701,7 @@ impl Drop for StandingNames {
         super::operators::FUNCTION_RECORDS.with(|held| held.borrow_mut().clear());
         super::algorithms::RECURSIVE.with(|held| held.borrow_mut().clear());
         super::inlining::LOCAL_RECORDS.with(|held| held.borrow_mut().clear());
+        super::record_fields::NESTED.with(|held| held.borrow_mut().clear());
         super::inheritance::STARTS_WRITTEN.with(|held| *held.borrow_mut() = None);
         super::inheritance::PACKAGE_STARTS.with(|held| held.borrow_mut().clear());
     }

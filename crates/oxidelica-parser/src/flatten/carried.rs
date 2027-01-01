@@ -937,6 +937,45 @@ fn settled_fields(
     (!out.is_empty()).then_some(out)
 }
 
+/// What each member of a record holds before a body writes to it, in the
+/// order the walk lays them out: the value its declaration gives, and the
+/// zero it was where the declaration gives none.
+fn declared_members(
+    held: &Component,
+    of: &ClassDef,
+    members: &[String],
+    registry: &HashMap<&str, &ClassDef>,
+) -> Expr {
+    let fields = record_fields::record_components(registry, of, 0);
+    // A value of the record may read a field beside it, by its bare name.
+    let beside: HashMap<String, Expr> = fields
+        .iter()
+        .map(|field| {
+            let whole = format!("{}.{}", held.name, field.name);
+            (field.name.clone(), Expr::Ref(whole))
+        })
+        .collect();
+    let values = members.iter().map(|member| {
+        let field = fields
+            .iter()
+            .find(|field| &field.name == member && field.dimensions.is_empty());
+        let given = held.modifiers.iter().find(|(given, _)| given == member);
+        match (field, given) {
+            (Some(_), Some((_, value))) => value.clone(),
+            (Some(field), None) => match field.binding.as_ref().or(field.start.as_ref()) {
+                Some(value) => {
+                    let value =
+                        substitute_class_constants(value, registry, &of.name, &of.imports, &[]);
+                    substitute_refs(&value, &beside)
+                }
+                None => Expr::Number(0.0),
+            },
+            (None, _) => Expr::Number(0.0),
+        }
+    });
+    Expr::Array(values.collect())
+}
+
 /// Every record a body deals in written as an array of its members.
 ///
 /// A walk carries numbers under names, and an array is those names
@@ -1026,6 +1065,14 @@ fn records_as_arrays(
                     renamed.insert(whole, value);
                 }
             }
+        }
+        if component.causality != Causality::Input
+            && component.binding.is_none()
+            && component.start.is_none()
+            && component.dimensions.is_empty()
+            && !record_fields::nested_records_whole()
+        {
+            component.binding = Some(declared_members(component, of, &members, registry));
         }
         component.type_name = "Real".to_string();
         component.dimensions = vec![Expr::Number(members.len() as f64)];

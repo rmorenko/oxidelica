@@ -2142,6 +2142,7 @@ fn worked_body(
         &mut bindings,
         &mut given_shapes,
     )?;
+    records_by_their_own_fields(class, &inputs, registry, &mut bindings);
     // From here on the arguments this body hands to others are written
     // in its own scope.
     let _walking = Walking::enter(&class.name);
@@ -2695,6 +2696,7 @@ fn worked_body(
                         bindings
                             .get(&member)
                             .cloned()
+                            .or_else(|| gathered_record(&member, registry, class, &bindings))
                             .or_else(|| declared(&field))
                             // A variable of a function body starts at
                             // its `start` attribute, and a field of an
@@ -2834,6 +2836,29 @@ fn unset_locals(
         unset.insert(name, start);
     }
     unset
+}
+
+/// A record held under `member` by its fields alone, put together.
+fn gathered_record(
+    member: &str,
+    registry: &HashMap<&str, &ClassDef>,
+    class: &ClassDef,
+    bindings: &HashMap<String, Expr>,
+) -> Option<Expr> {
+    if record_fields::nested_records_whole() {
+        return None;
+    }
+    let of = statements::record_at(member, registry, &class.name, &class.imports)?;
+    let fields = record_fields_of(registry, of, 0);
+    let values = fields
+        .iter()
+        .map(|field| {
+            let below = format!("{member}.{field}");
+            (bindings.get(&below).cloned())
+                .or_else(|| gathered_record(&below, registry, class, bindings))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!values.is_empty()).then_some(Expr::Array(values))
 }
 
 /// An answer with the locals nothing assigned out of it, where no road
@@ -3875,6 +3900,7 @@ fn body_records_in_view(
             continue;
         }
         if let Some(of) = record_fields::record_input_class(registry, class, input) {
+            records_below(&input.name, of, registry, &mut in_view);
             in_view.insert(input.name.clone(), of.name.clone());
         }
     }
@@ -3898,10 +3924,31 @@ fn body_records_in_view(
             continue;
         }
         if let Some(of) = local_record_remembered(registry, &local.type_name, class) {
+            if local.dimensions.is_empty() {
+                if let Some(held) = registry.get(of.as_str()) {
+                    records_below(&local.name, held, registry, &mut in_view);
+                }
+            }
             in_view.insert(local.name.clone(), of);
         }
     }
     in_view
+}
+
+/// The records among the fields of `name`, filed under their own paths: a
+/// body binds `h.k.a` and never `h.k`, as it does `h.k` and never `h`.
+fn records_below(
+    name: &str,
+    of: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    in_view: &mut HashMap<String, String>,
+) {
+    if record_fields::nested_records_whole() {
+        return;
+    }
+    for (path, held) in record_fields::nested(registry, of).iter() {
+        in_view.insert(format!("{name}.{path}"), held.clone());
+    }
 }
 
 thread_local! {
@@ -3988,6 +4035,17 @@ fn record_locals_as_declared(
         else {
             continue;
         };
+        if !record_fields::nested_records_whole() {
+            nested_as_declared(
+                &local.name,
+                record,
+                &local.modifiers,
+                class,
+                registry,
+                bindings,
+                0,
+            );
+        }
         let mut known: HashMap<String, f64> = HashMap::new();
         for field in record_fields::record_components(registry, record, 0) {
             let modified = local
@@ -4308,6 +4366,137 @@ fn hands_a_name_on(statement: &Statement, name: &str) -> bool {
         Statement::For(_, range, body) => range.as_ref().is_some_and(expr) || inner(body),
         Statement::While(condition, body) => expr(condition) || inner(body),
         Statement::Break | Statement::Return => false,
+    }
+}
+
+/// A record handed over inside another, bound whole by the call, bound by
+/// its own fields: the body reads `s.k.b`, and `s.k` is in view as a record.
+fn records_by_their_own_fields(
+    class: &ClassDef,
+    inputs: &[&Component],
+    registry: &HashMap<&str, &ClassDef>,
+    bindings: &mut HashMap<String, Expr>,
+) {
+    if record_fields::nested_records_whole() {
+        return;
+    }
+    for input in inputs {
+        if !input.dimensions.is_empty() || is_primitive(&input.type_name) {
+            continue;
+        }
+        let Some(of) = record_fields::record_input_class(registry, class, input) else {
+            continue;
+        };
+        // The outer of two nested records stands first in the list.
+        for (path, held) in record_fields::nested(registry, of).iter() {
+            let whole = format!("{}.{path}", input.name);
+            let Some(Expr::Array(items)) = bindings.get(&whole) else {
+                continue;
+            };
+            let Some(held) = registry.get(held.as_str()) else {
+                continue;
+            };
+            let fields = record_fields_of(registry, held, 0);
+            if fields.is_empty() || fields.len() != items.len() {
+                continue;
+            }
+            let items = items.clone();
+            bindings.remove(&whole);
+            for (field, item) in fields.iter().zip(items) {
+                bindings.insert(format!("{whole}.{field}"), item);
+            }
+        }
+    }
+}
+
+/// The values the declaration of a local gives the records inside it:
+/// `N h(k(b = 8))`, `N h(k = E(1, 8))`, and what the record says of them
+/// itself. `given` is read in the class `written_in`, and the
+/// declarations of the record in the record.
+fn nested_as_declared(
+    under: &str,
+    of: &ClassDef,
+    given: &[(String, Expr)],
+    written_in: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    bindings: &mut HashMap<String, Expr>,
+    depth: usize,
+) {
+    if depth > 8 || record_fields::nested(registry, of).is_empty() && depth == 0 {
+        return;
+    }
+    for field in record_fields::record_components(registry, of, 0) {
+        if !field.dimensions.is_empty() {
+            continue;
+        }
+        let member = format!("{under}.{}", field.name);
+        let said = given.iter().find(|(name, _)| *name == field.name);
+        let (value, writer) = match said {
+            Some((_, value)) => (Some(value), written_in),
+            None => (field.binding.as_ref().or(field.start.as_ref()), of),
+        };
+        let nested = (!is_primitive(&field.type_name))
+            .then(|| lookup(registry, &field.type_name, &of.name, &of.imports))
+            .flatten()
+            .filter(|held| held.kind == ClassKind::Record);
+        let Some(nested) = nested else {
+            // The fields at the top are bound by the caller of this.
+            let Some(value) = value.filter(|_| depth > 0) else {
+                continue;
+            };
+            let value =
+                substitute_class_constants(value, registry, &writer.name, &writer.imports, &[]);
+            let mut read = Vec::new();
+            value.collect_refs(&mut read);
+            if !bindings.contains_key(&member)
+                && read.iter().all(|name| bindings.contains_key(*name))
+            {
+                let value = substitute_refs(&value, bindings);
+                let value = const_eval(&value, &HashMap::new()).map_or(value, Expr::Number);
+                bindings.insert(member, value);
+            }
+            continue;
+        };
+        // What is said of the field from outside stands over what the
+        // record says of it, and a value written whole over both.
+        let prefix = format!("{}.", field.name);
+        let mut below: Vec<(String, Expr)> = given
+            .iter()
+            .filter_map(|(name, value)| {
+                Some((name.strip_prefix(&prefix)?.to_string(), value.clone()))
+            })
+            .collect();
+        for (name, value) in &field.modifiers {
+            if !below.iter().any(|(said, _)| said == name) {
+                below.push((name.clone(), value.clone()));
+            }
+        }
+        if let Some(Expr::Call(_, args)) = value {
+            let fields = record_fields_of(registry, nested, 0);
+            below = args
+                .iter()
+                .enumerate()
+                .filter_map(|(at, arg)| match arg {
+                    Expr::NamedArg(name, value) => Some((name.clone(), (**value).clone())),
+                    _ => Some((fields.get(at)?.clone(), arg.clone())),
+                })
+                .collect();
+            let constructed = matches!(value, Some(Expr::Call(called, _))
+                if lookup(registry, called, &writer.name, &writer.imports)
+                    .is_some_and(|called| called.name == nested.name));
+            if !constructed {
+                continue;
+            }
+        }
+        nested_as_declared(
+            &member,
+            nested,
+            &below,
+            writer,
+            registry,
+            bindings,
+            depth + 1,
+        );
     }
 }
 

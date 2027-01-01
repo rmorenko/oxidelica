@@ -6241,6 +6241,50 @@ fn an_output_read_unassigned_is_refused() {
     }
 }
 
+/// A record inside a record of a function body is read by its own fields,
+/// where `h := n(u); w := h.k.b` read the variable of the caller.
+#[test]
+fn a_record_inside_a_record_is_the_bodys_own() {
+    let model = "package N record E Real a; Real b; end E; record K E k; Real c; end K; \
+                 function g input Real u; output E e; algorithm e.a := u; e.b := 2*u; end g; \
+                 function n input Real u; output K m; algorithm m.k := g(u); m.c := 7; end n; \
+                 function f input Real u; output Real w; protected K hDECL; algorithm BODY end f; \
+                 model M K h(c = 1, k(a = 1, b = 5 + 0*time)); Real y = f(1 + 0*time); \
+                 annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;";
+    for (decl, body, want) in [
+        ("", "h := n(u); w := h.k.b;", 2.0),
+        ("", "h.k := g(u); w := h.k.b;", 2.0),
+        ("", "h := n(u); h.k.b := 9; w := h.k.b;", 9.0),
+        ("(k(b = 8))", "w := h.k.b;", 8.0),
+    ] {
+        let text = model.replace("DECL", decl).replace("BODY", body);
+        let y = last_of(&run(&text), "y");
+        assert!((y - want).abs() < 1e-9, "{decl} {body}: {y} for {want}");
+    }
+}
+
+/// A record of a walked body starts at what its declarations give its
+/// fields, where each read 0 unless all of them were given.
+#[test]
+fn a_walked_body_keeps_what_its_record_declares() {
+    for (fields, local) in [
+        ("Real a; Real b;", "E h(b = 8);"),
+        ("Real a; Real b = 8;", "E h;"),
+        ("Real a; Real b(start = 8);", "E h;"),
+        ("Real a; Real c = 4; Real b = 2*c;", "E h;"),
+    ] {
+        let text = format!(
+            "package N record E {fields} end E; \
+             function f input Real u; output Real w; protected Real k; {local} \
+             algorithm k := 0; while k < u loop k := k + 1; end while; w := h.b + k; end f; \
+             model M Real y = f(1 + 0*time); \
+             annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;"
+        );
+        let y = last_of(&run(&text), "y");
+        assert!((y - 9.0).abs() < 1e-9, "{fields} {local}: {y}");
+    }
+}
+
 /// Section 12.4.2: a function handed over is called where a variable of the
 /// body is declared with its value as well, and goes to the input it is
 /// named for. Both were refused.

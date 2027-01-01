@@ -5,6 +5,8 @@
 //! Carved out of `algorithms` unchanged.
 
 use super::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The fields of a record-typed argument that have dimensions, with
 /// the shape each one turned out to have.
@@ -689,4 +691,63 @@ fn started_by(
 /// measured against itself over the whole library.
 fn named_lengths_off() -> bool {
     std::env::var_os("OXIDELICA_NO_NAMED_FIELD_LENGTHS").is_some()
+}
+
+/// The records among the fields of a record, outer ones first: the path of
+/// each, and the record it is.
+pub(super) type Nested = Vec<(String, String)>;
+
+thread_local! {
+    /// [`Nested`] by the name of the record, for as long as one registry
+    /// stands: cleared by `StandingNames` with `LOCAL_RECORDS`.
+    pub(super) static NESTED: RefCell<HashMap<String, Rc<Nested>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// The records inside the record `of`.
+pub(super) fn nested(registry: &HashMap<&str, &ClassDef>, of: &ClassDef) -> Rc<Nested> {
+    let stands = super::lookup::REGISTRY_STANDS.with(|stands| stands.get());
+    if stands {
+        if let Some(held) = NESTED.with(|held| held.borrow().get(&of.name).cloned()) {
+            return held;
+        }
+    }
+    let mut out = Nested::new();
+    nested_below(registry, of, "", &mut out, 0);
+    let out = Rc::new(out);
+    if stands {
+        NESTED.with(|held| held.borrow_mut().insert(of.name.clone(), out.clone()));
+    }
+    out
+}
+
+fn nested_below(
+    registry: &HashMap<&str, &ClassDef>,
+    of: &ClassDef,
+    under: &str,
+    out: &mut Nested,
+    depth: usize,
+) {
+    if depth > 8 {
+        return;
+    }
+    for field in record_components(registry, of, 0) {
+        if !field.dimensions.is_empty() || is_primitive(&field.type_name) {
+            continue;
+        }
+        if let Some(held) = lookup(registry, &field.type_name, &of.name, &of.imports)
+            .filter(|held| held.kind == ClassKind::Record)
+        {
+            let path = format!("{under}{}", field.name);
+            out.push((path.clone(), held.name.clone()));
+            nested_below(registry, held, &format!("{path}."), out, depth + 1);
+        }
+    }
+}
+
+/// Whether a record inside a record is held whole under its own name, so
+/// that a field of it reads the caller's: `OXIDELICA_NESTED_RECORDS_WHOLE=1`.
+pub(super) fn nested_records_whole() -> bool {
+    static WHOLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *WHOLE.get_or_init(|| std::env::var_os("OXIDELICA_NESTED_RECORDS_WHOLE").is_some())
 }

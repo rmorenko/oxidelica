@@ -104486,12 +104486,12 @@ Looking at what is left, the fields of records, found a wrong number in a body t
 the `h.k.b` of the model that called it, where it has one, and is refused for an unknown variable where it has not
 (`/tmp/m916/rec2.py`, `n2`, 5 for 2). The record inside is bound whole under `h.k`, and nothing answers for `h.k.b`. So
 it is with `h.k := g(u)`, with a declaration `N h(k(b = 8))`, and with a write to `h.k.b` after the whole was given. It
-is not repaired in this commit.
+is repaired in the next chapter.
 
 ### What was built for records, and what it waits for
 
-Two repairs are built on top of this commit and neither is in the compiler. Both are parked with their probes and their
-numbers, and no corpus pair has been taken for either.
+Two repairs were built on top of this commit and parked with their probes and their numbers. The first has since been
+judged by a corpus pair and is in the compiler, as the next chapter says. The second still waits.
 
 The first binds a record inside a record by its own fields, wherever it comes from: an answer, a copy, an argument or a
 declaration. The `n2` above gives its 2. On the small courts of the park, 313 models and 290, it takes no model and wins
@@ -104506,3 +104506,41 @@ wins none, and the counts of the run are again equal to the digit (`/tmp/m916/cc
 
 It waits for a decision and not for work. Three tests of the suite read a field nobody assigned and ask for the start of
 its type, `a_function_may_leave_a_value_unset_in_one_branch` the first of them, and the rule refuses all three.
+
+## A record inside a record is held by its own fields
+
+`h := n(u); w := h.k.b;` gave 5 for 2, the `h.k.b` of the model that called the function. The body bound the record inside
+whole, under `h.k`, and a reading of one field of it found nothing of its own and went out of the body. No rule is broken
+by such a body, so this was a wrong number for lawful code.
+
+A record inside a record is bound now by its own fields wherever it comes from: the answer of a function, a copy of
+another record, an argument, or what the declaration says, `N h(k(b = 8))`. A walked body, which holds a record as a list
+of its members, starts that list at what the declarations give them, where a list that was not given whole began at zeros.
+
+Two readings stay refused on purpose, because field by field they would have come to a number nobody wrote: the copy of a
+record in which nothing is assigned yet, and a record inside a record written whole on one road of an `if` only. The
+second has a price, and a lawful body pays it: `if u > 0 then h := n(u); else h.c := 1; end if; w := h.k.b;` is refused, as
+it was before (`m916_rec3.py`, `d9`).
+
+Of the three grids of small models 38 of 54, 43 of 52 and 26 of 27 come out as they ask, where 38, 36 and 8 did
+(`/tmp/m917/rec.txt`, `/tmp/m917/rec2.txt`, `/tmp/m917/rec3.txt`). No probe that was right is lost.
+
+### What the nested fields cost
+
+`OXIDELICA_NESTED_RECORDS_WHOLE` gives the old reading, and the two tests of the change,
+`a_record_inside_a_record_is_the_bodys_own` and `a_walked_body_keeps_what_its_record_declares`, are the only ones red
+under it. One binary read the corpus with the switch thrown and then not (`/tmp/m917/c_off.txt`, `/tmp/m917/c_on.txt`).
+Both halves flatten 1002 and run 878 by the same names and refuse the rest in the same words: no victim, and no model
+won. Every count of the run is the same to the digit. The run half took 1936 s and then 1904 s. Builds stood beside the
+first half and a few beside the second, so neither is a quiet number; the same work took 1840 s in the pair of the last
+chapter (`/tmp/m916/c_on.txt`). Names go from 1835361378 to 1848291803, 0.70% up,
+and the new fields cost 621026 names with the switch thrown as well.
+
+Two models stood out as dearer in the second half, `Spice3.Examples.Oscillator` by 11 s and
+`PowerConverters.Examples.ACAC.Dimmer_RL` by 8 s. `Oscillator` asked alone, twice each way, took 27.7 and 27.5 s with the
+switch thrown and 28.0 and 27.8 s without it, so its 11 s were the desk. `Dimmer_RL` was not asked again.
+
+The fifteen heavy models a desk can read flatten 15 and run 2 in both halves (`/tmp/m917/h15_off.txt`,
+`/tmp/m917/h15_on.txt`), with every count of the run equal to the digit, names 258852116 and 261371253, and 1279 s and then
+1288 s in the run half. The three giants are left to the nightly run. On the 1411 probes of the park 1339 come out as
+they ask, line for line as before (`/tmp/m917/grids.txt`).
