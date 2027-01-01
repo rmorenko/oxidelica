@@ -1444,7 +1444,7 @@ fn rates_of_the_worked_pair() {
 fn a_remembered_walk_answers_as_the_body_does() {
     let model = parse_model(
         "model M function count input Real x; output Real y; \
-         algorithm y := time * 0; while y < x loop y := y + 1; end while; end count; \
+         algorithm y := x * 0; while y < x loop y := y + 1; end while; end count; \
          Real y; equation y = count(time); end M;",
     )
     .unwrap();

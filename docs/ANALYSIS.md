@@ -104247,3 +104247,84 @@ The fifteen heavy models a desk can read in ten minutes went the same way (`/tmp
 The sections of one class are still read as one list. A variable read above its assignment answers with the value below
 it, and two sections may assign one variable (11.1.2). That is a change of what a class holds, and is left for a pass of
 its own.
+
+## What a function handed over reads, and an output nothing assigned
+
+Five repairs parked by m912 go in, over chapters 3, 5, 7 and 12. The chapter before this one ends by naming what was
+still wrong about functions handed over. Most of that is here, and all of it was quiet: a model ran and its number was
+another one.
+
+### Five quiet numbers
+
+- With `package L1 = L2(c = 2)`, where `L2` writes `c = 4`, the call `L1.to(s, x)` of a function that receives another
+  read the `c` of `L2`. Of `w := 100*c + g(u)` it made 402 for 202 (`q11`, and `q12` and `q13` beside it, 7.3). An
+  ordinary function of `L1` had read the right one all along. The copy made for the hand-over was made from the class
+  that wrote the body, and the package it was asked through was not told to it.
+- `import T.L1.v` and then `ap(v, x)` handed over the `v` of `L2` (`q15`, 13.2.1), 8 for 4.
+- `if a > 5 then w := 1; end if;` left the output `w` at zero where the body was written out in place of the call, while
+  the same body walked at run time was refused by name (`a11`, 12.4.4). The body is left to the walk now, which alone
+  knows the road that was taken, so a body whose two branches assign the output between them still runs.
+- `w := u + time` inside a function read the clock of the model (`a18`). Section 3.6.7 gives `time` to models and
+  blocks, and a function is handed it as an argument.
+
+Two forms that were refused run now. What a handed-over function calls in turn reads the constants of the instance it
+came from, recursion included (`e10`), and a function put in place of another with a number beside it, `redeclare
+function s2 = k2(k = 4)`, brings that number along (`e5`).
+
+### What the parked form had missed
+
+The patch was probed once more before the library read it, by 74 small models (`m913_J_probes.py`), and three came out
+wrong without a word. `L1.calls(s, x)` read the `c` of `L1` in its own body and the `c` of `L2` in the function that
+body calls, 403 for 203 (`r1`). A function that hands on what it was given did the same one call deeper (`r4`), and so
+did the function handed on, which lost its package on the second step (`r18`). `main` was wrong on all three too. The
+copy now calls what it calls by the names of its package, a body that comes back to itself calls the copy it is part of,
+and a function handed on goes by the name of its pair and not of its class. This stands behind the switch of the rule it
+belongs to.
+
+### What the pair could not see
+
+A third fault was found after the pair and before the push, and the patch had made it. A function of two outputs that
+assigns one of them under an `if` was refused wherever a tuple took its answers, `(b, y) = o(x)`, even on the road that
+assigned both (`m1` of `m913_mo.py`). `main` ran it and was right. The body of a plain call could fall back to the walk, and
+a tuple equation, a tuple statement, a tuple at an event and an overloaded operator had no such road. All four take the
+answer of the walk now, and an output that is asked for and was not assigned is refused there. No model of the library
+is written so, and both halves of the pair agreed to the line while the fault stood.
+
+A function of that kind that also takes a `String` cannot be walked, and is refused where it ran (`n13` of `m913_mo2.py`).
+
+### What the five cost
+
+Each rule has a switch that gives the old reading, and each new test is red under its own switch alone
+(`/tmp/m913/suite.txt`).
+
+One binary read the corpus with the five switches thrown and then with none, one half after the other
+(`/tmp/m913/c_off.txt`, `/tmp/m913/c_on.txt`). Both halves flatten 1002 and run 878, by the same names, and refuse the
+rest in the same words. There is no victim and no model won, and no model that runs had been standing on a zero nothing
+assigned. Points 24382538, Newton steps 36053805, Jacobians 797 and 143 apart and damped 1392886 are the same to the
+digit. Names go from 1866004657 to 1860724185, 0.28% down, and the centre follows. The 66 models of Media are 375504 of
+those 5280472 (`/tmp/m913/fam.txt`), the 32 of Digital none, and which models the rest belong to was not found.
+Expansions go from 107927892 to 107830334 and bodies from 1618317 to 1619281. The run half took 1845 s and then 1844 s,
+the flatten half 3729 s and then 3565 s.
+
+The fifteen heavy models a desk can read went the same way (`/tmp/m913/h15_off.txt`, `/tmp/m913/h15_on.txt`): fifteen
+flatten and two run in both halves, and every count is equal to the digit, names included, 262481128. The run half took
+1291 s and then 1295 s. The three giants are left to the nightly run. The tree as it went in, with the third fault
+mended, read the same fifteen once more (`/tmp/m913/h15_final.txt`), by the same names and with every count equal to the
+digit, and the whole corpus once more in the library step of the preflight (`/tmp/m913/preflight2.txt`).
+
+On the 1411 probes of the park 1339 come out as they ask, line for line the ones of the tree before
+(`/tmp/m913/grids.txt`). The probes of the parked rules stand outside that grid: 75 of 77 in `m910_F_probes.py`, where
+`c24` and `s7` are left, a pure function that calls an impure one and two sections that assign one variable, and 16 of
+18 in `m912_E_probes.py`. Of the 74 new ones 67 come out, where `main` had 20.
+
+### What is still open
+
+Three things nothing was assigned to still answer: a `Boolean` output reads `false`, a field of a record output 0, and a
+protected variable 0 (`o10`, `o19`, `o12`). `redeclare function s2 = k2(k = g)` and `k2(k = -4)` are refused, aloud,
+since only a plain number is carried (`v2`, `v3`, `v4`). A protected variable bound on a call that hands the function
+on, `Real q = to(g, u)`, is refused as an unknown variable (`b6`), and so is a function of the package given by the name
+of its input, `to(u = u, g = nr)` (`b4`). None of these is new.
+
+A tuple is a road of its own in one more way, and this one is wrong without a word on `main` and here. With `package K =
+L(c = 3)` the equation `(y, b) = K.o(x)` reads the `c` of `L`, in an algorithm and at an event as well, and so does an
+imported `o`; `y = K.o(x)` reads the right one (`m913_tp.py`, 2 of 8). A repair stands in the park with its probes.

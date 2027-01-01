@@ -1108,9 +1108,9 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     unread. The literals of 19.2 are not parsed: `5'cm'` stops at the
     quote. Chapter 19 moved from Full to Mostly on this.
 17. Ch. 2: `time` is a reserved word and is accepted as a declared
-    name, and every reading of it is the clock: a function with an input
-    called `time` answers `10*time` of `f(3)` as 10 where a refusal is
-    owed (`ch2_time_input`). `Real`, `Integer`, `Boolean` and `String`
+    name, and every reading of it is the clock. A function with an input
+    called `time` is refused since 1 January once its body reads it
+    (`ch2_time_input`). `Real`, `Integer`, `Boolean` and `String`
     are accepted as names of components, which 2.3.3 forbids. `'é'` and
     a line break stand in a quoted identifier where only printable ASCII
     may, and `'a\?b'` is a different name from `'a?b'`, where 2.3.1 makes
@@ -1274,19 +1274,32 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     (`a_loop_variable_and_an_input_are_not_assigned`) and a public
     variable that is neither input nor output
     (`a_function_shows_its_inputs_and_outputs_and_nothing_else`) are
-    refused. Refused though allowed: a function handed over that reads a
-    constant of its model only through another function it calls, where
-    two instances differ, and one put in place of another with values of
-    its own, `redeclare function s2 = k2(k = 4)` (m911 `H2_edge.py`,
-    `e10`, `e5`, `e8`). Still wrong: with `package L1 = L2(c = 2)` the
-    call `L1.to(s, x)` of a function that receives another reads the
-    `c` of `L2`, and so does a handed-over `import T.L1.v`.
+    refused. What a handed-over function calls in turn reads the
+    constants of that instance too
+    (`what_a_function_handed_over_calls_keeps_the_constants_too`), one
+    put in place of another brings the numbers it was given,
+    `redeclare function s2 = k2(k = 4)`
+    (`a_function_handed_over_brings_the_values_it_was_given`), and with
+    `package L1 = L2(c = 2)` the call `L1.to(s, x)` of a function that
+    receives another reads the `c` of `L1`, in the functions it calls as
+    well (`a_function_that_receives_another_reads_its_package`,
+    `what_a_receiving_function_calls_reads_its_package_too`,
+    `an_imported_function_handed_over_is_of_the_package_it_names`). An
+    output no road through the body assigned is refused where it read 0
+    (12.4.4, `an_output_left_unassigned_is_not_zero`), and so is `time`
+    read by a function (3.6.7, `a_function_does_not_read_time`).
+    Refused though allowed: a value that is not a plain number beside
+    the name, `k2(k = g)` and `k2(k = -4)` (m913 `J_probes.py`, `v2`,
+    `v3`), and a function out of a package an instance had replaced,
+    `ap(b.L.v, x)` (m912 `E_probes.py`, `q3`). Still wrong: a `Boolean`
+    output, a field of a record output and a protected variable that
+    nothing was assigned to read `false` and 0 (m913 `J_probes.py`,
+    `o10`, `o19`, `o12`), and with `package K = L(c = 3)` a tuple,
+    `(y, b) = K.o(x)`, reads the `c` of `L` (m913 `tp.py`).
     Still accepted: a matrix given to `a[:]`
     (`dim_mat`), an assignment to a constant of the body
-    (`x_param_write`), a component of a `model` (`x_model_in`), a pure
-    function that calls an `impure` one, and an output nothing was
-    assigned to, which reads 0 where 12.4.4 calls it an error (m910
-    `F_probes.py`, `a11`). Chapter 12 stays at Mostly.
+    (`x_param_write`), a component of a `model` (`x_model_in`) and a pure
+    function that calls an `impure` one. Chapter 12 stays at Mostly.
 21. Ch. 9: a component whose port is wired inside it and left open
     outside is refused as soon as the class above reads that port. With
     `W` holding `connect(a, s.p)`, a model `W w; Real y = w.a.v;` is

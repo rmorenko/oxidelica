@@ -1673,6 +1673,8 @@ pub(super) fn expand_call(
             {
                 if let Some(class) = lookup(registry, name, scope, imports) {
                     if class.kind == ClassKind::Function {
+                        let own = receiver_under_its_package(name, class, registry, scope, imports);
+                        let class = own.as_ref().unwrap_or(class);
                         let (copy, rest) = specialized(class, args, registry, scope, imports)?;
                         let copy_name = copy.name.clone();
                         super::statements::remember_specialization(copy);
@@ -3620,11 +3622,141 @@ pub(super) fn handed_over_in_walked_body(
         if class.kind != ClassKind::Function {
             return None;
         }
+        let own = receiver_under_its_package(head, class, registry, scope, imports);
+        let class = own.as_ref().unwrap_or(class);
         let (copy, rest) = specialized(class, args, registry, scope, imports).ok()?;
         let name = copy.name.clone();
         super::statements::remember_specialization(copy);
         Some(Expr::Call(name, rest))
     })
+}
+
+/// Whether a function that receives another reads the constants of the
+/// package that wrote it, and an imported one is handed over with those:
+/// `OXIDELICA_RECEIVERS_FORGET=1`.
+pub(super) fn receivers_forget() -> bool {
+    static FORGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORGET.get_or_init(|| std::env::var_os("OXIDELICA_RECEIVERS_FORGET").is_some())
+}
+
+/// The function `written` names as the package it was asked through has it:
+/// `L1.to(s, x)` where `package L1 = L2(c = 2)` reads the `c` of `L1`.
+/// Nothing where that package changes nothing the body reads.
+fn receiver_under_its_package(
+    written: &str,
+    class: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+) -> Option<ClassDef> {
+    use super::inlining::AskedAs;
+    if receivers_forget() {
+        return None;
+    }
+    let _asked = written
+        .rsplit_once('.')
+        .filter(|(head, _)| !AskedAs::head_is_own_path(&class.name, head))
+        .and_then(|(head, _)| {
+            let package = lookup(registry, head, scope, imports)?;
+            AskedAs::through(head, package, registry, scope, imports)
+        });
+    let _named = AskedAs::by_another_name(written, class, registry, scope, imports);
+    receiver_under_the_mark(class, registry)
+}
+
+/// A function that receives another, as the package on the mark has it, and
+/// what it calls as that package has those.
+fn receiver_under_the_mark(
+    class: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+) -> Option<ClassDef> {
+    let pair = super::carried::handed_under_mark(class, registry)?;
+    let mut copy = class.clone();
+    let under = pair.strip_prefix(&class.name)?;
+    copy.name = format!("{}{}", class.name, under.replace('.', "@"));
+    let mut own: Vec<String> = super::inlining::function_components(registry, class, 0)
+        .into_iter()
+        .map(|held| held.name)
+        .collect();
+    counters_of(&class.algorithm, &mut own);
+    let own: Vec<&str> = own.iter().map(String::as_str).collect();
+    let called = |head: &str, args: &[Expr]| {
+        if own.contains(&head) {
+            return None;
+        }
+        called_under_the_mark(head, args, class, registry, &own)
+    };
+    let settled = |value: &Expr| {
+        let value = super::constants::substitute_class_constants(
+            value,
+            registry,
+            &class.name,
+            &class.imports,
+            &own,
+        );
+        call_rewritten(&value, &called)
+    };
+    // A body that comes back to itself calls the copy it is part of.
+    COPYING.with(|held| held.borrow_mut().push((copy.name.clone(), false)));
+    copy.algorithm = body_rewritten(&class.algorithm, &settled, &called);
+    for held in &mut copy.components {
+        held.binding = held.binding.as_ref().map(settled);
+        held.start = held.start.as_ref().map(settled);
+    }
+    let came_back = COPYING
+        .with(|held| held.borrow_mut().pop())
+        .is_some_and(|(_, called)| called);
+    if came_back {
+        super::statements::remember_specialization(copy.clone());
+    }
+    Some(copy)
+}
+
+/// A call `class` makes, as the package on the mark has what it calls: the
+/// name of the pair, or of a copy where that one receives a function too.
+fn called_under_the_mark(
+    head: &str,
+    args: &[Expr],
+    class: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    own: &[&str],
+) -> Option<Expr> {
+    let callee = lookup(registry, head, &class.name, &class.imports)
+        .filter(|callee| callee.kind == ClassKind::Function)?;
+    let receives = super::inlining::function_components(registry, callee, 0)
+        .iter()
+        .any(|held| {
+            held.causality == Causality::Input
+                && !is_primitive(&held.type_name)
+                && lookup(registry, &held.type_name, &callee.name, &callee.imports)
+                    .is_some_and(|of| of.kind == ClassKind::Function)
+        });
+    let Some(pair) = super::carried::handed_under_mark(callee, registry) else {
+        // One written inside the receiver is not inside the copy.
+        let inside = callee.name.strip_prefix(&class.name)?.starts_with('.');
+        return inside.then(|| Expr::Call(callee.name.clone(), args.to_vec()));
+    };
+    if !receives {
+        return Some(Expr::Call(pair, args.to_vec()));
+    }
+    let under = pair.strip_prefix(&callee.name)?;
+    let name = format!("{}{}", callee.name, under.replace('.', "@"));
+    if being_copied(&name) {
+        return Some(Expr::Call(name, args.to_vec()));
+    }
+    let copy = receiver_under_the_mark(callee, registry)?;
+    let named = named_functions_handed(head, args, registry, &class.name, &class.imports, own);
+    let args = named.as_deref().unwrap_or(args);
+    // One of its own it hands over goes in here, where its name is known.
+    // The one it was given itself goes in where that one is.
+    let hands = |arg: &Expr| matches!(arg, Expr::Call(held, _) if held == PARTIAL_CALL);
+    let (copy, rest) = match args.iter().any(hands) {
+        true => specialized(&copy, args, registry, &class.name, &class.imports).ok()?,
+        false => (copy, args.to_vec()),
+    };
+    let name = copy.name.clone();
+    super::statements::remember_specialization(copy);
+    Some(Expr::Call(name, rest))
 }
 
 /// Whether a function is handed over only as `function f()`, and there not
@@ -3653,6 +3785,30 @@ fn handed_aliases_left() -> bool {
 fn handed_constants_one() -> bool {
     static ONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ONE.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_CONSTANTS_ONE").is_some())
+}
+
+/// Whether the functions a handed-over one calls read the constants of its
+/// model as one for all instances: `OXIDELICA_HANDED_CALLEES_ONE=1`.
+fn handed_callees_one() -> bool {
+    static ONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONE.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_CALLEES_ONE").is_some())
+}
+
+thread_local! {
+    /// The copies being made for an instance, and whether each was called
+    /// from inside itself on the way.
+    static COPYING: std::cell::RefCell<Vec<(String, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the copy `name` is being made one storey up, which is told that
+/// it was called from inside itself.
+fn being_copied(name: &str) -> bool {
+    COPYING.with(|held| {
+        let mut held = held.borrow_mut();
+        let at = held.iter_mut().find(|(made, _)| made == name);
+        at.map(|(_, called)| *called = true).is_some()
+    })
 }
 
 /// Whether a function handed over from a package written short reads the
@@ -3688,6 +3844,29 @@ pub(super) fn plainly_replaced(
     whole == found.name && super::statements::nothing_written_on(head, target)
 }
 
+/// Whether a function put in place of another with values of its own is
+/// not handed over from a component: `OXIDELICA_HANDED_VALUES_LEFT=1`.
+pub(super) fn handed_values_left() -> bool {
+    static LEFT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LEFT.get_or_init(|| std::env::var_os("OXIDELICA_HANDED_VALUES_LEFT").is_some())
+}
+
+/// The values a function was put in place of `named` with, which go with it
+/// where it is handed over: `redeclare function s = k2(k = 4)`.
+pub(super) fn replaced_with_values(
+    found: &ClassDef,
+    named: &str,
+    imports: &[(String, String)],
+) -> Option<Vec<(String, Expr)>> {
+    if handed_values_left() || handed_aliases_left() {
+        return None;
+    }
+    let (_, target) = imports.iter().find(|(local, _)| local == named)?;
+    (*target == found.name)
+        .then(|| super::statements::literals_written_on(named))
+        .flatten()
+}
+
 /// The name a function is handed over by from the instance being built:
 /// its own, or that of a copy holding the constants of this instance
 /// where it reads any, since another instance may have others.
@@ -3703,29 +3882,48 @@ pub(super) fn handed_from_here(found: &ClassDef, registry: &HashMap<&str, &Class
     // stands for the dot is no letter of a name: `a.b` and `a_b` are two
     // instances.
     copy.name = format!("{}@{}", found.name, path.replace('.', "@"));
+    // A body that comes back to itself calls the copy it is part of.
+    if being_copied(&copy.name) {
+        return copy.name;
+    }
+    COPYING.with(|held| held.borrow_mut().push((copy.name.clone(), false)));
     let mut own: Vec<String> = super::inlining::function_components(registry, found, 0)
         .into_iter()
         .map(|held| held.name)
         .collect();
     counters_of(&found.algorithm, &mut own);
     let own: Vec<&str> = own.iter().map(String::as_str).collect();
+    // What it calls in turn may read the constants of this instance too.
+    let called = |head: &str, args: &[Expr]| {
+        if handed_callees_one() || own.contains(&head) {
+            return None;
+        }
+        let callee = lookup(registry, head, &found.name, &found.imports)
+            .filter(|callee| callee.kind == ClassKind::Function)?;
+        let name = handed_from_here(callee, registry);
+        (name != callee.name).then(|| Expr::Call(name, args.to_vec()))
+    };
     let settled = |value: &Expr| {
-        super::constants::substitute_class_constants(
+        let value = super::constants::substitute_class_constants(
             value,
             registry,
             &found.name,
             &found.imports,
             &own,
-        )
+        );
+        call_rewritten(&value, &called)
     };
-    copy.algorithm = body_rewritten(&found.algorithm, &settled, &|_, _| None);
+    copy.algorithm = body_rewritten(&found.algorithm, &settled, &called);
     for held in &mut copy.components {
         held.binding = held.binding.as_ref().map(settled);
         held.start = held.start.as_ref().map(settled);
     }
     let reads_none = format!("{:?}{:?}", copy.algorithm, copy.components)
         == format!("{:?}{:?}", found.algorithm, found.components);
-    if reads_none {
+    let came_back = COPYING
+        .with(|held| held.borrow_mut().pop())
+        .is_some_and(|(_, called)| called);
+    if reads_none && !came_back {
         return found.name.clone();
     }
     let name = copy.name.clone();
@@ -4014,7 +4212,15 @@ fn specialized_as(
     // never heard of it.
     let of_an_instance;
     let named = target;
-    let target = match lookup(registry, target, scope, imports) {
+    // One handed on is named by its pair, which says its package already.
+    let paired = match receivers_forget() {
+        true => None,
+        false => super::carried::carried_pair(target),
+    };
+    let of_a_pair = paired
+        .as_ref()
+        .and_then(|(body, _)| registry.get(body.as_str()).copied());
+    let target = match of_a_pair.or_else(|| lookup(registry, target, scope, imports)) {
         Some(found) => found,
         None => {
             of_an_instance = super::statements::specialization(target.trim_start_matches('.'))
@@ -4043,7 +4249,11 @@ fn specialized_as(
         let _named = (!handed_past_its_package()).then(|| {
             super::inlining::AskedAs::by_another_name(named, target, registry, scope, imports)
         });
-        super::carried::handed_under_mark(target, registry).unwrap_or_else(|| target.name.clone())
+        match of_a_pair {
+            Some(_) => named.clone(),
+            None => super::carried::handed_under_mark(target, registry)
+                .unwrap_or_else(|| target.name.clone()),
+        }
     };
     // Through the gatherer: a receiving function may be written
     // `redeclare function extends` and take its inputs from a base,
@@ -4340,9 +4550,12 @@ fn specialized_as(
             .collect();
         let partial = Expr::Call(
             PARTIAL_CALL.to_string(),
-            std::iter::once(Expr::Ref(target.name.clone()))
-                .chain(filled_here)
-                .collect(),
+            std::iter::once(Expr::Ref(match receivers_forget() {
+                true => target.name.clone(),
+                false => called.clone(),
+            }))
+            .chain(filled_here)
+            .collect(),
         );
         let handed_on = |head: &str, written: &[Expr]| -> Option<Expr> {
             if !written.iter().any(|arg| match arg {

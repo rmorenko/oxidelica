@@ -518,7 +518,7 @@ fn one_tuple_equation(
             let standing = Expr::Call(function.name.clone(), arguments.clone());
             inlining::walked_outputs(function, registry, &standing)
         }
-        Err(why) => return Err(why),
+        Err(why) => inlining::outputs_of_the_road_taken(why, function, &arguments, registry)?,
     };
     if targets.len() > outputs.len() {
         return Err(format!(
@@ -1187,7 +1187,9 @@ fn flatten_when_clauses(
                                 let standing = Expr::Call(function.name.clone(), arguments.clone());
                                 inlining::walked_outputs(function, registry, &standing)
                             }
-                            Err(why) => return Err(why),
+                            Err(why) => inlining::outputs_of_the_road_taken(
+                                why, function, &arguments, registry,
+                            )?,
                         };
                         if outputs.len() < targets.len() {
                             return Err(format!(

@@ -30,6 +30,25 @@ pub(super) fn left_standing(
     ))
 }
 
+/// What a tuple takes from a body that leaves an output unset on some road:
+/// the answers of the walk, which knows the road. `why` is what writing the
+/// body out came to, and stays the answer where the run cannot carry it.
+pub(super) fn outputs_of_the_road_taken(
+    why: String,
+    class: &ClassDef,
+    arguments: &[Expr],
+    registry: &HashMap<&str, &ClassDef>,
+) -> Result<Vec<(String, Expr)>, String> {
+    if !why.contains(super::statements::UNSET_ON_A_ROAD)
+        || walkable(class, registry).is_err()
+        || !carried_by_the_run(arguments)
+    {
+        return Err(why);
+    }
+    let standing = left_standing(class, arguments, registry)?;
+    Ok(walked_outputs(class, registry, &standing))
+}
+
 /// Whether a call is `class` left standing, under its own name or under
 /// the name of a copy [`left_standing`] carried it as.
 pub(super) fn stands_for(called: &str, class: &ClassDef) -> bool {
@@ -107,7 +126,9 @@ pub(super) fn inline_function(
         Err(why)
             if why.starts_with(UNDECIDABLE_LOOP)
                 || why.contains(NO_BOTTOM)
-                || (why.contains(UNDECIDABLE_LEAVING) && walkable(class, registry).is_ok()) =>
+                || ((why.contains(UNDECIDABLE_LEAVING)
+                    || why.contains(super::statements::UNSET_ON_A_ROAD))
+                    && walkable(class, registry).is_ok()) =>
         {
             return standing()
         }

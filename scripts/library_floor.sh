@@ -4216,7 +4216,16 @@ fi
 # thrown and not (/tmp/m912/c_off.txt, c_on.txt), printed 1851530586 and
 # 1866004652. Every other count of both halves is the same to the digit,
 # and the run lists line for line. The band is not moved.
-WORK_NAMES=1866004652
+#
+# Moved to 1860724185 on 2027-01-01 for five rules about functions handed
+# over, an output nothing assigned and `time` read in a function. 5280472
+# fewer, 0.28% down, past the band and under the standing rule of 5%. One
+# binary, its five switches thrown and not (/tmp/m913/c_off.txt,
+# c_on.txt), printed 1866004657 and 1860724185. The models of Media are
+# 375504 of it (/tmp/m913/fam.txt), and who the rest are was not found.
+# Points, newtons and jacobians of both halves are the same to the digit,
+# and the run lists line for line. The band is not moved.
+WORK_NAMES=1860724185
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

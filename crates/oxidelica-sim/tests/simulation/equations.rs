@@ -6000,6 +6000,118 @@ fn a_function_handed_over_keeps_the_constants_of_its_instance() {
     }
 }
 
+/// Section 5.3.1: so does what it calls in turn, one that calls itself
+/// included. Two instances that differ were refused.
+#[test]
+fn what_a_function_handed_over_calls_keeps_the_constants_too() {
+    let around = |held: &str, body: &str| {
+        format!(
+            "{HANDED} model N constant Real c = 1; {held} \
+             function s2 extends p; {body} end s2; Real z = ap(s2, 1 + 0*time); end N;"
+        )
+    };
+    let h = "function h extends p; algorithm w := c*u; end h;";
+    let deeper = "function k extends p; algorithm w := c*u; end k; \
+                  function h extends p; algorithm w := k(u); end h;";
+    let round = "function h extends p; algorithm \
+                 if u > 2.5 then w := 3*c; else w := h(u + 1); end if; end h;";
+    for (held, body, wanted) in [
+        (h, "algorithm w := h(u);", 28.0),
+        (h, "algorithm w := h(h(u));", 52.0),
+        (h, "protected Real q = h(u); algorithm w := q;", 28.0),
+        (deeper, "algorithm w := h(u);", 28.0),
+        (round, "algorithm w := h(u);", 84.0),
+    ] {
+        let two = "N b(c = 4); N a; Real y = 10*a.z + b.z;";
+        assert_eq!(y_of(&around(held, body), two), wanted, "{held} {body}");
+    }
+}
+
+/// Section 7.3: a function put in place of another brings the values it was
+/// put there with where it is handed over, and a neighbour without any does
+/// not take them. It was refused as no function.
+#[test]
+fn a_function_handed_over_brings_the_values_it_was_given() {
+    let around = format!(
+        "{HANDED} function k2 input Real u; input Real k = 2; output Real w; \
+         algorithm w := k*u; end k2; \
+         model N replaceable function s2 = s; Real z = ap(s2, 1 + 0*time); end N;"
+    );
+    for (body, wanted) in [
+        ("N b(redeclare function s2 = k2(k = 4)); Real y = b.z;", 8.0),
+        (
+            "N b(redeclare function s2 = k2(k = 4)); N a(redeclare function s2 = k2(k = 7)); \
+             Real y = 10*b.z + a.z;",
+            94.0,
+        ),
+        (
+            "N b(redeclare function s2 = k2(k = 4)); N a(redeclare function s2 = k2); \
+             Real y = 10*a.z + b.z;",
+            48.0,
+        ),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.4: an output no road assigned is not returned. Written out in
+/// place of the call it was zero, where the walk refused it.
+#[test]
+fn an_output_left_unassigned_is_not_zero() {
+    let one = "function f input Real a; output Real w; \
+               algorithm if a > 5 then w := 1; end if; end f;";
+    let two = "function f input Real a; output Real w; algorithm \
+               if a > 5 then w := 1; end if; if not a > 5 then w := 2; end if; end f;";
+    assert_eq!(y_of(one, "Real y = f(6 + 0*time);"), 1.0);
+    assert_eq!(y_of(two, "Real y = f(1 + 0*time);"), 2.0);
+    let model = format!(
+        "package N {one} model M Real y = f(1 + 0*time); \
+         annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;"
+    );
+    let said = compile(&parse_model(&model).unwrap())
+        .and_then(|model| model.simulate())
+        .unwrap_err()
+        .to_string();
+    assert!(said.contains("the output `w`"), "{said}");
+}
+
+/// Section 12.4.4: and one of two outputs is answered by the road that was
+/// taken, in a tuple equation, a tuple statement, at an event and under an
+/// overloaded operator.
+#[test]
+fn a_tuple_takes_the_outputs_of_the_road_taken() {
+    let around = "function o input Real a; output Real w; output Real z; algorithm z := a; \
+                  if a > 5 then w := 1; end if; if a <= 5 then w := 2*a; end if; end o; \
+                  operator record E Real p; \
+                  encapsulated operator function '*' import E = N.E; input E a; input E b; \
+                  output Real w; algorithm if a.p > 5 then w := 1; end if; \
+                  if a.p <= 5 then w := a.p*b.p; end if; end '*'; end E;";
+    for (body, wanted) in [
+        ("Real b; Real y; equation (y, b) = o(2 + 0*time);", 4.0),
+        ("Real b; Real y; equation (b, y) = o(6 + 0*time);", 6.0),
+        ("Real b; Real y; algorithm (y, b) := o(2 + 0*time);", 4.0),
+        (
+            "discrete Real b; discrete Real y; equation \
+             when time > 0.3 then (y, b) = o(2); end when;",
+            4.0,
+        ),
+        ("E a(p = 2 + 0*time); E b(p = 3); Real y = a*b;", 6.0),
+    ] {
+        assert_eq!(y_of(around, body), wanted, "{body}");
+    }
+    let never = "function o input Real a; output Real w; output Real z; algorithm z := a; \
+                 if a > 5 then w := 1; end if; end o;";
+    let model = format!(
+        "package N {never} model M Real b; Real y; equation (b, y) = o(1 + 0*time); \
+         annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;"
+    );
+    let said = compile(&parse_model(&model).unwrap())
+        .and_then(|model| model.simulate())
+        .unwrap_err()
+        .to_string();
+    assert!(said.contains("the output `w`"), "{said}");
+}
+
 /// Section 7.3: a function handed over from a package written short, `package
 /// L1 = L2(c = 2)`, reads the values that one gives, and the function that
 /// receives it keeps its own.
@@ -6023,6 +6135,84 @@ fn a_function_handed_over_reads_the_values_of_its_package() {
         ),
         ("function f = L1.v; Real y = ap(f, 1 + 0*time);", 4.0),
         ("Real y = L2.to(L1.v, 1 + 0*time);", 402.0),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.3: the function that receives another reads the values of the
+/// package it was asked through, and an imported one brings those of its own.
+#[test]
+fn a_function_that_receives_another_reads_its_package() {
+    let around = format!(
+        "{HANDED} package L2 constant Real c = 4; \
+         function v extends p; algorithm w := c*u; end v; \
+         function to input p g; input Real u; output Real w; \
+         algorithm w := 100*c + g(u); end to; \
+         function own input Real u; output Real w; algorithm w := to(v, u); end own; end L2; \
+         package L1 = L2(c = 2);"
+    );
+    for (body, wanted) in [
+        ("Real y = L1.to(L1.v, 1 + 0*time);", 202.0),
+        ("Real y = L1.to(L2.v, 1 + 0*time);", 204.0),
+        ("Real y = L1.own(1 + 0*time);", 202.0),
+        ("Real y = L2.own(1 + 0*time);", 404.0),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 7.3: and so do the functions it calls in turn, hands on to or
+/// comes back to. They read the package behind it, 403 for 203.
+#[test]
+fn what_a_receiving_function_calls_reads_its_package_too() {
+    let around = format!(
+        "{HANDED} package L2 constant Real c = 4; \
+         function v extends p; algorithm w := c*u; end v; \
+         function to input p g; input Real u; output Real w; \
+         algorithm w := 100*c + g(u); end to; \
+         function calls input p g; input Real u; output Real w; \
+         algorithm w := 100*v(u) + g(u); end calls; \
+         function on input p g; input Real u; output Real w; \
+         algorithm w := to(g, u) + c; end on; \
+         function back input p g; input Real u; output Real w; \
+         algorithm if u > 2.5 then w := c*g(u); else w := back(g, u + 1); end if; end back; \
+         function gives input p g; input Real u; output Real w; \
+         algorithm w := to(v, u) + g(u); end gives; \
+         function holds input p g; input Real u; output Real w; \
+         function two input Real u; output Real w; algorithm w := 2*u; end two; \
+         algorithm w := 100*c*two(u) + g(u); end holds; end L2; \
+         package L1 = L2(c = 2); package K = L2(c = 3);"
+    );
+    for (body, wanted) in [
+        ("Real y = L1.calls(s, 1 + 0*time);", 203.0),
+        ("Real y = L1.on(s, 1 + 0*time);", 205.0),
+        ("Real y = L1.on(L1.v, 1 + 0*time);", 204.0),
+        ("Real y = L1.on(K.v, 1 + 0*time);", 205.0),
+        ("Real y = L1.back(s, 1 + 0*time);", 18.0),
+        ("Real y = L1.gives(s, 1 + 0*time);", 205.0),
+        ("Real y = L1.holds(s, 1 + 0*time);", 403.0),
+        ("Real y = L2.on(s, 1 + 0*time);", 407.0),
+    ] {
+        assert_eq!(y_of(&around, body), wanted, "{body}");
+    }
+}
+
+/// Section 13.2.1: a function imported from a package written short, `import
+/// N.L1.v` where `package L1 = L2(c = 2)`, is the one of that package. It
+/// answered with the constant of the package behind it.
+#[test]
+fn an_imported_function_handed_over_is_of_the_package_it_names() {
+    let around = format!(
+        "{HANDED} package L2 constant Real c = 4; \
+         function v extends p; algorithm w := c*u; end v; end L2; \
+         package L1 = L2(c = 2);"
+    );
+    for (body, wanted) in [
+        ("import N.L1.v; Real y = ap(v, 1 + 0*time);", 4.0),
+        ("import N.L2.v; Real y = ap(v, 1 + 0*time);", 8.0),
+        ("import q = N.L1.v; Real y = ap(q, 1 + 0*time);", 4.0),
+        ("import N.L1.*; Real y = ap(v, 1 + 0*time);", 4.0),
     ] {
         assert_eq!(y_of(&around, body), wanted, "{body}");
     }

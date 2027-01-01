@@ -312,6 +312,34 @@ pub(super) fn record_input_class<'a>(
     (of.kind == ClassKind::Record).then_some(of)
 }
 
+/// Whether an output no branch assigned is zero in a body written out in
+/// place: `OXIDELICA_INLINED_OUTPUT_ZERO=1`, the old reading.
+fn inlined_output_zero() -> bool {
+    static ZERO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ZERO.get_or_init(|| std::env::var_os("OXIDELICA_INLINED_OUTPUT_ZERO").is_some())
+}
+
+/// Whether `name` is a number the function `scope` answers with and gives
+/// no value before its body runs (12.4.4).
+pub(super) fn unset_output(name: &str, registry: &HashMap<&str, &ClassDef>, scope: &str) -> bool {
+    !inlined_output_zero()
+        && registry
+            .get(scope)
+            .filter(|class| class.kind == ClassKind::Function)
+            .is_some_and(|class| {
+                class.components.iter().any(|held| {
+                    held.name == name
+                        && held.causality == Causality::Output
+                        && held.dimensions.is_empty()
+                        && held.binding.is_none()
+                        && matches!(
+                            started_by(&held.type_name, registry, class, 0),
+                            Some(Started::Number)
+                        )
+                })
+            })
+}
+
 /// What a name of a function body holds before anything assigns it.
 ///
 /// Inside a function this is not a missing value but a stated one: an
@@ -372,6 +400,11 @@ pub(super) fn starts_at(
     // guard above is what keeps that affordable: where the branches
     // write arrays, nothing here answers.
     if record.is_none() && name == root {
+        // The answer of the function itself has none: to return it unset is
+        // an error (12.4.4). The body is left to the walk, which refuses it.
+        if !a_model && unset_output(name, registry, scope) {
+            return None;
+        }
         return match started_by(&declared.type_name, registry, class, 0) {
             Some(Started::Boolean) => Some(Expr::Bool(false)),
             Some(Started::Number) => Some(Expr::Number(0.0)),

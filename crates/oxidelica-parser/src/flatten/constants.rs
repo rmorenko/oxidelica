@@ -2048,13 +2048,26 @@ fn substitute_at(
                 .get(scope)
                 .is_some_and(|class| class.kind == ClassKind::Function);
             let mut args = args.iter();
+            let mut brought = Vec::new();
             let target = args.next().map(|target| match target {
                 Expr::Ref(named) if !in_a_body => lookup(registry, named, scope, imports)
                     .filter(|found| {
                         found.kind == ClassKind::Function
                             && (found.name == *named
                                 || found.name.ends_with(&format!(".{named}"))
-                                || super::arrays::plainly_replaced(found, named, imports))
+                                || super::arrays::plainly_replaced(found, named, imports)
+                                || super::arrays::replaced_with_values(found, named, imports)
+                                    .map(|values| brought = values)
+                                    .is_some())
+                    })
+                    // `import T.L1.v`, where `L1` only inherits `v`, is asked
+                    // under `L1` where the copy is made.
+                    .filter(|found| {
+                        super::arrays::receivers_forget()
+                            || super::inlining::reached_through(
+                                named, found, registry, scope, imports,
+                            )
+                            .is_none()
                     })
                     .map_or_else(
                         || target.clone(),
@@ -2065,10 +2078,18 @@ fn substitute_at(
                     ),
                 _ => target.clone(),
             });
-            Expr::Call(
-                name.clone(),
-                target.into_iter().chain(args.map(recur)).collect(),
-            )
+            let written: Vec<Expr> = args.map(recur).collect();
+            let given = |input: &str| {
+                let named = |arg: &Expr| matches!(arg, Expr::NamedArg(name, _) if name == input);
+                written.iter().any(named)
+            };
+            // What the hand-over itself fills in outranks them.
+            brought.retain(|(input, _)| !given(input));
+            let brought = brought
+                .into_iter()
+                .map(|(input, value)| Expr::NamedArg(input, std::sync::Arc::new(value)));
+            let rest: Vec<Expr> = brought.chain(written).collect();
+            Expr::Call(name.clone(), target.into_iter().chain(rest).collect())
         }
         Expr::Call(name, args) => {
             if let Some(handed) =

@@ -584,3 +584,13 @@ fn an_array_is_as_long_as_the_input_that_settles_it() {
         ],
     );
 }
+
+/// Section 3.6.7: `time` is there in models and blocks, and a function is
+/// given it as an argument.
+#[test]
+fn a_function_does_not_read_time() {
+    let functions = "function f input Real u; output Real w; algorithm w := u + time; end f; \
+         function h input Real u; input Real t; output Real w; algorithm w := u + t; end h;";
+    with_functions(functions, "Real y = h(1, time);").expect("time as an argument");
+    refused_among(functions, &[("Real y = f(1);", "reads `time`")]);
+}

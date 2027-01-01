@@ -29,6 +29,13 @@ fn impure_unheld() -> bool {
     *OPEN.get_or_init(|| open("OXIDELICA_IMPURE_UNHELD"))
 }
 
+/// A function that reads `time`, which models and blocks have:
+/// `OXIDELICA_FUNCTIONS_READ_TIME=1` lets it by.
+fn time_unheld() -> bool {
+    static OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OPEN.get_or_init(|| open("OXIDELICA_FUNCTIONS_READ_TIME"))
+}
+
 /// A `Real` put into an `Integer` by a statement or handed to one by a
 /// call: `OXIDELICA_WHOLE_FROM_REAL_STATEMENTS=1` lets it by.
 fn statements_unheld() -> bool {
@@ -113,6 +120,7 @@ impl<'a> Reader<'a, '_> {
             };
             let judged = reader
                 .loose()
+                .or_else(|| reader.reads_time())
                 .map_or(Ok(()), Err)
                 .and_then(|()| reader.judge());
             if judged.is_err() {
@@ -122,6 +130,21 @@ impl<'a> Reader<'a, '_> {
             judged?;
         }
         Ok(())
+    }
+
+    /// Section 3.6.7: `time` is an input of every model and block, and a
+    /// function is given it as an argument or not at all.
+    fn reads_time(&self) -> Option<String> {
+        let mut read = false;
+        every_value(self.class, &mut |value| {
+            value.for_each(&mut |inside| read |= matches!(inside, Expr::Time));
+        });
+        (read && !time_unheld()).then(|| {
+            format!(
+                "the function `{}` reads `time`, which only a model or a block has",
+                self.class.name
+            )
+        })
     }
 
     /// Section 12.2: in the public part of a function stand its inputs and

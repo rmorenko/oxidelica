@@ -145,7 +145,9 @@ pub(super) fn execute(
                         let standing = Expr::Call(function.name.clone(), arguments.clone());
                         inlining::walked_outputs(function, registry, &standing)
                     }
-                    Err(why) => return Err(why),
+                    Err(why) => {
+                        inlining::outputs_of_the_road_taken(why, function, &arguments, registry)?
+                    }
                 };
                 if targets.len() > outputs.len() {
                     return Err(format!(
@@ -2218,16 +2220,12 @@ fn one_if_statement(
                     ));
                 }
                 _ => {
-                    return Err(format!(
-                        "`{name}` is assigned in one branch only and has no value before the `if`"
-                    ))
+                    return Err(one_branch_only(&name, registry, scope));
                 }
             }
         }
         let Some(value) = value else {
-            return Err(format!(
-                "`{name}` is assigned in one branch only and has no value before the `if`"
-            ));
+            return Err(one_branch_only(&name, registry, scope));
         };
         // A merged value that comes to a number is kept as one. Inside
         // a `while` this is what stops the branches piling up: the
@@ -2534,6 +2532,19 @@ pub(super) fn filled_by_alias_at(alias: &str, prefix: &str) -> Option<Vec<(Strin
     })
 }
 
+/// What is said of an output that only some roads through a body assign.
+pub(super) const UNSET_ON_A_ROAD: &str = "is an output that not every road assigns";
+
+/// The refusal owed to a name only one branch of an `if` gives a value.
+fn one_branch_only(name: &str, registry: &HashMap<&str, &ClassDef>, scope: &str) -> String {
+    match record_fields::unset_output(name, registry, scope) {
+        true => format!("`{name}` of `{scope}` {UNSET_ON_A_ROAD}"),
+        false => {
+            format!("`{name}` is assigned in one branch only and has no value before the `if`")
+        }
+    }
+}
+
 /// Whether the alias `alias` of the instance being built, standing for
 /// `target`, was given nothing beside the name.
 pub(super) fn nothing_written_on(alias: &str, target: &str) -> bool {
@@ -2542,7 +2553,27 @@ pub(super) fn nothing_written_on(alias: &str, target: &str) -> bool {
     filled_by_alias_at(alias, &here).is_none_or(|filled| filled.is_empty())
         && alias_redeclares_at(alias, &here).is_empty()
         && alias_modifiers(target).is_none_or(|written| written.is_empty())
-        && filled_inputs(target).is_none_or(|filled| filled.is_empty())
+        && match filled_inputs_at(target, &here) {
+            // This instance says it fills nothing in, whatever another does.
+            Some(own) if !super::arrays::handed_values_left() => own.is_empty(),
+            _ => filled_inputs(target).is_none_or(|filled| filled.is_empty()),
+        }
+}
+
+/// The numbers and the like the alias `alias` of the instance being built
+/// gives the inputs of the function it stands for, where it writes nothing
+/// else beside them. A value that reads a name is not one of them: the name
+/// belongs to whoever wrote it.
+pub(super) fn literals_written_on(alias: &str) -> Option<Vec<(String, Expr)>> {
+    let here = INSTANCE.with(|held| held.borrow().last().cloned());
+    let here = here.unwrap_or_default();
+    filled_by_alias_at(alias, &here)
+        .filter(|filled| !filled.is_empty() && alias_redeclares_at(alias, &here).is_empty())
+        .filter(|filled| {
+            filled.iter().all(|(name, value)| {
+                !name.contains('.') && matches!(value, Expr::Number(_) | Expr::Bool(_))
+            })
+        })
 }
 
 /// Whether filled inputs are answered by the class alone, as before
