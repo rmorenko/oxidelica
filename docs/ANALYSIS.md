@@ -104497,11 +104497,12 @@ The first binds a record inside a record by its own fields, wherever it comes fr
 declaration. The `n2` above gives its 2. On the small courts of the park, 313 models and 290, it takes no model and wins
 none, and the counts of the run are equal to the digit.
 
-The second refuses a field of a record that is read or returned with nothing assigned to it, as an output is refused. It
-costs 23 running models on the same two courts, all of them on water, steam or R134a. The library returns such records
-itself: `boilingcurve_p` gives `bpro.cv` a value only in region 3, and `derivsOf_ph` of R134a leaves `dpT` alone outside
-two phases.
+The second refuses a field of a record that nothing assigned. Refusing it where the record is returned costs 23 running
+models on the same two courts, all of them on water, steam or R134a, because the library returns such records itself:
+`boilingcurve_p` gives `bpro.cv` a value only in region 3, and `derivsOf_ph` of R134a leaves `dpT` alone outside two
+phases. So the field carries a mark instead. The mark goes along where the record moves whole, as a copy, an argument or
+an answer, and a reading of it is refused by name, in a condition too. Built so, it takes no model on the two courts and
+wins none, and the counts of the run are again equal to the digit (`/tmp/m916/ccourt_on.txt`, `/tmp/m916/cwide_on.txt`).
 
-Refusing the reading of the hole and not the return of it is a third rule. Tried roughly, with a NaN returned for the
-hole, all 23 run again (`/tmp/m916/v23_c.txt`), their answers not compared. It is an experiment and not a repair: a NaN
-in a condition is false without a word, so the hole has to carry a mark of its own to the place that reads it.
+It waits for a decision and not for work. Three tests of the suite read a field nobody assigned and ask for the start of
+its type, `a_function_may_leave_a_value_unset_in_one_branch` the first of them, and the rule refuses all three.
