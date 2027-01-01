@@ -471,18 +471,61 @@ fn one_tuple_equation(
         spatial_transport(&named, &arguments, prefix, outers, local_consts, acc)?;
         return Ok(true);
     }
-    let function = lookup(registry, name, scope, imports)
-        .filter(|c| c.kind == ClassKind::Function)
-        .ok_or_else(|| format!("`{name}` is not a function, so it cannot fill a tuple"))?;
     let shapes = Shapes {
         sizes: sizes_here,
         loop_vars: &no_loop_vars,
         consts: local_consts,
         records: records_here,
     };
+    let target = |target: &Expr| expand_here(target, &no_loop_vars);
+    for (lhs, rhs) in tuple_sides(targets, &rhs, &shapes, registry, scope, imports, &target)? {
+        push_equations(&lhs, &rhs, acc)?;
+    }
+    Ok(true)
+}
+
+/// How the targets of a tuple and the call that fills it come out where
+/// the tuple stands.
+pub(super) type TupleHere<'a> =
+    &'a dyn Fn(&[Option<Expr>], &Expr) -> Result<Vec<(Value, Value)>, String>;
+
+/// Whether a tuple is read at the top of a class and in a branch the
+/// compiler settles and nowhere else: `OXIDELICA_TUPLES_AT_THE_TOP=1`.
+fn tuples_at_the_top() -> bool {
+    static TOP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TOP.get_or_init(|| std::env::var_os("OXIDELICA_TUPLES_AT_THE_TOP").is_some())
+}
+
+/// The targets of an equation that fills several at once, for one that
+/// stands in a loop, in a branch the run chooses or among the initial
+/// equations (8.3.1, 12.4.3).
+pub(super) fn targets_below(equation: &EquationItem) -> Option<&[Option<Expr>]> {
+    match &equation.lhs {
+        Expr::Tuple(targets) if !tuples_at_the_top() => Some(targets),
+        _ => None,
+    }
+}
+
+/// The two sides of each equation a tuple comes to, one for every slot
+/// that is not skipped. `rhs` is the call as this instance reads it.
+pub(super) fn tuple_sides(
+    targets: &[Option<Expr>],
+    rhs: &Expr,
+    shapes: &Shapes<'_>,
+    registry: &HashMap<&str, &ClassDef>,
+    scope: &str,
+    imports: &[(String, String)],
+    target_here: &dyn Fn(&Expr) -> Result<Value, String>,
+) -> Result<Vec<(Value, Value)>, String> {
+    let Expr::Call(name, raw_args) = rhs else {
+        return Err("the right side of a tuple equation must be a function call".into());
+    };
+    let function = lookup(registry, name, scope, imports)
+        .filter(|c| c.kind == ClassKind::Function)
+        .ok_or_else(|| format!("`{name}` is not a function, so it cannot fill a tuple"))?;
     let values = raw_args
         .iter()
-        .map(|arg| expand(arg, &shapes, registry, scope, imports, 0))
+        .map(|arg| expand(arg, shapes, registry, scope, imports, 0))
         .collect::<Result<Vec<_>, String>>()?;
     let argument_shapes: Vec<Vec<i64>> = values.iter().map(shape_i64).collect();
     let arguments: Vec<Expr> = values.into_iter().map(|value| value.into_expr()).collect();
@@ -491,7 +534,7 @@ fn one_tuple_equation(
         function,
         &arguments,
         &argument_shapes,
-        local_consts,
+        shapes.consts,
         registry,
         0,
     );
@@ -531,16 +574,16 @@ fn one_tuple_equation(
             targets.len()
         ));
     }
+    let mut sides = Vec::new();
     for (slot, (_, value)) in targets.iter().zip(outputs) {
         let Some(target) = slot else { continue };
         // The target goes through the usual pipeline; the
         // inlined value is already resolved and only needs the
         // array layer, or a second prefix would corrupt it.
-        let lhs = expand_here(target, &no_loop_vars)?;
-        let rhs = expand(&value, &shapes, registry, scope, imports, 0)?;
-        push_equations(&lhs, &rhs, acc)?;
+        let lhs = target_here(target)?;
+        sides.push((lhs, expand(&value, shapes, registry, scope, imports, 0)?));
     }
-    Ok(true)
+    Ok(sides)
 }
 
 /// What the pass before this one gathered about the connections: the
@@ -580,6 +623,7 @@ fn flatten_if_equations<'a>(
     resolve_here: &dyn Fn(&Expr) -> Result<Expr, String>,
     take_checks: &dyn Fn(&Expr, &mut Flat) -> Result<(), String>,
     tuple_equation: &dyn Fn(&EquationItem, &mut Flat) -> Result<bool, String>,
+    tuple_here: TupleHere<'_>,
     graph: &Graph<'_>,
     whens_from_branches: &mut Vec<&'a WhenClause>,
     graph_from_branches: &mut Vec<&'a GraphClause>,
@@ -701,6 +745,7 @@ fn flatten_if_equations<'a>(
                 &class.name,
                 resolve_here,
                 expand_here,
+                tuple_here,
                 Some(&unroll_here),
                 &no_loop_vars,
                 acc,
@@ -762,7 +807,12 @@ fn flatten_if_equations<'a>(
             }
         }
         for equation in &branch.equations {
+            let boundary = acc.equations.len();
             if tuple_equation(equation, acc)? {
+                if if_equation.initial && !tuples_at_the_top() {
+                    let written: Vec<EquationItem> = acc.equations.drain(boundary..).collect();
+                    acc.initial_equations.extend(written);
+                }
                 continue;
             }
             // An `if` written in an `initial equation` section says
@@ -1495,7 +1545,36 @@ pub(super) fn flatten_equations(
     if let Some(state) = &class.initial_state {
         acc.initial_states.push(flat_name(state, prefix, outers));
     }
+    // The same where the tuple stands in a branch the run chooses or
+    // among the initial equations, which are not pushed from here.
+    let tuple_here = |targets: &[Option<Expr>], call: &Expr| {
+        let call = substitute_class_constants(call, registry, scope, imports, shadow);
+        let shapes = Shapes {
+            sizes: sizes_here,
+            loop_vars: &no_loop_vars,
+            consts: local_consts,
+            records: records_here,
+        };
+        tuple_sides(
+            targets,
+            &prefix_expr(&call, prefix, outers),
+            &shapes,
+            registry,
+            scope,
+            imports,
+            &|target| expand_here(target, &no_loop_vars),
+        )
+    };
     for equation in &class.initial_equations {
+        if let Some(targets) = targets_below(equation) {
+            let boundary = acc.equations.len();
+            for (lhs, rhs) in tuple_here(targets, &equation.rhs)? {
+                push_equations(&lhs, &rhs, acc)?;
+            }
+            let written: Vec<EquationItem> = acc.equations.drain(boundary..).collect();
+            acc.initial_equations.extend(written);
+            continue;
+        }
         let (lhs, rhs) = (
             expand_here(&equation.lhs, &no_loop_vars)?,
             expand_here(&equation.rhs, &no_loop_vars)?,
@@ -1626,6 +1705,7 @@ pub(super) fn flatten_equations(
         &resolve_here,
         &take_checks,
         &tuple_equation,
+        &tuple_here,
         &Graph {
             known_roots: &known_roots,
             known_rooted: &known_rooted,

@@ -1848,13 +1848,16 @@ fn unrolled_into_branch(
 /// branch may not do is change the structure - no `connect`, since a
 /// connection is drawn once and for all.
 ///
+/// `tuple_here` is how an equation that fills several targets is read.
 /// `unroll_here` is how a `for` in a branch is written out; where it
 /// is `None` a loop in a branch is refused.
+#[expect(clippy::too_many_arguments)]
 pub(super) fn push_conditional<R, E>(
     if_equation: &IfEquation,
     class_name: &str,
     resolve_here: R,
     expand_here: E,
+    tuple_here: equations::TupleHere<'_>,
     unroll_here: Option<UnrollHere<'_>>,
     no_loop_vars: &HashMap<String, f64>,
     acc: &mut Flat,
@@ -1928,11 +1931,18 @@ where
         }
         let mut scalars = Vec::new();
         for equation in &branch.equations {
-            let lhs = expand_here(&equation.lhs, no_loop_vars)?;
-            let rhs = expand_here(&equation.rhs, no_loop_vars)?;
+            let sides = match equations::targets_below(equation) {
+                Some(targets) => tuple_here(targets, &equation.rhs)?,
+                None => vec![(
+                    expand_here(&equation.lhs, no_loop_vars)?,
+                    expand_here(&equation.rhs, no_loop_vars)?,
+                )],
+            };
             let (mut left, mut right) = (Vec::new(), Vec::new());
-            lhs.flatten_into(&mut left);
-            rhs.flatten_into(&mut right);
+            for (lhs, rhs) in sides {
+                lhs.flatten_into(&mut left);
+                rhs.flatten_into(&mut right);
+            }
             if left.len() != right.len() {
                 return Err(format!(
                     "an equation in `{class_name}` puts {} value(s) against {}",

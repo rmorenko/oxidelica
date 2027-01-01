@@ -1306,14 +1306,18 @@ moved chapters 3 and 13 to Mostly and chapter 17 to Partial:
     function, `k2(k = g)` (m913 `J_probes.py`, `v2`), a function out of a
     package an instance had replaced, `ap(b.L.v, x)` (m912
     `E_probes.py`, `q3`), a function handed over in a call whose answers
-    a tuple takes, `(y, b) = K.g(K.s, x)` (m914 `ed.py`, `t4`), and a
-    tuple inside an `initial equation`, an `if` or a `for` (m913 `tw.py`,
-    `w13`, `w14`, `w15`). Still wrong: a protected variable that nothing
-    was assigned to reads 0 where one branch assigns it and another was
-    taken (m913 `J_probes.py`, `o12`), and the variable of the caller that
-    has the same name where no statement assigns it at all (m914 `cap.py`,
-    `a1`), and a field of a record output that only the branch not taken
-    assigns reads 0 (m914 `fb.py`, `q1`).
+    a tuple takes, `(y, b) = K.g(K.s, x)` (m914 `ed.py`, `t4`). A tuple
+    stands among the initial equations, in a `for` and in an `if` the run
+    decides as it does elsewhere (8.3,
+    `a_tuple_stands_wherever_an_equation_does`), and a single protected
+    variable read before anything assigned it is refused, where it read 0
+    or the variable of the caller that has its name (12.4.4,
+    `a_local_read_unassigned_is_refused`). Still wrong without a word: a
+    field of a protected record that nothing assigned reads the field of
+    the caller's record of that name (m914 `cap.py`, `a10`), an output
+    read before its assignment, `w := w + u`, reads the variable of the
+    caller (`a8`), and a field of a record output that only the branch
+    not taken assigns reads 0 (m914 `fb.py`, `q1`).
     Still accepted: a matrix given to `a[:]`
     (`dim_mat`), an assignment to a constant of the body
     (`x_param_write`), a component of a `model` (`x_model_in`) and a pure

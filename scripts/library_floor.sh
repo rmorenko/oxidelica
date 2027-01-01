@@ -3234,8 +3234,11 @@ WORK_CLASSES=279797
 # P7, move the centres of expansions to 89458133 and of bodies to 1406364
 # by the print of the clean pair m914 (-17.2% and -13.2%), as with No.
 # 149; do not move the bands."
-WORK_EXPANSIONS=89458133
-WORK_BODIES=1406364
+#
+# Followed to 89458453 and 1406400 on 2027-01-01 with the names, 0.0004%
+# and 0.003% up (/tmp/m915/c_on.txt), as said at WORK_NAMES.
+WORK_EXPANSIONS=89458453
+WORK_BODIES=1406400
 #
 # Refreshed from /tmp/m328/new.txt, the warm start restored on a
 # rejected step; its off side, /tmp/m328/old.txt
@@ -4242,7 +4245,15 @@ fi
 # Expansions fall by 17% and bodies by 13%; points, newtons and
 # jacobians of both halves are the same to the digit, and the run lists
 # line for line. The band is not moved.
-WORK_NAMES=1826064685
+#
+# Moved to 1833399295 on 2027-01-01 for two rules, a tuple below the top
+# of a class and a local of a function read where nothing assigned it.
+# 7334610 more, 0.40% up, past the band and under the standing rule of
+# 5%. One binary, its two switches thrown and not (/tmp/m915/c_off.txt,
+# c_on.txt), printed 1826064685 and 1833399295. Points, newtons and
+# jacobians of both halves are the same to the digit, and the run lists
+# line for line. The band is not moved.
+WORK_NAMES=1833399295
 WORK_NAMES_PPM=2000
 
 # The band, as a function, so that it can be seen red without a library

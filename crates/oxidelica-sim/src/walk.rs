@@ -295,6 +295,17 @@ pub(crate) fn walk(
         if lay_out_unwritten_table(component, &mut frame) {
             continue;
         }
+        // A single local declared with no value is not in the frame until a
+        // statement puts it there, and one that reads it first is refused.
+        if component.causality == Causality::None
+            && component.binding.is_none()
+            && component.start.is_none()
+            && component.dimensions.is_empty()
+            && !component.name.contains('.')
+            && !switch_set("OXIDELICA_LOCALS_READ_UNSET")
+        {
+            continue;
+        }
         let silent = if component.causality == Causality::Output && !unassigned_is_zero() {
             f64::from_bits(UNASSIGNED)
         } else {

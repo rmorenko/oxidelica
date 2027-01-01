@@ -104386,3 +104386,64 @@ A field of a record output that only the branch not taken assigns reads 0 too (`
 
 Refused, aloud, as before: a tuple among the initial equations, in a `for` and in an `if` the run decides, and a tuple
 that takes the answers of a function handed another, `(y, b) = K.g(K.s, x)`.
+
+## A tuple below the top, and a local nobody assigned
+
+Two rules parked by m914 go in, over chapters 8 and 12. The first lets through what was refused aloud, the second
+refuses what gave a wrong number without a word.
+
+### A tuple stands where an equation does
+
+`(y, b) = K.o(x)` was read at the top of a class and in a branch the compiler settles. Among the initial equations, in
+a `for` and in an `if` the run decides it was refused with the sentence that a tuple may only stand on the left of `=`,
+where it stood (8.3, 12.4.3). The reading of a tuple is now one function that gives back the sides of its equations,
+and each of the places an equation may stand asks it. Of 30 small models (`m914_tu.py`) 6 came out, and 30 do.
+
+### A protected variable that reads the caller
+
+The two wrong numbers the last chapter left open:
+
+- `w := h` with a local `h` that no statement assigns gave 5 in a model that says `Real h = 5`. The bare name was
+  carried out of the body, and the variable of the caller answered to it.
+- `if u > 5 then h := 2; end if; w := h;` gave 0 where the branch was not taken: the zero of the type stood in for an
+  assignment nobody made.
+
+Both are errors by 12.4.4, and both are refused by the name of the variable. While a body is written out, a local with
+no value has a name of its own that no caller can have. Joining two branches puts that name on the side which left the
+local alone, and most such joinings are never read. So each answer is asked whether some road through its conditions
+comes to the name, where a condition met again below itself has one truth. Where no road does, the function runs as it
+did. Where one does, the body goes to the walk, which knows the road taken and refuses only when the local is read on
+it.
+
+Of 31 models (`m914_o12.py`) 23 came out and 30 do. The one left, `j6`, is open to argument: `Real h(start = 7)` read
+with no assignment is refused, and the probe asked for 7. By 12.4.4 a component with no binding is uninitialized, and a
+`start` is not named there, which speaks for the refusal. It is left as it is, on `main` and here. Of 10 where the
+caller has the name (`m914_cap.py`) 2 came out and 8 do. A rule that refuses can refuse too much, so 29 lawful functions
+and tuples were written against it, with flags, loops that assign on their first turn, `return`, `break` and conditions
+worded in two ways (`/tmp/m915/fr.py`), and all 29 come out.
+
+### The price of the two
+
+Each rule has a switch that gives the old reading, `OXIDELICA_TUPLES_AT_THE_TOP` and `OXIDELICA_LOCALS_READ_UNSET`, and
+each new test is red under its own switch and no other (`/tmp/m915/keys.txt`).
+
+One binary read the corpus with the two switches thrown and then with none, one half after the other
+(`/tmp/m915/c_off.txt`, `/tmp/m915/c_on.txt`). Both halves flatten 1002 and run 878, by the same names, and refuse the
+rest in the same words: no victim, and no model won. Points 24382538, Newton steps 36053805, Jacobians 797 and 143 apart
+and damped 1392886 are the same to the digit. The run half took 1823 s and then 1841 s, 1.0% more on equal work and
+spread thin, none of the 58 models dearest in both over 1.8 s apart, which is the drift of the desk. The flatten half
+took 3455 s and then 3355 s. Names go from 1826064685 to 1833399295, 0.40% up, expansions from 89458133 to 89458453 and
+bodies from 1406364 to 1406400.
+
+The fifteen heavy models a desk can read went the same way (`/tmp/m915/h15_off.txt`, `/tmp/m915/h15_on.txt`): fifteen
+flatten and two run in both halves, with every count of the run equal to the digit, names 257475698 and 258511121, and
+1287 s and then 1291 s in the run half. The three giants are left to the nightly run.
+
+On the 1411 probes of the park 1339 come out as they ask, line for line as before (`/tmp/m915/grids.txt`).
+
+### What still answers for nothing
+
+Without a word, as before: a field of a protected record that nothing assigned reads the field of the caller's record
+of that name (`a10`), an output read before its assignment, `w := w + u`, reads the caller's `w` (`a8`), and a field of
+a record output that only the branch not taken assigns reads 0 (`m914_fb.py`, `q1`, `q2`, `q4`). Refused, aloud: a tuple
+that takes the answers of a function handed another, `(y, b) = K.g(K.s, x)`.

@@ -6148,6 +6148,69 @@ fn a_tuple_takes_the_values_of_the_package_named() {
     }
 }
 
+/// Sections 8.3 and 12.4.3: a tuple fills its targets in a loop, in a branch
+/// the run chooses and among the initial equations as it does at the top of
+/// a class. Each of these was refused.
+#[test]
+fn a_tuple_stands_wherever_an_equation_does() {
+    let around = "package K constant Real c = 3; function o input Real a; \
+                  output Real w; output Real z; algorithm w := 2*a*c; z := a; end o; end K;";
+    let held = "parameter Real q(fixed = false); parameter Real b(fixed = false); \
+                Real y = q; initial equation";
+    for (body, wanted) in [
+        (
+            "Real b[2]; Real v[2]; Real y = v[2]; equation \
+             for i in 1:2 loop (v[i], b[i]) = K.o(i + 0*time); end for;"
+                .to_string(),
+            12.0,
+        ),
+        (
+            "Real b; Real y; equation if time < 0.5 then (y, b) = K.o(1); \
+             else (b, y) = K.o(5); end if;"
+                .to_string(),
+            5.0,
+        ),
+        (format!("{held} (q, b) = K.o(1);"), 6.0),
+        (
+            format!("{held} if 1 == 1 then (q, b) = K.o(1); else q = 0; b = 0; end if;"),
+            6.0,
+        ),
+    ] {
+        assert_eq!(y_of(around, &body), wanted, "{body}");
+    }
+}
+
+/// Section 12.4.4: a protected variable of a function read before anything
+/// assigned it is an error. It read zero, or the variable of the caller that
+/// has its name.
+#[test]
+fn a_local_read_unassigned_is_refused() {
+    let model = "package N function f input Real u; output Real w; protected Real h; \
+                 algorithm BODY end f; model M Real h = 5 + 0*time; Real y = f(1 + 0*time); \
+                 annotation(experiment(StopTime = 1, Interval = 1)); end M; end N;";
+    let said = |body: &str| {
+        parse_model(&model.replace("BODY", body))
+            .map_err(|why| why.to_string())
+            .and_then(|flat| compile(&flat).map_err(|why| why.to_string()))
+            .and_then(|model| model.simulate().map_err(|why| why.to_string()))
+    };
+    for body in [
+        "w := h;",
+        "if u > 5 then h := 2; end if; w := h;",
+        "while h < u loop h := h + 1; end while; w := h;",
+    ] {
+        let refused = said(body).unwrap_err();
+        assert!(refused.contains('h'), "{body}: {refused}");
+    }
+    // Left alone on a road that never reads it, it is no error.
+    for body in [
+        "if u > 5 then h := 2; end if; if u > 5 then w := h; else w := 4; end if;",
+        "if u > 0 then h := 2; end if; w := 1; if u > 0 then w := h; end if;",
+    ] {
+        assert!(said(body).is_ok(), "{body}: {:?}", said(body).err());
+    }
+}
+
 /// Section 12.4.2: a function handed over is called where a variable of the
 /// body is declared with its value as well, and goes to the input it is
 /// named for. Both were refused.

@@ -411,6 +411,22 @@ pub(super) fn unroll(
                             expand(e, &shapes, registry, scope, imports, 0)
                         })
                     };
+                    if let Some(targets) = equations::targets_below(equation) {
+                        let call = substitute_refs(&equation.rhs, &folded);
+                        let call = substitute_class_constants(&call, registry, scope, imports, &[]);
+                        for (lhs, rhs) in equations::tuple_sides(
+                            targets,
+                            &prefix_expr(&call, prefix, outers),
+                            &shapes,
+                            registry,
+                            scope,
+                            imports,
+                            &side,
+                        )? {
+                            push_equations(&lhs, &rhs, acc)?;
+                        }
+                        continue;
+                    }
                     push_equations(&side(&equation.lhs)?, &side(&equation.rhs)?, acc)?;
                 }
                 ForBody::Connect(a, b) => {
@@ -458,6 +474,19 @@ pub(super) fn unroll(
                         records_written_out(value, &shapes, registry, &|e| {
                             expand(e, &shapes, registry, scope, imports, 0)
                         })
+                    };
+                    let tuple_here = |targets: &[Option<Expr>], call: &Expr| {
+                        let call = substitute_refs(call, &folded);
+                        let call = substitute_class_constants(&call, registry, scope, imports, &[]);
+                        equations::tuple_sides(
+                            targets,
+                            &prefix_expr(&call, prefix, outers),
+                            &shapes,
+                            registry,
+                            scope,
+                            imports,
+                            &side,
+                        )
                     };
                     let mut settling = consts.clone();
                     settling.extend(loop_vars.iter().map(|(k, v)| (k.clone(), *v)));
@@ -517,6 +546,7 @@ pub(super) fn unroll(
                             scope,
                             |expr: &Expr| side(expr)?.scalar(),
                             |expr: &Expr, _: &HashMap<String, f64>| side(expr),
+                            &tuple_here,
                             None,
                             &HashMap::new(),
                             acc,
@@ -558,6 +588,12 @@ pub(super) fn unroll(
                         )?;
                     }
                     for equation in &branch.equations {
+                        if let Some(targets) = equations::targets_below(equation) {
+                            for (lhs, rhs) in tuple_here(targets, &equation.rhs)? {
+                                push_equations(&lhs, &rhs, acc)?;
+                            }
+                            continue;
+                        }
                         push_equations(&side(&equation.lhs)?, &side(&equation.rhs)?, acc)?;
                     }
                     for (condition, message) in &branch.asserts {

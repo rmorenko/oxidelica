@@ -68,10 +68,7 @@ pub(super) fn outputs_of_the_road_taken(
     registry: &HashMap<&str, &ClassDef>,
     scope: &str,
 ) -> Result<Vec<(String, Expr)>, String> {
-    if !why.contains(super::statements::UNSET_ON_A_ROAD)
-        || walkable(class, registry).is_err()
-        || !carried_by_the_run(arguments)
-    {
+    if !left_unset(&why) || walkable(class, registry).is_err() || !carried_by_the_run(arguments) {
         return Err(why);
     }
     let standing = standing_for_a_tuple(class, arguments, registry, scope)?;
@@ -155,8 +152,7 @@ pub(super) fn inline_function(
         Err(why)
             if why.starts_with(UNDECIDABLE_LOOP)
                 || why.contains(NO_BOTTOM)
-                || ((why.contains(UNDECIDABLE_LEAVING)
-                    || why.contains(super::statements::UNSET_ON_A_ROAD))
+                || ((why.contains(UNDECIDABLE_LEAVING) || left_unset(&why))
                     && walkable(class, registry).is_ok()) =>
         {
             return standing()
@@ -2564,6 +2560,7 @@ fn worked_body(
     // carrying one reaches the run as a name nothing answers for.
     // The outputs are substituted on the way out; the checks are
     // taken from here on and given the same treatment.
+    let unset = unset_locals(class, registry, &mut bindings);
     let _a_function = statements::OutsideWhen::body();
     let _outputs =
         statements::BodyOutputs::naming(outputs.iter().map(|output| output.name.clone()).collect());
@@ -2595,7 +2592,7 @@ fn worked_body(
     algorithms::checks_rewritten(aside_before_the_body, &mut |check| {
         substitute_refs(check, &bindings)
     });
-    outputs
+    let answers: Result<Vec<(String, Expr)>, String> = outputs
         .iter()
         .map(|output| {
             let name = &output.name;
@@ -2734,7 +2731,140 @@ fn worked_body(
                 class.name
             ))
         })
-        .collect()
+        .collect();
+    let mut answers = answers?;
+    if !unset.is_empty() {
+        for (_, answer) in &mut answers {
+            *answer = read_when_set(answer, &unset, &class.name)?;
+        }
+        for (condition, _) in checks.iter_mut().skip(before_the_body) {
+            *condition = read_when_set(condition, &unset, &class.name)?;
+        }
+    }
+    Ok(answers)
+}
+
+/// What is said of a local read where no statement has assigned it.
+const READ_UNSET: &str = "is read where no statement has assigned it";
+
+/// Whether a body was refused for a name some road leaves without a value,
+/// which the walk, knowing the road, may still answer for.
+fn left_unset(why: &str) -> bool {
+    why.contains(super::statements::UNSET_ON_A_ROAD) || why.contains(READ_UNSET)
+}
+
+/// What the name of an unassigned local starts with while its body is
+/// written out.
+const UNSET: &str = "$unset.";
+
+/// Whether a value is the one of a local nothing has assigned.
+pub(super) fn is_unset(value: &Expr) -> bool {
+    matches!(value, Expr::Ref(name) if name.starts_with(UNSET))
+}
+
+/// Whether a local read before anything assigned it is a zero, or the
+/// variable of the caller that has its name: `OXIDELICA_LOCALS_READ_UNSET=1`.
+fn locals_read_unset() -> bool {
+    static READ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *READ.get_or_init(|| std::env::var_os("OXIDELICA_LOCALS_READ_UNSET").is_some())
+}
+
+/// Give every single local of a body that is declared with no value a name
+/// of its own, so that a reading of it is known from a reading of what the
+/// caller calls the same. What each would start at goes back beside it.
+fn unset_locals(
+    class: &ClassDef,
+    registry: &HashMap<&str, &ClassDef>,
+    bindings: &mut HashMap<String, Expr>,
+) -> HashMap<String, Expr> {
+    let mut unset = HashMap::new();
+    if locals_read_unset() || class.kind != ClassKind::Function {
+        return unset;
+    }
+    for held in &class.components {
+        if held.causality != Causality::None
+            || !held.dimensions.is_empty()
+            || held.binding.is_some()
+            || held.start.is_some()
+            || bindings.contains_key(&held.name)
+            || lookup(registry, &held.type_name, &class.name, &class.imports)
+                .is_some_and(|of| of.kind == ClassKind::Record)
+        {
+            continue;
+        }
+        let Some(start) = record_fields::starts_at(&held.name, registry, &class.name) else {
+            continue;
+        };
+        let name = format!("{UNSET}{}.{}", class.name, held.name);
+        bindings.insert(held.name.clone(), Expr::Ref(name.clone()));
+        unset.insert(name, start);
+    }
+    unset
+}
+
+/// An answer with the locals nothing assigned out of it, where no road
+/// through its conditions comes to one (12.4.4). Joining two branches puts
+/// the local in on the side that left it alone, and mostly nothing reads
+/// that side.
+fn read_when_set(
+    answer: &Expr,
+    unset: &HashMap<String, Expr>,
+    class: &str,
+) -> Result<Expr, String> {
+    let mut held = false;
+    answer.for_each(&mut |inside| {
+        held = held || matches!(inside, Expr::Ref(name) if unset.contains_key(name));
+    });
+    if !held {
+        return Ok(answer.clone());
+    }
+    match read_on_a_road(answer, unset, &mut Vec::new()) {
+        Some(name) => Err(format!(
+            "`{}` of `{class}` {READ_UNSET}",
+            name.rsplit('.').next().unwrap_or(&name)
+        )),
+        None => Ok(substitute_refs(answer, unset)),
+    }
+}
+
+/// The unassigned local a value comes to on some road through its
+/// conditions. A condition met again below itself has one truth.
+fn read_on_a_road(
+    value: &Expr,
+    unset: &HashMap<String, Expr>,
+    taken: &mut Vec<(Expr, bool)>,
+) -> Option<String> {
+    match value {
+        Expr::Ref(name) => unset.contains_key(name).then(|| name.clone()),
+        Expr::If(condition, then, other) => {
+            if let Some((_, truth)) = taken.iter().find(|(known, _)| *known == **condition) {
+                let side = if *truth { then } else { other };
+                return read_on_a_road(side, unset, taken);
+            }
+            if let Some(name) = read_on_a_road(condition, unset, taken) {
+                return Some(name);
+            }
+            for (side, truth) in [(then, true), (other, false)] {
+                taken.push(((**condition).clone(), truth));
+                let found = read_on_a_road(side, unset, taken);
+                taken.pop();
+                if found.is_some() {
+                    return found;
+                }
+            }
+            None
+        }
+        _ => {
+            let mut found = None;
+            value.map_children(&mut |child| {
+                if found.is_none() {
+                    found = read_on_a_road(child, unset, taken);
+                }
+                child.clone()
+            });
+            found
+        }
+    }
 }
 
 /// A function whose body is not Modelica: `external "builtin"` names

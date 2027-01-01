@@ -2143,7 +2143,10 @@ fn one_if_statement(
                 sizes.contains_key(written) && before.get(written) != Some(value)
             })
         });
-        let fallback = before.get(&name).cloned().or_else(|| {
+        // A local nothing has assigned is no value to fall back on where
+        // a start would be none either.
+        let held = |value: &&Expr| !(writes_arrays && inlining::is_unset(value));
+        let fallback = before.get(&name).filter(held).cloned().or_else(|| {
             // Inside the body of a `when` of a model, a variable a
             // branch leaves alone keeps the value it had - which at
             // an event is `pre` of it, not what its type starts at.
@@ -2207,12 +2210,16 @@ fn one_if_statement(
         });
         let mut value = match outcomes.last() {
             // A trailing `else` supplies the last value.
-            Some((None, local)) => local.get(&name).cloned().or(fallback.clone()),
+            Some((None, local)) => local.get(&name).filter(held).cloned().or(fallback.clone()),
             _ => fallback.clone(),
         };
         for (condition, local) in outcomes.iter().rev() {
             let Some(condition) = condition else { continue };
-            let taken = local.get(&name).cloned().or_else(|| fallback.clone());
+            let taken = local
+                .get(&name)
+                .filter(held)
+                .cloned()
+                .or_else(|| fallback.clone());
             match (taken, value) {
                 (Some(taken), Some(otherwise)) => {
                     value = Some(Expr::If(
