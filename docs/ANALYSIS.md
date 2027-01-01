@@ -104447,3 +104447,8 @@ Without a word, as before: a field of a protected record that nothing assigned r
 of that name (`a10`), an output read before its assignment, `w := w + u`, reads the caller's `w` (`a8`), and a field of
 a record output that only the branch not taken assigns reads 0 (`m914_fb.py`, `q1`, `q2`, `q4`). Refused, aloud: a tuple
 that takes the answers of a function handed another, `(y, b) = K.g(K.s, x)`.
+
+A repair of the second of these, `a8`, is built and parked (`m915_P9.md`) and not in the tree. Under it an output read
+before anything assigned it is refused by name. 603 readings of models in two small courts gave the same lists, the same
+refusals and the same counts of the run with its switch thrown and not (`/tmp/m915/p9court_on.txt`,
+`/tmp/m915/p9wide_on.txt`). The corpus pair and the heavy models were not read for it.
